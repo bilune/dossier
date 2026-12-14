@@ -47,6 +47,7 @@ class DocumentExtractionJob < ApplicationJob
       if answer
         document.update!(status: answer.status, validation: answer.validation, extraction: answer.extraction,
                          settled_at: Time.current, next_attempt_at: nil)
+        DocumentFacts.record!(document, submission) if document.status == "extracted"
       elsif document.attempts >= MAX_ATTEMPTS
         document.update!(status: "failed", settled_at: Time.current, next_attempt_at: nil)
       end

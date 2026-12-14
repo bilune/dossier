@@ -16,7 +16,7 @@ module Legajo
     class UnknownPolicy < StandardError; end
     class VersionMismatch < StandardError; end
 
-    attr_reader :country, :version, :checks, :rule_pack
+    attr_reader :country, :version, :checks, :rule_pack, :document_facts
 
     # Only the deployed version of each pack is on disk; asking for another refuses rather than
     # evaluating a started case with rules it was not pinned to.
@@ -36,6 +36,7 @@ module Legajo
         definition.fetch("inputs").map { Input.new(capability: it.fetch("capability"), subject: it.fetch("subject")) }
       end.freeze
       @rule_pack = RulePack.new(read("rules.yaml"), read("rfi/es-AR.yml"))
+      @document_facts = read("document_facts.yaml").fetch("documents").freeze
       raise ArgumentError, "#{country} pack names #{read('pack.yaml')['rule_pack']}, rules are #{@rule_pack.version}" unless
         read("pack.yaml")["rule_pack"] == @rule_pack.version
       unknown = checks.keys - @rule_pack.check_codes
