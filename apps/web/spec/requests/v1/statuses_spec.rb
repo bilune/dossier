@@ -38,6 +38,8 @@ RSpec.describe "PUT /v1/submissions/{id}/status" do
     assert_response_schema_confirm(422)
     decide({ status: "approved", reason: "   " })
     assert_response_schema_confirm(422)
+    decide({ status: "approved", reason: "a\u0000b" })
+    assert_response_schema_confirm(422)
     expect(submission.reload.status).to eq("needs_review")
   end
 

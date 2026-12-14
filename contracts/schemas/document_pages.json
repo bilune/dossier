@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://legajo.test/schemas/document_pages.json",
+  "title": "DocumentPages",
+  "description": "The text of each page of a PDF as extraction reads it: extracted field spans are offsets into these strings.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pages"],
+  "properties": {
+    "pages": {
+      "type": "array",
+      "items": {
+        "title": "PageText",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["number", "text"],
+        "properties": {
+          "number": {"type": "integer", "minimum": 1},
+          "text": {"type": "string"}
+        }
+      }
+    }
+  }
+}

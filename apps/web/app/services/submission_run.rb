@@ -138,11 +138,13 @@ module SubmissionRun
     end
   end
 
+  # A re-check that was in flight when the case reached a final status (a reviewer decided it)
+  # completes without scheduling another.
   def self.evaluate!(check_run, pack)
     result = CheckEvaluator.call(check_run, pack.rule_pack, pack) or return
+    next_run_at = Recheck.next_run_at(check_run.attempt, result.evaluation) unless check_run.submission.terminal?
     check_run.complete!(outcome: result.evaluation.outcome, reason_code: result.evaluation.reason_code,
-                        evidence_refs: result.evidence_refs, evaluated_inputs: result.inputs,
-                        next_run_at: Recheck.next_run_at(check_run.attempt, result.evaluation))
+                        evidence_refs: result.evidence_refs, evaluated_inputs: result.inputs, next_run_at:)
   end
 
   # The document checks of the answered types run again (an optional type answered for the first time

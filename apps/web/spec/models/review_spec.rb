@@ -3,8 +3,8 @@ require "rails_helper"
 RSpec.describe Review do
   let(:submission) { create(:submission) }
 
-  def record(action, **options)
-    described_class.record!(submission, action:, reason: "Checked the registry by phone", reviewer: "Ana", channel: "console", **options)
+  def record(action, reason: "Checked the registry by phone", **options)
+    described_class.record!(submission, action:, reason:, reviewer: "Ana", channel: "console", **options)
   end
 
   it "approves a case in review, emits the status event and cancels re-checks", :aggregate_failures do
@@ -36,6 +36,24 @@ RSpec.describe Review do
     expect { record("approve") }.to raise_error(Review::NotReviewable, /pending/)
     expect(submission.reload.status).to eq("pending")
     expect(described_class.count).to eq(0)
+  end
+
+  it "keeps a re-check that was in flight from scheduling another on the decided case", :aggregate_failures do
+    review_case(submission)
+    check_run = submission.check_runs.find_by!(check_code: "business_existence")
+    check_run.update!(state: "running", outcome: nil, next_run_at: nil)
+    record("approve")
+    allow(CheckEvaluator).to receive(:call).and_return(
+      CheckEvaluator::Result.new(Legajo::RulePack::Evaluation.new("unverified", "source_unavailable"), {}, [])
+    )
+    SubmissionRun.advance!(submission)
+
+    expect(check_run.reload).to have_attributes(state: "completed", next_run_at: nil)
+  end
+
+  it "refuses a null byte in the reason" do
+    review_case(submission)
+    expect { record("approve", reason: "a\u0000b") }.to raise_error(Review::Invalid)
   end
 
   it "refuses an action without a reason or with nothing to request", :aggregate_failures do

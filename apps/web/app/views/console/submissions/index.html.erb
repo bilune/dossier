@@ -26,4 +26,11 @@
       <% end %>
     </tbody>
   </table>
+  <% if @pages > 1 %>
+    <nav class="pager" aria-label="Pages">
+      <% if @page > 1 %><%= link_to "Newer", console_submissions_path(status: @status, page: @page - 1) %><% end %>
+      <span class="muted">Page <%= @page %> of <%= @pages %></span>
+      <% if @page < @pages %><%= link_to "Older", console_submissions_path(status: @status, page: @page + 1) %><% end %>
+    </nav>
+  <% end %>
 <% end %>
