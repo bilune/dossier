@@ -18,6 +18,7 @@ from legajo.connectors.ar_arca.wsaa import WsaaClient
 from legajo.connectors.ar_arca_a13.connector import ArcaPadronA13
 from legajo.connectors.ar_arca_apoc.connector import ArcaApocrifos
 from legajo.connectors.ar_arca_ci.connector import ArcaConstancia
+from legajo.connectors.ar_bcra_cdeu.connector import BcraCentralDeudores
 from legajo.connectors.ar_igj.connector import InspeccionGeneralJusticia
 from legajo.connectors.ar_rns.connector import RegistroNacionalSociedades
 from legajo.connectors.system_echo import SystemEcho
@@ -42,6 +43,7 @@ def build_registry(http: httpx.Client) -> Registry:
             ArcaConstancia(http, f"{config.sim_url}/arca/constancia", wsaa, represented),
             ArcaPadronA13(http, f"{config.sim_url}/arca/a13", wsaa, represented),
             ArcaApocrifos(mirror_connection),
+            BcraCentralDeudores(http, f"{config.sim_url}/bcra/CentralDeDeudores/v1.0", represented),
             RegistroNacionalSociedades(mirror_connection),
             InspeccionGeneralJusticia(mirror_connection),
         ]

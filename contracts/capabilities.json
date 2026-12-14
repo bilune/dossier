@@ -104,6 +104,36 @@
         "person.role"
       ],
       "routing": "first"
+    },
+    "credit.debts": {
+      "description": "Debt situation in the financial system for the latest period: canonical status, totals and one fact per lender.",
+      "subject_schemes": [
+        "ar.cuit",
+        "ar.cuil"
+      ],
+      "extra_schemes": [],
+      "fields": [
+        "credit.reported",
+        "credit.status",
+        "credit.total_debt_ars",
+        "credit.max_days_late",
+        "credit.lender"
+      ],
+      "routing": "first"
+    },
+    "credit.rejected_checks": {
+      "description": "Checks rejected to the drawer, with cause and payment.",
+      "subject_schemes": [
+        "ar.cuit",
+        "ar.cuil"
+      ],
+      "extra_schemes": [],
+      "fields": [
+        "credit.rejected_checks_count",
+        "credit.rejected_checks_unpaid",
+        "credit.rejected_check"
+      ],
+      "routing": "first"
     }
   }
 }

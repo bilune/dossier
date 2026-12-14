@@ -9,6 +9,7 @@ from legajo.connectors.ar_arca.credentials import Credentials, generate_developm
 from legajo.connectors.ar_arca.wsaa import WsaaClient
 from legajo.connectors.ar_arca_a13.connector import ArcaPadronA13
 from legajo.connectors.ar_arca_ci.connector import ArcaConstancia
+from legajo.connectors.ar_bcra_cdeu.connector import BcraCentralDeudores
 from legajo.sim.app import create_app
 from legajo.sim.wsaa import fingerprint
 
@@ -50,3 +51,8 @@ def injector(sim: TestClient) -> Callable[[str], Inject]:
         return inject
 
     return for_service
+
+
+@pytest.fixture
+def bcra(sim: TestClient) -> BcraCentralDeudores:
+    return BcraCentralDeudores(sim, "/bcra/CentralDeDeudores/v1.0", "30799900013")
