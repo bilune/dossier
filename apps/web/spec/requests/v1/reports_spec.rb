@@ -38,8 +38,8 @@ RSpec.describe "GET /v1/submissions/{id}/report" do
 
   it "reports verified data, people and decisions with sources and times", :aggregate_failures do
     public_fact("entity.status", "active", source: "ar_arca_ci")
-    record_document("30799900013-constancia")
-    record_document("30799900013-acta")
+    %w[constancia acta].each { record_document("30799900013-#{it}") }
+    completed_check("applicant_authorization", "pass", evidence: [], signals: { "acta" => "matches" })
     Review.record!(submission, action: "approve", reason: "Llamado a la empresa", reviewer: "Ana", channel: "api")
     page = report
 
@@ -73,9 +73,28 @@ RSpec.describe "GET /v1/submissions/{id}/report" do
     other = create(:submission, tenant:, tax_id: "30799900072")
     extraction = label_extraction("30799900072-registro")
     DocumentFacts.record!(create(:document, :extracted, submission: other, document_type: "registro_acciones", extraction:), other)
-    indirect = report.xpath("//tr[td[contains(., 'indirecto a través de ar.cuit:30799900072')]]").map { it.text.squish }
+    completed_check("ownership", "pass", evidence: [])
+    rows = report.xpath("//tr[td[contains(., 'indirecto a través de ar.cuit:30799900072')]]").map { it.text.squish }
 
-    expect(indirect).to be_present.and all(match(/(\d+)% del capital · indirecto a través de ar\.cuit:30799900072, [\d,]+% efectivo/))
+    expect(rows).to contain_exactly(a_string_matching(/70% del capital · indirecto a través de ar\.cuit:30799900072, 24,5% efectivo/),
+                                    a_string_matching(/30% del capital · indirecto a través de ar\.cuit:30799900072, 10,5% efectivo/))
+    submission.check_runs.find_by!(check_code: "ownership").update!(outcome: "warn")
+    expect(report.text).not_to include("indirecto a través de")
+  end
+
+  it "leaves out an acta the authorization check did not tie to the company" do
+    record_document("30799900013-acta")
+
+    expect(report.text).not_to include("JUAN CARLOS PEREYRA")
+  end
+
+  it "leaves out documents of other cases for the same company" do
+    other = create(:submission, tenant:)
+    extraction = label_extraction("30799900013-acta")
+    DocumentFacts.record!(create(:document, :extracted, submission: other, document_type: "acta_designacion_autoridades", extraction:), other)
+    completed_check("applicant_authorization", "pass", evidence: [], signals: { "acta" => "matches" })
+
+    expect(report.text).not_to include("JUAN CARLOS PEREYRA")
   end
 
   it "leaves out conflicting fields, documents of another company and superseded debts", :aggregate_failures do
@@ -98,9 +117,11 @@ RSpec.describe "GET /v1/submissions/{id}/report" do
     assert_response_schema_confirm(409)
     expect(response.parsed_body.dig("error", "code")).to eq("not_decided")
 
-    submission.update!(status: "processing")
-    report
-    expect(response).to have_http_status(:conflict)
+    [ -> { submission.update!(status: "processing") },
+      -> { submission.update!(status: "needs_review") && submission.check_runs.first.update!(state: "running", outcome: nil) } ].each do |change|
+      change.call
+      expect(report && response).to have_http_status(:conflict)
+    end
 
     report(as: create(:tenant))
     expect(response).to have_http_status(:not_found)

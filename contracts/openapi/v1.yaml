@@ -246,7 +246,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: The submission has no decision yet, or is being processed again
+          description: The submission has no decision yet, or its checks are running again
           content:
             application/json:
               schema:

@@ -11,7 +11,7 @@ The printable report of a decided case: verified company data, people, beneficia
 `GET /v1/submissions/{id}/report` SHALL return an HTML report in the pack's language with the
 company's verified data, its officers, owners and attorneys, its beneficial owners, every check with
 outcome and evidence, the decision history, and the rule pack and policy versions; a case without a
-decision, or being processed again, SHALL answer 409.
+decision, or with checks running again, SHALL answer 409.
 
 #### Scenario: Approved case
 
