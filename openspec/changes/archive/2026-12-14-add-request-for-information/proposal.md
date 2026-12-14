@@ -36,6 +36,8 @@ yet), the analyst console, and LLM-written RFI wording.
 
 - `submission-run`: the decision can be `pending_rfi`, and the invariants cover cases waiting on an
   RFI.
+- `submission-documents`: uploads are accepted in `pending_rfi`.
+- `decision-engine`: the decider can return `pending_rfi` and records whether RFIs were allowed.
 
 ## Impact
 

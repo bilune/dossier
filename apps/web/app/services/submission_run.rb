@@ -64,17 +64,28 @@ module SubmissionRun
 
   # Answers the case's open RFI with documents uploaded since it opened: only the checks of their
   # types run again, then the case is back in processing (argentina.md "The pending_rfi loop").
+  # Returns false, having expired the RFI, when the answer arrives past its deadline.
   def self.answer_rfi!(submission, document_ids)
     submission.with_lock do
       rfi = submission.rfis.open.first
       raise InvalidStatus, "only a submission in pending_rfi can answer an RFI" unless submission.status == "pending_rfi" && rfi
+      next expire_rfi!(submission, rfi) && false if rfi.expires_at <= Time.current
 
       documents = response_documents(submission, rfi, document_ids)
       rfi.answer!(documents)
+      supersede_failed_uploads!(submission, documents)
       types = documents.map(&:document_type).uniq
       submission.check_runs.where(check_code: types.map { CheckRun.document_code(it) }).find_each(&:restart!)
       submission.transition_to!("processing")
       advance!(submission)
+      true
+    end
+  end
+
+  def self.expire_rfi!(submission, rfi)
+    submission.with_lock do
+      rfi.expire!
+      submission.transition_to!("needs_review")
     end
   end
 
@@ -129,13 +140,28 @@ module SubmissionRun
     unless (documents.map(&:document_type) - rfi.requested_document_types).empty?
       raise InvalidResponse, "documents must be of a type the RFI requested"
     end
+    # A type with a single document is evaluated on its latest upload, so that is the one to answer with.
+    stale = documents.reject { Document::MULTI_INSTANCE_TYPES.include?(it.document_type) }
+                     .find { Document.current(submission, it.document_type).first&.id != it.id }
+    raise InvalidResponse, "#{stale.public_id} is not the latest #{stale.document_type} uploaded" if stale
 
     documents
+  end
+
+  # Earlier uploads of a multi-document type (DNIs) that fail on their own are set aside when the
+  # answer brings new ones of that type; the ones that pass keep counting.
+  def self.supersede_failed_uploads!(submission, documents)
+    rule_pack = submission.pinned_pack.rule_pack
+    documents.map(&:document_type).uniq.intersection(Document::MULTI_INSTANCE_TYPES).each do |type|
+      earlier = Document.current(submission, type) - documents
+      failed = earlier.select { CheckEvaluator.document_outcome(rule_pack, CheckRun.document_code(type), it) != "pass" }
+      Document.where(id: failed.map(&:id)).update_all(superseded_at: Time.current, updated_at: Time.current)
+    end
   end
 
   def self.span_attributes(submission)
     { "legajo.submission_id" => submission.public_id, "legajo.tenant_id" => submission.tenant_id,
       "legajo.country" => submission.country_code }
   end
-  private_class_method :decide!, :waiting?, :response_documents, :span_attributes
+  private_class_method :decide!, :waiting?, :response_documents, :supersede_failed_uploads!, :span_attributes
 end

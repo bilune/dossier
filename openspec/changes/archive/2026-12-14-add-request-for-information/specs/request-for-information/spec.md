@@ -19,15 +19,21 @@ on a case in `needs_review`. A case SHALL have at most one open RFI.
 
 ### Requirement: Answer an RFI
 
-`POST /v1/submissions/{id}/rfi_responses` SHALL answer the open RFI with documents of the requested
-types uploaded after it opened. It SHALL restart only the document checks of those types and return
-the case to `processing`. It SHALL answer `409` outside `pending_rfi` and `422` for an unknown,
-older or unrequested document.
+`POST /v1/submissions/{id}/rfi_responses` SHALL answer the open RFI with documents of requested
+types uploaded after it opened, each the latest of its type unless the type allows several. It
+SHALL set aside earlier DNIs that fail on their own, restart only those types' checks and return the
+case to `processing`. It SHALL answer `409` outside `pending_rfi` or past the deadline (expiring the
+RFI), and `422` for any other document.
 
 #### Scenario: New poder
 
 - **WHEN** the client uploads a valid poder and answers with its ID
 - **THEN** only `document_poder` runs again, and the case is decided again
+
+#### Scenario: Corrected DNI
+
+- **WHEN** one of two DNIs failed and the answer brings a valid replacement
+- **THEN** the failed DNI is set aside, the other is kept, and `document_dni` passes
 
 ### Requirement: Expire an RFI
 
