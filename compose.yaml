@@ -57,6 +57,9 @@ services:
     image: grafana/otel-lgtm:0.43.0
     ports:
       - "127.0.0.1:3001:3000"
+    volumes:
+      - ./infra/grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/legajo.yaml:ro
+      - ./infra/grafana/dashboards:/otel-lgtm/legajo-dashboards:ro
 
 volumes:
   db-data:

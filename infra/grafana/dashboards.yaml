@@ -1,0 +1,9 @@
+# Grafana provisioning for the lgtm container (compose.yaml): loads the repo's dashboards on start.
+apiVersion: 1
+providers:
+  - name: legajo
+    folder: legajo
+    type: file
+    disableDeletion: true
+    options:
+      path: /otel-lgtm/legajo-dashboards
