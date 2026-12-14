@@ -1,4 +1,3 @@
-import os
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -6,8 +5,8 @@ from typing import Any
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
-from psycopg.conninfo import make_conninfo
 
+from legajo.common.settings import database_url_from_pg_env
 from legajo.connector_sdk import contract_suite
 from legajo.connector_sdk.contract import Health
 from legajo.connector_sdk.pg_state import PostgresState
@@ -15,13 +14,7 @@ from legajo.connector_sdk.resilience import BreakerState, Guard
 from legajo.connectors.ar_arca_ci.connector import ArcaConstancia
 
 pytestmark = pytest.mark.integration
-TEST_DATABASE = make_conninfo(
-    host=os.environ.get("PGHOST", "localhost"),
-    port=os.environ.get("PGPORT", "5433"),
-    user=os.environ.get("PGUSER", "legajo"),
-    password=os.environ.get("PGPASSWORD", "legajo"),
-    dbname="legajo_test",
-)
+TEST_DATABASE = database_url_from_pg_env("legajo_test")
 NOW = datetime(2026, 12, 14, 12, tzinfo=UTC)
 
 

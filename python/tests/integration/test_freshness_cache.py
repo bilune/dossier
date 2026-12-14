@@ -1,5 +1,4 @@
 import json
-import os
 import uuid
 from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime, timedelta
@@ -7,8 +6,8 @@ from typing import Any
 
 import psycopg
 import pytest
-from psycopg.conninfo import make_conninfo
 
+from legajo.common.settings import database_url_from_pg_env
 from legajo.connector_sdk.contract import (
     Authority,
     Fact,
@@ -25,13 +24,7 @@ from legajo.connector_sdk.resilience import Guard, MemoryState
 from legajo.workers.connector_worker import run_once
 
 pytestmark = pytest.mark.integration
-TEST_DATABASE = make_conninfo(
-    host=os.environ.get("PGHOST", "localhost"),
-    port=os.environ.get("PGPORT", "5433"),
-    user=os.environ.get("PGUSER", "legajo"),
-    password=os.environ.get("PGPASSWORD", "legajo"),
-    dbname="legajo_test",
-)
+TEST_DATABASE = database_url_from_pg_env("legajo_test")
 TENANTS = ("cache-test-a", "cache-test-b")
 
 
