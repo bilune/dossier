@@ -173,18 +173,21 @@ def test_a_dataset_with_nothing_to_score_fails(tmp_path: Path) -> None:
         evaluate(FakeProvider(RESPONDERS), dataset)
 
 
-@pytest.mark.parametrize("row", [{}, {"shares": {"value": 5, "page": 1, "quote": "no such text"}}])
-def test_extra_empty_or_rejected_rows_are_fabrications(row: dict[str, Any]) -> None:
+@pytest.mark.parametrize(
+    ("row", "rejected"), [({}, 0), ({"shares": {"value": 5, "page": 1, "quote": "no such text"}}, 5)]
+)
+def test_extra_empty_or_rejected_rows_are_fabrications(row: dict[str, Any], rejected: int) -> None:
     def pad(document_type: str, answer: dict[str, Any]) -> None:
         if document_type == "registro_acciones":
             answer["lists"]["holders"].append(row)
 
     shares = evaluate(tampered(pad))[0].by_field[("registro_acciones", "holders.shares")]
-    assert (shares.total, shares.correct, shares.fabricated) == (16, 11, 5)
+    assert (shares.total, shares.correct, shares.fabricated, shares.rejected) == (16, 11, 5, rejected)
 
 
 def test_integers_compare_exactly() -> None:
     assert not matches(1_000_000_001, 1_000_000_000)
     assert not matches(60.0, 60)
-    assert matches(60.0, 60.00)
+    assert matches(60.0 + 1e-10, 60.0)
+    assert not matches(60.0 + 1e-8, 60.0)
     assert matches(" pampa  sur ", "PAMPA SUR")
