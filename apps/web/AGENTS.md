@@ -8,7 +8,8 @@ later, the review console. Root conventions in [../../AGENTS.md](../../AGENTS.md
 | Path | Contents |
 |---|---|
 | `app/controllers/api/v1/` | Public API; every controller inherits `Api::V1::BaseController` (API key and tenant scope) |
-| `lib/legajo/` | Framework-free code: redactor, JSON log formatter, tenant scope |
+| `app/serializers/` | JSON representations of API resources, matching `contracts/openapi/v1.yaml` |
+| `lib/legajo/` | Framework-free code: redactor, JSON log formatter, tenant scope, CUIT, public IDs |
 | `db/migrate/` | The only writer of the schema; `db/structure.sql` is the dump |
 | `db/grants.sql` | Privileges of `legajo_api`; Rails dumps without privileges, so they live here |
 | `spec/` | RSpec; request specs validate responses against `contracts/openapi/v1.yaml` |
@@ -20,4 +21,5 @@ From the repository root, with `make up` running: `make test-ruby`, `make lint-r
 ## Conventions
 
 - Tenant-owned tables get a row-level security policy for `legajo_api` and a line in `db/grants.sql`.
+- POST endpoints that create or change resources declare `idempotent :action` (`Idempotency-Key`).
 - Never log identifiers; `Legajo::Redactor` masks CUIT, CUIL and DNI, and the collector masks again.
