@@ -6,8 +6,8 @@ module Console
     def index
       @status = Submission::STATUSES.include?(params[:status]) ? params[:status] : DEFAULT_STATUS
       @counts = Submission.group(:status).count
-      @page = [ params[:page].to_i, 1 ].max
       @pages = [ (@counts.fetch(@status, 0).to_f / PAGE_SIZE).ceil, 1 ].max
+      @page = params[:page].to_s.match?(/\A\d+\z/) ? params[:page].to_i.clamp(1, @pages) : 1
       @submissions = Submission.where(status: @status).order(updated_at: :desc, id: :desc)
                                .offset((@page - 1) * PAGE_SIZE).limit(PAGE_SIZE)
     end
@@ -17,6 +17,7 @@ module Console
       submission = Submission.lock("FOR SHARE").find_by_public_id!(params[:id])
       @case = CaseFile.new(submission, tenant_id: current_tenant.id)
       @requestable = requestable_checks(submission)
+      @case_version = Review.case_version(submission)
     end
 
     private

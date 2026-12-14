@@ -31,7 +31,7 @@ module DocpipeClient
   # answer quickly, so a console page still renders without it.
   def self.page_texts(document)
     body = post("/documents/pages", {}, document.content, Net::HTTPOK, timeout: PAGE_TEXT_TIMEOUT_SECONDS)
-    body["pages"].to_h { [ it["number"], it["text"] ] } if PAGES_SCHEMA.valid?(body)
+    body["pages"].to_h { [ Integer(it["number"]), it["text"] ] } if PAGES_SCHEMA.valid?(body)
   rescue *TRANSPORT_ERRORS
     nil
   end
