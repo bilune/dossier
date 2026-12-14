@@ -1,7 +1,22 @@
 # Turns the pinned policy and country pack into check runs and connector tasks (c4.md §4.1). A
 # derived check reads documents, so it waits in pending until they settle and is started then.
 module CheckPlanner
-  SUBJECTS = { "business.tax_id" => ->(submission) { [ [ "ar.cuit", submission.tax_id ] ] } }.freeze
+  # Each subject gives the identifier lists to ask about, one task each: none when it is unknown.
+  SUBJECTS = {
+    "business.tax_id" => ->(submission, _pack) { [ [ [ "ar.cuit", submission.tax_id ] ] ] },
+    "applicant.dni" => lambda { |submission, _pack|
+      dni = Derivations.dni(submission.applicant&.dig("dni"))
+      dni ? [ [ [ "ar.dni", dni ] ] ] : []
+    },
+    "case.entity_name" => lambda { |submission, _pack|
+      name = CasePeople.entity_name(CasePeople.context(submission))
+      name ? [ [ [ "entity.name", name ] ] ] : []
+    },
+    "case.people" => ->(submission, pack) { CasePeople.for(submission, pack).map { [ [ "person.name", it.name ] ] } },
+    "case.people_with_dni" => lambda { |submission, pack|
+      CasePeople.for(submission, pack).map { [ [ "person.name", it.name ], *([ [ "ar.dni", it.dni ] ] if it.dni) ] }
+    }
+  }.freeze
 
   def self.plan!(submission, pack:, policy:)
     policy.checks.each do |code|
@@ -9,7 +24,7 @@ module CheckPlanner
       if check.documents.any?
         create_check_run!(submission, code, state: "pending")
       else
-        dispatch!(create_check_run!(submission, code, inputs: resolve_inputs(submission, check)))
+        dispatch!(create_check_run!(submission, code, inputs: resolve_inputs(submission, check, pack)))
       end
     end
     document_types(submission, policy).each { create_check_run!(submission, CheckRun.document_code(it)) }
@@ -21,7 +36,7 @@ module CheckPlanner
     check = pack.checks.fetch(check_run.check_code)
     return false if check_run.submission.documents.pending.exists?(document_type: check.documents)
 
-    check_run.start!(inputs: resolve_inputs(check_run.submission, check))
+    check_run.start!(inputs: resolve_inputs(check_run.submission, check, pack))
     dispatch!(check_run)
     true
   end
@@ -39,10 +54,9 @@ module CheckPlanner
     policy.required_documents + (policy.optional_documents & submission.documents.distinct.pluck(:document_type))
   end
 
-  # A subject may name several identifiers (one per person), each asked separately.
-  def self.resolve_inputs(submission, check)
+  def self.resolve_inputs(submission, check, pack)
     check.inputs.flat_map do |input|
-      SUBJECTS.fetch(input.subject).call(submission).map { { capability: input.capability, identifiers: [ it ] } }
+      SUBJECTS.fetch(input.subject).call(submission, pack).map { { capability: input.capability, identifiers: it } }
     end
   end
 
