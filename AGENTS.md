@@ -15,6 +15,7 @@ country packs. Every external integration runs against local simulators; nothing
 | `python/` | Data plane: connectors, source simulator, worker, LLM gateway; see `python/AGENTS.md` |
 | `contracts/` | OpenAPI document of the public API, JSON Schemas of internal payloads, shared examples, capability catalog (`capabilities.json`) |
 | `fixtures/synthetic/` | Generated synthetic documents, labels, scenarios and manifest (`make synth`) |
+| `evals/` | Extraction eval thresholds (`thresholds.json`); results land in the ignored `evals/out/` |
 | `infra/` | Postgres init scripts, evidence bucket setup, OpenTelemetry collector config |
 | `compose.yaml` | Local stack: Postgres 18, S3-compatible evidence store, collector, Grafana LGTM |
 | `docs/` | Architecture, ADRs, glossary, roadmap, runbooks; start at `docs/README.md` |
@@ -41,7 +42,8 @@ change ports.
 |---|---|
 | `make help` | Lists every target |
 | `make check-fast` | Fast checks; run after every change |
-| `make check` | Full local gate; run before opening a PR |
+| `make check` | Full local gate, extraction evals included; run before opening a PR |
+| `make evals` | Per-field extraction accuracy, omission and fabrication on the synthetic dataset; fails below `evals/thresholds.json` |
 | `make ci` | `make check` plus history-wide scans on a clean tree; records the commit it passed on |
 | `make up` / `make down` | Start or stop the local stack |
 | `make test-ruby` | Rails specs (needs `make up`) |

@@ -33,7 +33,11 @@ bootstrap: ## Install pinned tools, git hooks, Ruby gems and the Python environm
 check-fast: lint-scripts test-scripts forbidden-terms docs-check spec-check contracts-check lint-py test-py ## Fast checks to run after every change (target: under 60 s)
 
 .PHONY: check
-check: check-fast lint-ruby test-ruby test-py-integration ## Full local gate to run before opening a PR (needs make up)
+check: check-fast lint-ruby test-ruby test-py-integration evals ## Full local gate to run before opening a PR (needs make up)
+
+.PHONY: evals
+evals: ## Score extraction on the synthetic dataset against evals/thresholds.json; fails on a breach
+	$(PY) legajo-evals
 
 .PHONY: ci
 ci: ## Full gate on a clean tree; records the commit it passed on for make pr and make merge
