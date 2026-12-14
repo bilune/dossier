@@ -26,7 +26,7 @@ Chosen option: substitute, keeping the interfaces of the target.
 
 | # | Target | Prototype | Revert when |
 |---|---|---|---|
-| P-1 | Azure Blob, immutable container | S3 API: MinIO with Object Lock locally | A demo of cloud immutability policies is needed |
+| P-1 | Azure Blob, immutable container | S3 API with Object Lock locally (RustFS; MinIO images are no longer published) | A demo of cloud immutability policies is needed |
 | P-2 | Redis-compatible store for breakers, buckets, WSAA ticket lock | Postgres tables and advisory locks behind the same interface | Over ~50 connector calls/s or visible contention |
 | P-3 | Postgres read replica | A `reading` role that points at the primary | Query API load tests show contention |
 | P-4 | Key Vault | Environment variables from `.env` | A real ARCA certificate exists |
