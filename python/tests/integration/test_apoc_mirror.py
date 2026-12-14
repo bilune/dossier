@@ -197,17 +197,21 @@ def test_reads_respect_the_deadline_and_survive_a_broken_connection(
     conn: psycopg.Connection[Any], feed: ApocFeed
 ) -> None:
     refresh(conn, feed, MemorySink(feed.version))
-    apoc = ArcaApocrifos(connect)
+    backends: list[int] = []
+
+    def tracked() -> psycopg.Connection[Any]:
+        connection = connect()
+        backends.append(connection.info.backend_pid)
+        return connection
+
+    apoc = ArcaApocrifos(tracked)
     past = datetime.now(UTC) - timedelta(seconds=1)
     assert (
         apoc.fetch(request(("ar.cuit", "30799900064"), past), MemorySink("t")).error_detail
         == DEADLINE_EXCEEDED
     )
     assert lookup(apoc, ("ar.cuit", "30799900064"))[:2] == (Outcome.OK, LISTED)
-    for (pid,) in conn.execute(
-        "SELECT pid FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND datname = 'legajo_test'"
-    ):
-        conn.execute("SELECT pg_terminate_backend(%s)", (pid,))
+    conn.execute("SELECT pg_terminate_backend(%s, 5000)", (backends[-1],))
     assert lookup(apoc, ("ar.cuit", "30799900064"))[2] == MIRROR_READ_FAILED
     assert lookup(apoc, ("ar.cuit", "30799900064"))[:2] == (Outcome.OK, LISTED)
 
