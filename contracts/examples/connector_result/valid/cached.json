@@ -2,16 +2,11 @@
   "scope": "public",
   "facts": [
     {
-      "subject": [
-        "ar.cuit",
-        "30799900013"
-      ],
+      "subject": ["ar.cuit", "30799900013"],
       "field": "entity.status",
       "value": "active",
       "snapshot_sha256": "9f2c3d1b6a0e4f5c8d7b2a1e0f9c8b7a6d5e4f3c2b1a0e9d8c7b6a5f4e3d2c1b",
-      "country_ext": {
-        "ar.estado_clave": "ACTIVO"
-      },
+      "country_ext": { "ar.estado_clave": "ACTIVO" },
       "confidence": 1.0
     }
   ],

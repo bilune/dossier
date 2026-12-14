@@ -29,9 +29,9 @@ class ConnectorTask(BaseModel):
     country: Annotated[StrictStr, Field(pattern="^[a-z]{2}$")]
     identifiers: Annotated[list[Identifier], Field(min_length=1)]
     use: Annotated[
-        Literal["decision", "prefill", "monitoring"] | None,
-        Field(description="What the answer is for; picks the freshness window. Defaults to decision."),
-    ] = None
+        Literal["decision", "prefill", "monitoring"],
+        Field(description="What the answer is for; picks the freshness window."),
+    ]
     trace_context: Annotated[
         dict[str, StrictStr], Field(description="W3C trace context carrier (traceparent, tracestate).")
     ]

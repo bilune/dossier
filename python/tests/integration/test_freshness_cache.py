@@ -125,3 +125,21 @@ def test_a_stale_result_or_a_use_without_a_window_calls_the_source(conn: psycopg
     )
     assert run(conn, connector, "cache-test-a")["cached"] is False
     assert connector.calls == 3
+
+
+def test_a_malformed_or_unprovenanced_result_is_a_miss(conn: psycopg.Connection[Any]) -> None:
+    connector = Counting(ResultScope.PUBLIC)
+    run(conn, connector, "cache-test-a")
+    conn.execute("UPDATE connector_tasks SET result = jsonb_set(result, '{facts,0,snapshot_sha256}', 'null')")
+    assert run(conn, connector, "cache-test-a")["cached"] is False
+    conn.execute("UPDATE connector_tasks SET result = jsonb_set(result, '{facts}', '\"broken\"')")
+    assert run(conn, connector, "cache-test-a")["cached"] is False
+    assert connector.calls == 3
+
+
+def test_a_cached_copy_is_never_reused_as_a_source_answer(conn: psycopg.Connection[Any]) -> None:
+    connector = Counting(ResultScope.PUBLIC)
+    run(conn, connector, "cache-test-a")
+    assert run(conn, connector, "cache-test-b")["cached"] is True
+    conn.execute("DELETE FROM connector_tasks WHERE result->>'cached' = 'false'")
+    assert run(conn, connector, "cache-test-a")["cached"] is False

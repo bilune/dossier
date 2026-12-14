@@ -24,5 +24,6 @@
       "connector_version": "0.1.0"
     }
   ],
-  "error_detail": null
+  "error_detail": null,
+  "cached": false
 }

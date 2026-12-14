@@ -1,6 +1,7 @@
 """Claims connector tasks written by the Rails dispatcher and completes them in the same transaction
 as the claim's outcome, so a crashed worker leaves the task to be claimed again."""
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -67,11 +68,13 @@ def run_once(conn: psycopg.Connection[Any], registry: Registry, guard: Guard) ->
                     idempotency_key=row["idempotency_key"],
                     trace_context=carrier,
                 )
-                hit = freshness_cache.lookup(conn, connectors, request, task.use or "decision")
-                if hit:
-                    connector, result, cached = hit[0], deserialize(hit[1]), True
-                else:
-                    connector, result = execute(guard, connectors, request)
+                use = task.use
+
+                def reuse(connector: Connector) -> Result | None:
+                    stored = freshness_cache.lookup(conn, connector, request, use)
+                    return deserialize(stored) if stored else None
+
+                connector, result, cached = execute(guard, connectors, request, reuse)
                 name, scope = connector.manifest.name, connector.manifest.result_scope
             span.set_attribute("legajo.cached", cached)
             try:
@@ -84,15 +87,27 @@ def run_once(conn: psycopg.Connection[Any], registry: Registry, guard: Guard) ->
     return True
 
 
-def execute(guard: Guard, connectors: list[Connector], request: Request) -> tuple[Connector, Result]:
-    """Run the request on the first connector whose breaker lets it through, in registry order; when
-    none does, report the first one's short-circuit."""
-    first: tuple[Connector, Result] | None = None
+def no_reuse(connector: Connector) -> Result | None:
+    return None
+
+
+def execute(
+    guard: Guard,
+    connectors: list[Connector],
+    request: Request,
+    reuse: Callable[[Connector], Result | None] = no_reuse,
+) -> tuple[Connector, Result, bool]:
+    """In registry order, answer from the connector's fresh cached result or call it through the
+    guard, moving on while its breaker is open; when no connector answers, report the first one's
+    short-circuit. The flag tells whether the result came from cache."""
+    first: tuple[Connector, Result, bool] | None = None
     for connector in connectors:
+        if cached := reuse(connector):
+            return connector, cached, True
         result = guard.call(connector, request, MemorySink(connector.manifest.version))
         if result.error_detail != BREAKER_OPEN:
-            return connector, result
-        first = first or (connector, result)
+            return connector, result, False
+        first = first or (connector, result, False)
     assert first is not None, "execute needs at least one connector"
     return first
 

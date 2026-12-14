@@ -2,5 +2,6 @@
   "capability": "entity.tax_status",
   "country": "ar",
   "identifiers": [["ar.cuit", "30799900013", "extra"]],
+  "use": "decision",
   "trace_context": {}
 }

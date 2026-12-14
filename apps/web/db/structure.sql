@@ -1086,7 +1086,7 @@ CREATE INDEX index_connector_tasks_pending ON public.connector_tasks USING btree
 -- Name: index_connector_tasks_reusable; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX index_connector_tasks_reusable ON public.connector_tasks USING btree (connector, capability, completed_at) WHERE ((outcome)::text = 'ok'::text);
+CREATE INDEX index_connector_tasks_reusable ON public.connector_tasks USING btree (connector, capability, identifiers, completed_at) WHERE ((outcome)::text = 'ok'::text);
 
 
 --
