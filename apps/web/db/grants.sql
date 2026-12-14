@@ -19,6 +19,9 @@ GRANT SELECT, INSERT ON decisions TO legajo_api;
 GRANT SELECT, INSERT, UPDATE ON rfis TO legajo_api;
 -- Facts are written by owner-run jobs only; the API reads public facts and its own tenant's.
 GRANT SELECT ON facts TO legajo_api;
+-- Resolution is written by owner-run jobs. Nodes and identifiers are keys only; relationships and
+-- proposals are scoped like the facts they come from.
+GRANT SELECT ON entities, persons, identifiers, relationships, resolution_proposals TO legajo_api;
 -- Webhooks: requests register endpoints and write outbox events and replay deliveries; the owner-run
 -- dispatcher sends them (ADR 0020).
 GRANT SELECT, INSERT ON webhook_endpoints, outbox_events, webhook_deliveries TO legajo_api;
