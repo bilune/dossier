@@ -21,6 +21,7 @@ from legajo.connectors.ar_arca_ci.connector import ArcaConstancia
 from legajo.connectors.ar_bcra_cdeu.connector import BcraCentralDeudores
 from legajo.connectors.ar_igj.connector import InspeccionGeneralJusticia
 from legajo.connectors.ar_rns.connector import RegistroNacionalSociedades
+from legajo.connectors.sanctions.connector import ar_repet, un_sc_list, us_ofac_sdn
 from legajo.connectors.system_echo import SystemEcho
 from legajo.workers.connector_worker import run_once
 
@@ -46,6 +47,9 @@ def build_registry(http: httpx.Client) -> Registry:
             BcraCentralDeudores(http, f"{config.sim_url}/bcra/CentralDeDeudores/v1.0", represented),
             RegistroNacionalSociedades(mirror_connection),
             InspeccionGeneralJusticia(mirror_connection),
+            un_sc_list(mirror_connection),
+            us_ofac_sdn(mirror_connection),
+            ar_repet(mirror_connection),
         ]
     )
 

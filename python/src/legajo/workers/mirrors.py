@@ -20,6 +20,7 @@ from legajo.connectors.ar_igj.feed import SOURCE as IGJ
 from legajo.connectors.ar_igj.feed import IgjFeed
 from legajo.connectors.ar_rns.feed import SOURCE as RNS
 from legajo.connectors.ar_rns.feed import RnsFeed
+from legajo.connectors.sanctions.feeds import OfacSdnFeed, RepetFeed, UnConsolidatedFeed
 
 log = structlog.get_logger()
 
@@ -37,6 +38,9 @@ def build_feeds(http: httpx.Client) -> dict[str, Callable[[], Feed]]:
         ARCA_APOC: apoc,
         RNS: lambda: RnsFeed(http, portal),
         IGJ: lambda: IgjFeed(http, portal),
+        UnConsolidatedFeed.source: lambda: UnConsolidatedFeed(http, f"{config.sim_url}/un/consolidated.xml"),
+        OfacSdnFeed.source: lambda: OfacSdnFeed(http, f"{config.sim_url}/ofac/sdn.csv"),
+        RepetFeed.source: lambda: RepetFeed(http, f"{config.sim_url}/repet/listado"),
     }
 
 

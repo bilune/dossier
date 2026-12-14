@@ -134,6 +134,19 @@
         "credit.rejected_check"
       ],
       "routing": "first"
+    },
+    "screening.sanctions": {
+      "description": "Hits for a person or entity name on every sanctions list; unverified unless every list answers.",
+      "subject_schemes": [
+        "person.name",
+        "entity.name"
+      ],
+      "extra_schemes": [],
+      "fields": [
+        "screening.sanctions_hits",
+        "screening.sanctions_hit"
+      ],
+      "routing": "all"
     }
   }
 }
