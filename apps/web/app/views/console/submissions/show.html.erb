@@ -1,0 +1,193 @@
+<% submission = @case.submission %>
+<% content_for :title, @case.company_name || submission.tax_id %>
+<p class="crumbs"><%= link_to "Cases", console_submissions_path(status: submission.status) %> / <span class="mono"><%= submission.public_id %></span></p>
+
+<header class="case-header">
+  <div>
+    <h1><%= @case.company_name || "Unknown company" %></h1>
+    <p class="muted">
+      CUIT <span class="mono"><%= submission.tax_id %></span>
+      <% if submission.external_id %> · external ID <%= submission.external_id %><% end %>
+      · created <%= timestamp(submission.created_at) %>
+    </p>
+  </div>
+  <div class="case-status"><%= status_badge(submission.status) %></div>
+</header>
+
+<dl class="facts-strip">
+  <div><dt>Policy</dt><dd><%= submission.policy_id || "–" %></dd></div>
+  <div><dt>Country pack</dt><dd><%= submission.pack_version || "–" %></dd></div>
+  <div><dt>Rule pack</dt><dd><%= @case.decision&.rule_pack || "–" %></dd></div>
+  <div><dt>Reference date</dt><dd><%= submission.reference_date || "–" %></dd></div>
+  <div><dt>Auto-approve</dt><dd><%= @case.decision ? (@case.decision.auto_approve ? "on" : "off") : "–" %></dd></div>
+</dl>
+
+<% if submission.status == Review::REVIEWABLE %>
+  <section class="card decision" aria-labelledby="decide">
+    <h2 id="decide">Your decision</h2>
+    <% if @case.decision&.blockers.present? %>
+      <p>The rules could not approve this case automatically because of:</p>
+      <ul class="blockers"><% @case.decision.blockers.each do |blocker| %><li class="mono"><%= blocker %></li><% end %></ul>
+    <% end %>
+    <div class="decision-forms">
+      <%= form_with url: console_submission_reviews_path(submission.public_id), class: "form" do |form| %>
+        <%= form.label :reason, "Reason", for: "decision_reason" %>
+        <%= form.text_area :reason, id: "decision_reason", required: true, maxlength: Review::MAX_REASON_LENGTH, rows: 3,
+                           placeholder: "What you checked and why you decided" %>
+        <div class="actions">
+          <%= form.button "Approve", name: "review_action", value: "approve", class: "button button-good" %>
+          <%= form.button "Reject", name: "review_action", value: "reject", class: "button button-bad" %>
+        </div>
+      <% end %>
+      <% if @requestable.any? %>
+        <%= form_with url: console_submission_reviews_path(submission.public_id), class: "form" do |form| %>
+          <%= form.hidden_field :review_action, value: "request_information" %>
+          <fieldset>
+            <legend>Ask the applicant about</legend>
+            <% @requestable.each do |check_run| %>
+              <label class="check"><%= check_box_tag "checks[]", check_run.check_code, false, id: "rfi_#{check_run.check_code}" %>
+                <span class="mono"><%= check_run.check_code %></span> <span class="muted"><%= check_run.reason_code %></span></label>
+            <% end %>
+          </fieldset>
+          <%= form.label :reason, "Reason", for: "rfi_reason" %>
+          <%= form.text_area :reason, id: "rfi_reason", required: true, maxlength: Review::MAX_REASON_LENGTH, rows: 2 %>
+          <div class="actions"><%= form.button "Request information", class: "button" %></div>
+        <% end %>
+      <% end %>
+    </div>
+  </section>
+<% end %>
+
+<section aria-labelledby="checks">
+  <h2 id="checks">Checks</h2>
+  <div class="checks">
+    <% @case.check_runs.each do |check_run| %>
+      <% evidence = @case.evidence(check_run) %>
+      <% signals = @case.signals(check_run) %>
+      <details class="check-row" <%= "open" if %w[fail warn unverified].include?(check_run.outcome) %>>
+        <summary>
+          <span class="mono check-code"><%= check_run.check_code %></span>
+          <%= outcome_badge(check_run.outcome) %>
+          <span class="mono muted"><%= check_run.reason_code %></span>
+          <span class="check-meta muted">attempt <%= check_run.attempt %><% if check_run.next_run_at %> · re-check <%= timestamp(check_run.next_run_at) %><% end %></span>
+        </summary>
+        <div class="check-body">
+          <% if signals.any? %>
+            <h3>Why</h3>
+            <%= json_record(signals.except("supporting_documents")) %>
+          <% end %>
+          <h3>Evidence</h3>
+          <% if evidence.empty? %>
+            <p class="muted">No evidence cited.</p>
+          <% else %>
+            <ul class="evidence">
+              <% evidence.each do |item| %>
+                <% if item.is_a?(Document) %>
+                  <li><%= link_to document_label(item), console_document_path(item.public_id) %> <span class="muted"><%= item.status %></span></li>
+                <% else %>
+                  <li><%= link_to fact_label(item, @case.document_type_of(item)), console_fact_path(item.id) %>
+                    <span class="muted">observed <%= timestamp(item.observed_at) %></span></li>
+                <% end %>
+              <% end %>
+            </ul>
+          <% end %>
+        </div>
+      </details>
+    <% end %>
+  </div>
+</section>
+
+<section aria-labelledby="ownership">
+  <h2 id="ownership">Ownership and control</h2>
+  <% if @case.relationships.empty? %>
+    <p class="empty">No officers, owners or attorneys known for this company yet.</p>
+  <% else %>
+    <% @case.relationships.group_by { it.relationship.kind }.sort_by { |kind, _| Relationship::KINDS.index(kind) }.each do |kind, edges| %>
+      <h3><%= kind.pluralize.humanize %></h3>
+      <ul class="tree">
+        <% edges.each do |edge| %>
+          <% relationship = edge.relationship %>
+          <li style="--depth: <%= edge.depth - 1 %>">
+            <span class="node node-<%= relationship.holder_type %>"><%= relationship.name || edge.holder.primary_identifier %></span>
+            <span class="mono muted"><%= edge.holder.primary_identifier %></span>
+            <% if kind == "owner" %>
+              <span><%= percentage(relationship.percentage) || "share unknown" %></span>
+              <% if edge.depth > 1 %><span class="muted">indirect <%= indirect_percentage(edge.indirect_share) || "unknown" %> via <%= edge.path.last %></span><% end %>
+            <% end %>
+            <% if relationship.role %><span><%= relationship.role %></span><% end %>
+            <% if relationship.powers.present? %><span class="muted">powers: <%= Array(relationship.powers).join(", ") %></span><% end %>
+            <% if relationship.valid_to %><span class="muted">until <%= relationship.valid_to %></span><% end %>
+            <%= link_to "source", console_fact_path(relationship.fact_id), class: "source-link" %>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+  <% end %>
+</section>
+
+<section aria-labelledby="profile">
+  <h2 id="profile">Company record</h2>
+  <% if @case.fields.empty? %>
+    <p class="empty">Nothing recorded about this company yet.</p>
+  <% else %>
+    <table class="table">
+      <thead><tr><th>Field</th><th>Value</th><th>Sources</th></tr></thead>
+      <tbody>
+        <% @case.fields.each_value do |field| %>
+          <tr>
+            <td class="mono"><%= field.field %><% if field.conflict %> <%= badge("conflict", "warn") %><% end %></td>
+            <td><%= fact_value(field.value) %></td>
+            <td>
+              <% field.values.each do |value| %>
+                <% value.facts.each do |fact| %>
+                  <%= link_to @case.profile.source_of(fact), console_fact_path(fact.id), class: "source-link" %>
+                <% end %>
+              <% end %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+</section>
+
+<section aria-labelledby="documents">
+  <h2 id="documents">Documents</h2>
+  <% if @case.documents.empty? %>
+    <p class="empty">No documents uploaded.</p>
+  <% else %>
+    <ul class="evidence">
+      <% @case.documents.each do |document| %>
+        <li><%= link_to document_label(document), console_document_path(document.public_id) %>
+          <span class="muted"><%= document.status %><% if document.superseded_at %>, superseded<% end %> · uploaded <%= timestamp(document.created_at) %></span></li>
+      <% end %>
+    </ul>
+  <% end %>
+</section>
+
+<section aria-labelledby="timeline">
+  <h2 id="timeline">Timeline</h2>
+  <ol class="timeline">
+    <% @case.history.each do |event| %>
+      <li>
+        <%= timestamp(event[:at]) %>
+        <% case event[:type] %>
+        <% when "status_changed" %>
+          Status changed to <%= status_badge(event[:status]) %>
+        <% when "decision" %>
+          Rules decided <strong><%= event[:outcome].humanize.downcase %></strong>
+          <span class="muted">(<%= event[:rule_pack] %>, <%= event[:policy_id] %> v<%= event[:policy_version] %>)</span>
+        <% when "review" %>
+          <strong><%= event[:reviewer] %></strong> chose to <%= event[:action].humanize.downcase %>
+          <span class="muted">via <%= event[:channel] %></span>: “<%= event[:reason] %>”
+        <% when "rfi_opened" %>
+          Information requested by the <%= event[:opened_by] %>: <span class="mono"><%= event[:items].join(", ") %></span>
+        <% when "rfi_answered" %>
+          Applicant answered with <%= pluralize(event[:document_ids].size, "document") %>
+        <% when "rfi_expired" %>
+          Request for information expired
+        <% end %>
+      </li>
+    <% end %>
+  </ol>
+</section>

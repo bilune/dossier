@@ -1,0 +1,64 @@
+<% content_for :title, @document.document_type.humanize %>
+<% extraction = @document.extraction || {} %>
+<p class="crumbs"><%= link_to "Cases", console_root_path %> / <%= link_to @document.submission.public_id, console_submission_path(@document.submission.public_id), class: "mono" %> / document</p>
+<header class="case-header">
+  <div>
+    <h1><%= @document.document_type.humanize %></h1>
+    <p class="muted"><span class="mono"><%= @document.public_id %></span> · <%= @document.status %> · uploaded <%= timestamp(@document.created_at) %>
+      · SHA-256 <span class="mono"><%= @document.sha256.first(16) %>…</span></p>
+  </div>
+  <%= link_to "Open PDF#{" at page #{@page}" if @page}", "#{file_console_document_path(@document.public_id)}#{"#page=#{@page}" if @page}",
+              class: "button", target: "_blank", rel: "noopener" %>
+</header>
+
+<% if @fact %>
+  <p class="cited">Cited fact: <strong class="mono"><%= @fact.field %></strong> = <%= fact_value(@fact.value) %></p>
+<% end %>
+
+<div class="source-layout">
+  <section class="card" aria-labelledby="fields">
+    <h2 id="fields">Extracted fields</h2>
+    <% fields = extraction.fetch("fields", {}) %>
+    <% lists = extraction.fetch("lists", {}) %>
+    <% if fields.empty? && lists.empty? %>
+      <p class="muted">Nothing was extracted from this document.</p>
+    <% else %>
+      <table class="table table-compact">
+        <tbody>
+          <% fields.each do |name, field| %>
+            <%= render "field", name:, field:, document: @document %>
+          <% end %>
+          <% lists.each do |list, items| %>
+            <% items.each_with_index do |item, index| %>
+              <% item.each do |name, field| %>
+                <%= render "field", name: "#{list}[#{index}].#{name}", field:, document: @document %>
+              <% end %>
+            <% end %>
+          <% end %>
+        </tbody>
+      </table>
+    <% end %>
+    <% if extraction["findings"].present? %>
+      <h3>Findings</h3>
+      <ul><% extraction["findings"].each do |finding| %><li><span class="mono"><%= finding["code"] %></span> <%= finding["message"] %></li><% end %></ul>
+    <% end %>
+    <% if @document.validation&.fetch("warnings", nil).present? %>
+      <h3>Intake warnings</h3>
+      <ul><% @document.validation["warnings"].each do |warning| %><li><span class="mono"><%= warning["code"] %></span> <%= warning["message"] %></li><% end %></ul>
+    <% end %>
+  </section>
+
+  <section class="card" aria-labelledby="page-text">
+    <h2 id="page-text"><%= @page ? "Page #{@page}" : "Source text" %></h2>
+    <% if @page.nil? %>
+      <p class="muted">Pick a field to see where it was read.</p>
+    <% elsif @pages.nil? %>
+      <p class="muted">The document pipeline is not reachable, so the page text cannot be shown. Open the PDF at page <%= @page %> instead.</p>
+    <% elsif (text = @pages[@page]).nil? %>
+      <p class="muted">The document has no page <%= @page %>.</p>
+    <% else %>
+      <% span = @span && @span.begin < text.length ? @span : nil %>
+      <pre class="page-text"><% if span %><%= text[0...span.begin] %><mark id="cited"><%= text[span] %></mark><%= text[span.end..] %><% else %><%= text %><% end %></pre>
+    <% end %>
+  </section>
+</div>

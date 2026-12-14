@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <title><%= [content_for(:title), "legajo review"].compact.join(" · ") %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+    <%= stylesheet_link_tag "console", "data-turbo-track": "reload" %>
+    <%= javascript_importmap_tags %>
+  </head>
+  <body class="console">
+    <header class="topbar">
+      <%= link_to "legajo review", console_root_path, class: "brand" %>
+      <% if current_reviewer_signed_in? %>
+        <nav class="topbar-nav">
+          <span class="muted">Signed in as <strong><%= current_reviewer %></strong></span>
+          <%= button_to "Sign out", console_sign_out_path, method: :delete, class: "button button-quiet" %>
+        </nav>
+      <% end %>
+    </header>
+    <main class="page">
+      <% flash.each do |kind, message| %>
+        <p class="flash flash-<%= kind %>" role="status"><%= message %></p>
+      <% end %>
+      <%= yield %>
+    </main>
+  </body>
+</html>

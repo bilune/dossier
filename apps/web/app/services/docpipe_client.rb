@@ -9,6 +9,7 @@ module DocpipeClient
   TIMEOUT_SECONDS = 30
   # Net::HTTP's timeouts bound each read; this bounds both calls below the extraction job's lease.
   DEADLINE_SECONDS = 90
+  PAGE_TEXT_TIMEOUT_SECONDS = 5
   TRANSPORT_ERRORS = WebhookSender::TRANSPORT_ERRORS
 
   Answer = Data.define(:status, :validation, :extraction)
@@ -21,6 +22,16 @@ module DocpipeClient
       extraction = extract(document, as_of) or next
       Answer.new("extracted", validation, extraction)
     end
+  rescue *TRANSPORT_ERRORS
+    nil
+  end
+
+  # The text of each page, which extraction spans are offsets into; nil when the pipeline cannot
+  # answer quickly, so a console page still renders without it.
+  def self.page_texts(document)
+    body = post("/documents/pages", {}, document.content, Net::HTTPOK, timeout: PAGE_TEXT_TIMEOUT_SECONDS)
+    pages = body&.fetch("pages", nil)
+    pages.to_h { [ it["number"], it["text"] ] } if pages.is_a?(Array) && pages.all? { it["number"].is_a?(Integer) && it["text"].is_a?(String) }
   rescue *TRANSPORT_ERRORS
     nil
   end
@@ -40,10 +51,10 @@ module DocpipeClient
 
   # The parsed JSON body of an answer with the expected status, else nil. The nil proxy address
   # keeps documents off any proxy set in the environment.
-  def self.post(path, query, body, expected)
+  def self.post(path, query, body, expected, timeout: TIMEOUT_SECONDS)
     uri = URI.join(Rails.configuration.x.docpipe_url, path)
-    uri.query = URI.encode_www_form(query)
-    options = { use_ssl: uri.scheme == "https", open_timeout: TIMEOUT_SECONDS, read_timeout: TIMEOUT_SECONDS }
+    uri.query = URI.encode_www_form(query) if query.any?
+    options = { use_ssl: uri.scheme == "https", open_timeout: timeout, read_timeout: timeout }
     response = Net::HTTP.start(uri.hostname, uri.port, nil, nil, nil, nil, options) do |http|
       http.post(uri.request_uri, body, "Content-Type" => "application/pdf")
     end

@@ -1,0 +1,31 @@
+<% content_for :title, @fact.field %>
+<p class="crumbs"><%= link_to "Cases", console_root_path %> / fact</p>
+<h1 class="mono"><%= @fact.field %></h1>
+<section class="card">
+  <dl class="kv kv-wide">
+    <dt>Value</dt><dd><%= json_value(@fact.value) %></dd>
+    <dt>Subject</dt><dd class="mono"><%= @fact.subject %></dd>
+    <dt>Source</dt><dd class="mono"><%= @fact.source %></dd>
+    <dt>Observed</dt><dd><%= timestamp(@fact.observed_at) %></dd>
+    <dt>Recorded</dt><dd><%= timestamp(@fact.recorded_at) %></dd>
+    <dt>Confidence</dt><dd><%= @fact.confidence %></dd>
+    <dt>Scope</dt><dd><%= @fact.scope %></dd>
+    <% if @fact.country_ext.present? %><dt>Details</dt><dd><%= json_value(@fact.country_ext) %></dd><% end %>
+  </dl>
+</section>
+<section class="card">
+  <h2>Source answer</h2>
+  <% if @snapshot %>
+    <p>The raw answer is kept write-once in the evidence store; this fact was parsed from it.</p>
+    <dl class="kv kv-wide">
+      <dt>Connector</dt><dd class="mono"><%= @snapshot.connector %> <%= @snapshot.connector_version %></dd>
+      <dt>Operation</dt><dd class="mono"><%= @snapshot.operation %></dd>
+      <dt>Fetched</dt><dd><%= timestamp(@snapshot.fetched_at) %></dd>
+      <dt>Content type</dt><dd><%= @snapshot.content_type %></dd>
+      <dt>SHA-256</dt><dd class="mono wrap"><%= @snapshot.sha256 %></dd>
+      <dt>Evidence key</dt><dd class="mono wrap"><%= @snapshot.blob_key %></dd>
+    </dl>
+  <% else %>
+    <p class="muted">No snapshot is recorded for this fact.</p>
+  <% end %>
+</section>

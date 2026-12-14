@@ -1,0 +1,31 @@
+module Console
+  class SubmissionsController < BaseController
+    DEFAULT_STATUS = "needs_review".freeze
+    PAGE_SIZE = 100
+
+    def index
+      @status = Submission::STATUSES.include?(params[:status]) ? params[:status] : DEFAULT_STATUS
+      @counts = Submission.group(:status).count
+      @submissions = Submission.where(status: @status).order(updated_at: :desc).limit(PAGE_SIZE)
+    end
+
+    # Under a share lock, so the status, checks and timeline come from one moment.
+    def show
+      submission = Submission.lock("FOR SHARE").find_by_public_id!(params[:id])
+      @case = CaseFile.new(submission, tenant_id: current_tenant.id)
+      @requestable = requestable_checks(submission)
+    end
+
+    private
+
+    # Checks the rule pack has an RFI message for, given their current reason.
+    def requestable_checks(submission)
+      return [] unless submission.status == Review::REVIEWABLE
+
+      rule_pack = submission.pinned_pack.rule_pack
+      @case.check_runs.select { it.state == "completed" && rule_pack.rfi_item(it.check_code, it.reason_code) }
+    rescue Legajo::CountryPack::VersionMismatch
+      []
+    end
+  end
+end
