@@ -73,7 +73,7 @@ module SubmissionRun
 
       documents = response_documents(submission, rfi, document_ids)
       rfi.answer!(documents)
-      supersede_failed_uploads!(submission, documents)
+      supersede_failed_uploads!(submission, rfi, documents)
       types = documents.map(&:document_type).uniq
       submission.check_runs.where(check_code: types.map { CheckRun.document_code(it) }).find_each(&:restart!)
       submission.transition_to!("processing")
@@ -148,13 +148,21 @@ module SubmissionRun
     documents
   end
 
-  # Earlier uploads of a multi-document type (DNIs) that fail on their own are set aside when the
-  # answer brings new ones of that type; the ones that pass keep counting.
-  def self.supersede_failed_uploads!(submission, documents)
-    rule_pack = submission.pinned_pack.rule_pack
-    documents.map(&:document_type).uniq.intersection(Document::MULTI_INSTANCE_TYPES).each do |type|
-      earlier = Document.current(submission, type) - documents
-      failed = earlier.select { CheckEvaluator.document_outcome(rule_pack, CheckRun.document_code(type), it) != "pass" }
+  # Uploads of a multi-document type (DNIs) from before the RFI that fail on their own are set aside
+  # when the answer brings new ones of that type; the others keep counting. They were all settled
+  # when the case was decided.
+  def self.supersede_failed_uploads!(submission, rfi, documents)
+    types = documents.map(&:document_type).uniq.intersection(Document::MULTI_INSTANCE_TYPES)
+    return if types.empty?
+
+    rule_pack = begin
+      submission.pinned_pack.rule_pack
+    rescue Legajo::CountryPack::VersionMismatch => error
+      raise InvalidStatus, error.message
+    end
+    types.each do |type|
+      earlier = Document.current(submission, type).select { it.created_at < rfi.created_at && it.settled? }
+      failed = earlier.select { CheckEvaluator.document_outcome(rule_pack, CheckRun.document_code(type), it) == "fail" }
       Document.where(id: failed.map(&:id)).update_all(superseded_at: Time.current, updated_at: Time.current)
     end
   end

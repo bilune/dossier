@@ -462,6 +462,16 @@ components:
         updated_at:
           type: string
           format: date-time
+      if:
+        required: [status]
+        properties:
+          status:
+            const: pending_rfi
+      then:
+        required: [rfi]
+        properties:
+          rfi:
+            $ref: "#/components/schemas/Rfi"
     Rfi:
       type: object
       additionalProperties: false

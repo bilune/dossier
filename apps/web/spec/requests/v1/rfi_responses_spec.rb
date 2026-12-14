@@ -97,6 +97,35 @@ RSpec.describe "POST /v1/submissions/{id}/rfi_responses" do
     expect([ Rfi.sole.status, submission.reload.status ]).to eq(%w[expired needs_review])
   end
 
+  it "shows the open RFI in the submission while the case waits on it" do
+    run_without_documents
+    get "/v1/submissions/#{submission.public_id}", headers: api_headers(tenant)
+
+    assert_response_schema_confirm(200)
+    expect(response.parsed_body.dig("rfi", "id")).to eq(Rfi.sole.public_id)
+  end
+
+  it "requires the RFI in a pending_rfi submission but not in a payload recorded before RFIs", :aggregate_failures do
+    schema = RequestContract::DOCUMENT.schema("Submission")
+    legacy = SubmissionSerializer.call(submission).as_json.except("rfi")
+
+    expect(schema.valid?(legacy)).to be(true)
+    expect(schema.valid?(legacy.merge("status" => "pending_rfi"))).to be(false)
+    expect(schema.valid?(legacy.merge("status" => "pending_rfi", "rfi" => nil))).to be(false)
+  end
+
+  it "keeps a DNI that only warns, and a later upload, when replacing a failed one", :aggregate_failures do
+    unclassified = create(:document, :extracted, submission:, document_type: "dni", warnings: %w[unclassified])
+    create(:document, :extracted, submission:, document_type: "dni", findings: %w[barcode_mismatch])
+    run_without_documents
+    replacement = create(:document, :extracted, submission:, document_type: "dni")
+    later = create(:document, :extracted, submission:, document_type: "dni", findings: %w[barcode_mismatch])
+    answer([ replacement.public_id ])
+
+    expect([ unclassified, later ].map { it.reload.superseded_at }).to eq([ nil, nil ])
+    expect(CheckRun.find_by!(check_code: "document_dni").outcome).to eq("fail")
+  end
+
   it "replaces a failed DNI with the one the answer brings and keeps the others", :aggregate_failures do
     valid = create(:document, :extracted, submission:, document_type: "dni")
     failed = create(:document, :extracted, submission:, document_type: "dni", findings: %w[barcode_mismatch])
