@@ -43,8 +43,11 @@ class Scores:
 
 
 def matches(value: Any, expected: Any) -> bool:
-    if isinstance(expected, int | float) and not isinstance(expected, bool):
-        return isinstance(value, int | float) and math.isclose(value, expected, abs_tol=1e-9)
+    """Integers compare exactly; decimals (percentages) up to float representation error."""
+    if isinstance(expected, int) and not isinstance(expected, bool):
+        return type(value) is int and value == expected
+    if isinstance(expected, float):
+        return isinstance(value, int | float) and math.isclose(value, expected, rel_tol=0, abs_tol=1e-9)
     return fold(str(value)) == fold(str(expected))
 
 
@@ -59,6 +62,12 @@ def score_field(predicted: ExtractedField | None, expected: Any) -> FieldScore:
         fabricated=int(grounded and not right),
         rejected=int(predicted is not None and predicted.status == "rejected"),
     )
+
+
+def unmatched_item() -> FieldScore:
+    """A field of a list item the label does not have: the invented row is the error, whatever the
+    verifier made of its fields."""
+    return FieldScore(total=1, fabricated=1)
 
 
 def labelled_items(label: dict[str, Any], name: str, kinds: dict[str, Any]) -> list[dict[str, Any]]:
@@ -78,9 +87,11 @@ def score_document(extraction: DocumentExtraction, label: dict[str, Any], schema
         predicted = extraction.lists.get(name, [])
         expected = labelled_items(label, name, kinds)
         for index in range(max(len(predicted), len(expected))):
-            item: dict[str, ExtractedField] = predicted[index] if index < len(predicted) else {}
-            wanted = expected[index] if index < len(expected) else {}
             for part in kinds:
                 key = (schema.document_type, f"{name}.{part}")
-                scores.by_field[key].add(score_field(item.get(part), wanted.get(part)))
+                if index >= len(expected):
+                    scores.by_field[key].add(unmatched_item())
+                    continue
+                item: dict[str, ExtractedField] = predicted[index] if index < len(predicted) else {}
+                scores.by_field[key].add(score_field(item.get(part), expected[index].get(part)))
     return scores
