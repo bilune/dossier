@@ -9,6 +9,10 @@ RSpec.describe "Review console" do
     post "/console/sign_in", params: { api_key: token, reviewer: }
   end
 
+  def review(**params)
+    post "/console/submissions/#{submission.public_id}/reviews", params: { case_version: Review.case_version(submission), **params }
+  end
+
   def document_fact(document, span)
     Fact.create!(subject: "ar.cuit:#{submission.tax_id}", field: "entity.legal_name", value: "PAMPA SUR SRL", scope: "tenant",
                  tenant_id: tenant.id, source: "docpipe", confidence: 0.9, observed_at: Time.current, recorded_at: Time.current,
@@ -47,7 +51,7 @@ RSpec.describe "Review console" do
 
   it "records an approval with the reviewer and reason", :aggregate_failures do
     sign_in
-    post "/console/submissions/#{submission.public_id}/reviews", params: { review_action: "approve", reason: "Called the company" }
+    review(review_action: "approve", reason: "Called the company")
 
     expect(response).to redirect_to("/console/submissions/#{submission.public_id}")
     expect(submission.reload.status).to eq("approved")
@@ -58,11 +62,10 @@ RSpec.describe "Review console" do
 
   it "requests information and refuses a second decision", :aggregate_failures do
     sign_in
-    post "/console/submissions/#{submission.public_id}/reviews",
-         params: { review_action: "request_information", reason: "Need a readable DNI", checks: %w[document_dni] }
+    review(review_action: "request_information", reason: "Need a readable DNI", checks: %w[document_dni])
     expect(submission.reload.status).to eq("pending_rfi")
 
-    post "/console/submissions/#{submission.public_id}/reviews", params: { review_action: "approve", reason: "x" }
+    review(review_action: "approve", reason: "x")
     follow_redirect!
     expect(response.body).to include("not needs_review")
     expect(Review.count).to eq(1)
@@ -79,7 +82,7 @@ RSpec.describe "Review console" do
     document = create(:document, :extracted, submission:)
     fact = document_fact(document, { "page" => 1, "start" => 13, "end" => 26 })
     stub_request(:post, "http://localhost:8091/documents/pages")
-      .to_return(status: 200, body: { pages: [ { number: 1, text: "DENOMINACION PAMPA SUR SRL QUEDA" } ] }.to_json)
+      .to_return(status: 200, body: '{"pages": [{"number": 1.0, "text": "DENOMINACION PAMPA SUR SRL QUEDA"}]}')
     sign_in
     get "/console/facts/#{fact.id}"
 
@@ -124,13 +127,17 @@ RSpec.describe "Review console" do
     expect(response.body).to include("/console/documents/#{register.public_id}")
   end
 
-  it "refuses a decision made on a case that was decided again since it was opened", :aggregate_failures do
+  it "refuses a decision on a case that changed since it was opened, or without its version", :aggregate_failures do
     sign_in
-    stale = submission.decisions.sole.id
-    create(:decision, submission:, created_at: 1.minute.from_now)
-    post "/console/submissions/#{submission.public_id}/reviews", params: { review_action: "approve", reason: "x", decision_id: stale }
-    follow_redirect!
-    expect(response.body).to include("decided again")
+    stale = Review.case_version(submission)
+    Review.record!(submission, action: "request_information", reason: "DNI", reviewer: "Bea", channel: "console", checks: %w[document_dni])
+    travel 1.second
+    SubmissionRun.expire_rfi!(submission, submission.rfis.sole)
+    [ stale, "" ].each do |case_version|
+      post "/console/submissions/#{submission.public_id}/reviews", params: { review_action: "approve", reason: "x", case_version: }
+      follow_redirect!
+      expect(response.body).to include("changed since you opened it")
+    end
     expect(submission.reload.status).to eq("needs_review")
   end
 
@@ -142,6 +149,10 @@ RSpec.describe "Review console" do
     get "/console?status=needs_review&page=2"
     expect(response.body).to include(first.public_id, "Page 2 of 2", "Newer")
     expect(response.body).not_to include(second.public_id)
+    get "/console?status=needs_review&page=9"
+    expect(response.body).to include("Page 2 of 2")
+    get "/console?status=needs_review&page[]=2"
+    expect(response.body).to include("Page 1 of 2")
   end
 
   it "refuses a reviewer name with a null byte" do

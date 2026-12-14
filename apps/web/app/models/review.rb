@@ -8,7 +8,6 @@ class Review < ApplicationRecord
   REVIEWABLE = "needs_review".freeze
   MAX_REASON_LENGTH = 2000
   MAX_REVIEWER_LENGTH = 120
-  NO_DECISION = "none".freeze
 
   # Tenants are not readable under the API role, so the foreign key alone guards this reference.
   belongs_to :tenant, optional: true
@@ -28,14 +27,22 @@ class Review < ApplicationRecord
 
   def self.valid_reviewer?(name) = new(reviewer: name.to_s.strip).tap(&:validate).errors[:reviewer].empty?
 
+  # What a reviewer saw: the latest decision and the latest status change. Any new decision, review
+  # cycle or RFI expiry changes it.
+  def self.case_version(submission)
+    decision = submission.decisions.order(:created_at, :id).last&.id
+    status_event = OutboxEvent.where(event_type: "submission.status_updated", subject_id: submission.id).order(:created_at, :id).last&.id
+    "#{decision}:#{status_event}"
+  end
+
   # Approves, rejects or requests information for the chosen checks. Refuses a case that is not
-  # waiting for review, one decided again since the reviewer read it (`decision_id`, when given), and
+  # waiting for review, one that changed since the reviewer read it (`case_version`, when given), and
   # an incomplete action, without changing anything.
-  def self.record!(submission, action:, reason:, reviewer:, channel:, checks: [], decision_id: nil)
+  def self.record!(submission, action:, reason:, reviewer:, channel:, checks: [], case_version: nil)
     submission.with_lock do
       raise NotReviewable, "submission is #{submission.status}, not #{REVIEWABLE}" unless submission.status == REVIEWABLE
-      if decision_id && (submission.decisions.order(:created_at).last&.id || NO_DECISION) != decision_id
-        raise NotReviewable, "the case was decided again since you opened it; review it again"
+      if case_version && case_version(submission) != case_version
+        raise NotReviewable, "the case changed since you opened it; review it again"
       end
 
       review = new(tenant_id: submission.tenant_id, submission:, action:, reason: reason.to_s.strip,
