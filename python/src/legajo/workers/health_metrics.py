@@ -28,7 +28,9 @@ class HealthGauges:
             description="Breaker state per connector: 0 closed, 1 half open, 2 open",
         )
         meter.create_observable_gauge(
-            "legajo.connector_tasks.pending", callbacks=[self.queue], description="Connector tasks waiting for a worker"
+            "legajo.connector_tasks.pending",
+            callbacks=[self.queue],
+            description="Connector tasks waiting for a worker",
         )
 
     def breakers(self, _options: CallbackOptions) -> Iterable[Observation]:

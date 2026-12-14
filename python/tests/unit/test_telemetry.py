@@ -7,7 +7,9 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
+import httpx
 import pytest
+from fastapi.telemetry import TelemetryConfig
 from fastapi.testclient import TestClient
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
@@ -28,17 +30,17 @@ IDENTIFYING = ["30799900013", "90000001", "90000002", "PEREYRA", "GOMEZ"]
 
 
 @pytest.fixture
-def recorded() -> Iterator[tuple[InMemorySpanExporter, InMemoryMetricReader]]:
+def recorded() -> Iterator[tuple[TestClient, InMemorySpanExporter, InMemoryMetricReader]]:
     exporter, reader = InMemorySpanExporter(), InMemoryMetricReader()
     tracers = TracerProvider()
     tracers.add_span_processor(SimpleSpanProcessor(exporter))
-    duration = MeterProvider(metric_readers=[reader]).get_meter("test").create_histogram("legajo.docpipe.duration")
-    with (
-        patch.object(docpipe, "tracer", tracers.get_tracer("docpipe")),
-        patch.object(traced, "tracer", tracers.get_tracer("llm")),
-        patch.object(docpipe, "request_duration", duration),
-    ):
-        yield exporter, reader
+    telemetry: TelemetryConfig = {
+        "tracer_provider": tracers,
+        "meter_provider": MeterProvider(metric_readers=[reader]),
+    }
+    app = docpipe.create_app(TracedProvider(FakeProvider(RESPONDERS)), telemetry)
+    with patch.object(traced, "tracer", tracers.get_tracer("llm")):
+        yield TestClient(app), exporter, reader
 
 
 def exported(spans: tuple[ReadableSpan, ...], reader: InMemoryMetricReader) -> str:
@@ -48,13 +50,14 @@ def exported(spans: tuple[ReadableSpan, ...], reader: InMemoryMetricReader) -> s
 
 
 def test_the_pipeline_joins_the_callers_trace_without_identifying_data(
-    recorded: tuple[InMemorySpanExporter, InMemoryMetricReader],
+    recorded: tuple[TestClient, InMemorySpanExporter, InMemoryMetricReader],
 ) -> None:
-    exporter, reader = recorded
-    client = TestClient(docpipe.create_app(TracedProvider(FakeProvider(RESPONDERS))))
+    client, exporter, reader = recorded
 
-    response = client.post(
-        "/documents/extract?document_type=acta_designacion_autoridades&as_of=2026-12-01",
+    response = httpx.Client.post(
+        client,
+        "/documents/extract",
+        params={"document_type": "acta_designacion_autoridades", "as_of": "2026-12-01"},
         content=ACTA.read_bytes(),
         headers={"traceparent": TRACEPARENT},
     )
@@ -67,5 +70,5 @@ def test_the_pipeline_joins_the_callers_trace_without_identifying_data(
     assert {f"{span.context.trace_id:032x}" for span in spans if span.context} == {TRACE_ID}
     assert by_name["llm.complete"].attributes["legajo.llm.task"] == "extract"
     text = exported(spans, reader)
-    assert "/documents/extract" in text
+    assert "http.server.request.duration" in text
     assert not [value for value in IDENTIFYING if value in text]

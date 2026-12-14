@@ -51,7 +51,9 @@ WHERE id = %s
 tracer = trace.get_tracer("legajo.workers")
 meter = metrics.get_meter("legajo.workers")
 # RED per connector: rate and errors from the count by outcome, duration from the histogram.
-task_count = meter.create_counter("legajo.connector.tasks", description="Connector tasks completed, per outcome")
+task_count = meter.create_counter(
+    "legajo.connector.tasks", description="Connector tasks completed, per outcome"
+)
 task_duration = meter.create_histogram(
     "legajo.connector.duration", unit="s", description="Time from claim to result of a connector task"
 )
