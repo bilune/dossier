@@ -4,6 +4,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from legajo.common.catalog import CatalogError, require_catalogued
 from legajo.common.settings import settings
 from legajo.connector_sdk.contract import Connector
 from legajo.connectors.ar_arca.credentials import generate_development
@@ -42,3 +43,8 @@ def test_golden_records_ask_and_answer_within_the_catalog(registered: list[Conne
             entry = CATALOG[request.capability]
             assert request.identifiers[0][0] in entry.subject_schemes
             assert {fact.field for fact in facts} <= set(entry.fields)
+
+
+def test_the_worker_refuses_capabilities_missing_from_the_catalog() -> None:
+    with pytest.raises(CatalogError, match=r"made\.up"):
+        require_catalogued({"system.echo", "made.up"})

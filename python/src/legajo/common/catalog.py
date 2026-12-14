@@ -17,6 +17,17 @@ def capabilities() -> dict[str, Capability]:
     return CapabilityCatalog.model_validate_json(path.read_text()).capabilities
 
 
+class CatalogError(Exception):
+    pass
+
+
+def require_catalogued(registered: set[str]) -> None:
+    """A capability missing from the catalog would silently route `first`, so a screening could
+    clear a name after asking one list; the worker refuses to start instead."""
+    missing = registered - capabilities().keys()
+    if missing:
+        raise CatalogError(f"capabilities missing from the catalog: {', '.join(sorted(missing))}")
+
+
 def routes_to_all(capability: str) -> bool:
-    entry = capabilities().get(capability)
-    return entry is not None and entry.routing == "all"
+    return capabilities()[capability].routing == "all"
