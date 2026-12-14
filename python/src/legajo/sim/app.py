@@ -6,7 +6,7 @@ from datetime import datetime
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
-from legajo.sim import arca, bcra, datos
+from legajo.sim import arca, bcra, datos, sanctions
 from legajo.sim.control import Control, Failure
 from legajo.sim.wsaa import utcnow
 
@@ -43,4 +43,5 @@ def create_app(trusted_certificates: set[bytes], clock: Callable[[], datetime] =
     app.include_router(arca.router(control, trusted_certificates, clock))
     app.include_router(datos.router(control))
     app.include_router(bcra.router(control))
+    app.include_router(sanctions.router(control))
     return app
