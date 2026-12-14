@@ -15,7 +15,7 @@ Registry existence and IGJ authorities cannot be checked.
 - `ar_igj` mirror of the IGJ datasets (AR-IGJ-BULK): a CKAN feed downloads the latest ZIP with
   `entidades.csv` and `autoridades.csv`. Capabilities `entity.officers` for an `ar.cuit` (one
   `entity.officer` fact per authority, with name, role and DNI) and `person.roles` for an `ar.dni`
-  (one `person.role` fact per company where the person is an authority), the reverse person search.
+  (one `person.role` fact per company where the person is an authority, listing its roles there), the reverse person search.
 - A mirror lookup can answer `not_found` (with the list file as its snapshot): a CUIT absent from RNS
   or IGJ, or a DNI without IGJ roles.
 - The simulator serves a CKAN `package_show` and the dataset files under `/datos`, with failure

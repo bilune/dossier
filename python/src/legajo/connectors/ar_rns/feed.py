@@ -10,7 +10,7 @@ from legajo.connectors.ckan import latest_resource
 
 SOURCE = "ar_rns"
 VERSION = "0.1.0"
-PACKAGE = "registro-nacional-sociedades"
+PACKAGE = "registro-nacional-de-sociedades"
 KIND = "company"
 REQUIRED = {"cuit", "razon_social", "tipo_societario", "dom_fiscal_estado_domicilio"}
 
@@ -34,7 +34,10 @@ class RnsFeed:
         if not set(reader.fieldnames or ()) >= REQUIRED:
             raise MalformedDatasetError(f"missing columns {sorted(REQUIRED - set(reader.fieldnames or ()))}")
         for row in reader:
+            # DictReader pads short rows with None and files extra cells under None.
+            if None in row or None in row.values():
+                raise MalformedDatasetError(f"row {reader.line_num} does not match the header")
             cuit = normalize(row["cuit"])
             if cuit is None:
                 raise MalformedDatasetError("row without a valid CUIT")
-            yield Record(KIND, cuit, {k: (v or "").strip() for k, v in row.items() if k})
+            yield Record(KIND, cuit, {k: str(v).strip() for k, v in row.items()})

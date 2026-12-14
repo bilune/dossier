@@ -83,7 +83,7 @@ class InspeccionGeneralJusticia:
                         {
                             "company_cuit": "30799900013",
                             "company_name": "PAMPA SUR LOGISTICA S.R.L.",
-                            "role": "SOCIO GERENTE",
+                            "roles": ["SOCIO GERENTE"],
                         },
                         None,
                     ),
@@ -93,7 +93,7 @@ class InspeccionGeneralJusticia:
                         {
                             "company_cuit": "30799900021",
                             "company_name": "RIO CLARO ALIMENTOS S.A.",
-                            "role": "DIRECTOR TITULAR",
+                            "roles": ["DIRECTOR TITULAR"],
                         },
                         None,
                     ),
@@ -125,7 +125,7 @@ def _roles(subject: tuple[str, str]) -> Callable[[Load, list[dict[str, Any]]], l
                 {
                     "company_cuit": r["company"]["cuit"],
                     "company_name": r["company"]["name"],
-                    "role": r["role"],
+                    "roles": r["roles"],
                 },
                 None,
             )

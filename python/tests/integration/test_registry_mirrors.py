@@ -11,7 +11,8 @@ from legajo.connector_sdk import contract_suite
 from legajo.connector_sdk.contract import Outcome, Request, Result
 from legajo.connector_sdk.contract_suite import Inject
 from legajo.connector_sdk.memory_sink import MemorySink
-from legajo.connector_sdk.mirror import refresh
+from legajo.connector_sdk.mirror import MIRROR_EMPTY, refresh
+from legajo.connector_sdk.resilience import BREAKER_OPEN, BreakerState, Guard, MemoryState
 from legajo.connectors.ar_igj.connector import OFFICERS, ROLES, InspeccionGeneralJusticia
 from legajo.connectors.ar_igj.feed import IgjFeed
 from legajo.connectors.ar_rns.connector import CAPABILITY, RegistroNacionalSociedades
@@ -89,3 +90,30 @@ def test_a_failed_refresh_keeps_each_registry(
     assert ask(InspeccionGeneralJusticia(connect), ROLES, ("ar.dni", "90000006")).outcome is Outcome.OK
     statuses = conn.execute("SELECT source, status FROM mirror_loads ORDER BY id").fetchall()
     assert statuses == [("ar_rns", "ready"), ("ar_igj", "ready"), ("ar_rns", "failed"), ("ar_igj", "failed")]
+
+
+@pytest.mark.parametrize("which", ["rns", "igj"])
+def test_the_guard_opens_on_an_empty_registry_and_closes_once_it_loads(
+    conn: psycopg.Connection[Any], sim: TestClient, which: str
+) -> None:
+    connector, capability, key, feed = (
+        (RegistroNacionalSociedades(connect), CAPABILITY, ("ar.cuit", "30799900013"), RnsFeed(sim, "/datos"))
+        if which == "rns"
+        else (InspeccionGeneralJusticia(connect), ROLES, ("ar.dni", "90000001"), IgjFeed(sim, "/datos"))
+    )
+    now = [datetime.now(UTC)]
+    guard = Guard(MemoryState(), clock=lambda: now[0], sleep=lambda _: None)
+    limits = connector.manifest.limits
+
+    def call() -> Result:
+        request = Request(capability, [key], "t", now[0] + timedelta(seconds=5), "k")
+        return guard.call(connector, request, MemorySink("t"))
+
+    assert call().error_detail == MIRROR_EMPTY
+    for _ in range(limits.breaker_failures):
+        call()
+    assert call().error_detail == BREAKER_OPEN
+    refresh(conn, feed, MemorySink(which))
+    now[0] += limits.breaker_open_for + timedelta(seconds=1)
+    assert call().outcome is Outcome.OK
+    assert guard.state.breaker(connector.manifest.name).state is BreakerState.CLOSED
