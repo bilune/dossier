@@ -37,7 +37,6 @@ NOT_FOUND_FAULT = "No existe persona"
 TICKET_REJECTED = "Token invalido"
 CALL_TIMEOUT_SECONDS = 10.0
 DNI = re.compile(r"[0-9]{7,8}")
-DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 class ArcaPadronA13:
@@ -144,17 +143,16 @@ def _identity(root: etree._Element, subject: tuple[str, str], sha256: str) -> li
     persona = root.find(f".//{{{NAMESPACE}}}getPersonaResponse/personaReturn/persona")
     if persona is None or persona.findtext("idPersona") != subject[1]:
         return None
+    birth_date, deceased_text = persona.findtext("fechaNacimiento"), persona.findtext("fechaFallecimiento")
     required = {
         "person.last_name": persona.findtext("apellido"),
         "person.first_name": persona.findtext("nombre"),
         "person.dni": persona.findtext("numeroDocumento"),
-        "person.birth_date": persona.findtext("fechaNacimiento"),
+        "person.birth_date": _date(birth_date) if birth_date else None,
     }
     estado = persona.findtext("estadoClave")
-    deceased_on = persona.findtext("fechaFallecimiento") or None
-    if not all(required.values()) or not estado or not DATE.fullmatch(required["person.birth_date"] or ""):
-        return None
-    if deceased_on is not None and not DATE.fullmatch(deceased_on):
+    deceased_on = _date(deceased_text) if deceased_text else None
+    if not all(required.values()) or not estado or (deceased_text and deceased_on is None):
         return None
     facts = [Fact(subject, field, value, sha256) for field, value in required.items()]
     facts.append(
@@ -164,3 +162,11 @@ def _identity(root: etree._Element, subject: tuple[str, str], sha256: str) -> li
     if deceased_on:
         facts.append(Fact(subject, "person.deceased_on", deceased_on, sha256))
     return facts
+
+
+def _date(value: str) -> str | None:
+    """A13 sends dates as xsd:dateTime (with time and offset); facts keep the calendar date."""
+    try:
+        return datetime.fromisoformat(value).date().isoformat()
+    except ValueError:
+        return None

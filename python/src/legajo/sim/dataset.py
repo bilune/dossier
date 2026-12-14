@@ -22,6 +22,7 @@ class Person:
     status: str  # ARCA estadoClave
     birth_date: str
     deceased_on: str | None = None
+    key_type: str = "CUIL"  # ARCA tipoClave
 
 
 TAXPAYERS = {
@@ -49,6 +50,8 @@ PEOPLE = {
         Person("20900000074", "90000007", "PABLO MARTIN", "ROLDAN", "ACTIVO", "1979-12-05"),
         # One DNI, two keys: a CUIL and the CUIT issued later for the same person.
         Person("20900000082", "90000008", "SERGIO ANDRES", "VILLALBA", "INACTIVO", "1966-02-11"),
-        Person("23900000081", "90000008", "SERGIO ANDRES", "VILLALBA", "ACTIVO", "1966-02-11"),
+        Person(
+            "23900000081", "90000008", "SERGIO ANDRES", "VILLALBA", "ACTIVO", "1966-02-11", key_type="CUIT"
+        ),
     )
 }

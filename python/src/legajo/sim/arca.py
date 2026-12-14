@@ -117,11 +117,15 @@ def router(control: Control, trusted_certificates: set[bytes], clock: Callable[[
 
 
 def _a13_persona(person: Person) -> str:
-    deceased = f"<fechaFallecimiento>{person.deceased_on}</fechaFallecimiento>" if person.deceased_on else ""
+    deceased = (
+        f"<fechaFallecimiento>{person.deceased_on}T00:00:00-03:00</fechaFallecimiento>"
+        if person.deceased_on
+        else ""
+    )
     return (
         f"<persona><apellido>{person.last_name}</apellido><nombre>{person.first_name}</nombre>"
         f"<estadoClave>{person.status}</estadoClave><idPersona>{person.cuil}</idPersona>"
-        f"<tipoClave>CUIL</tipoClave><tipoPersona>FISICA</tipoPersona>"
+        f"<tipoClave>{person.key_type}</tipoClave><tipoPersona>FISICA</tipoPersona>"
         f"<tipoDocumento>DNI</tipoDocumento><numeroDocumento>{person.dni}</numeroDocumento>"
-        f"<fechaNacimiento>{person.birth_date}</fechaNacimiento>{deceased}</persona>"
+        f"<fechaNacimiento>{person.birth_date}T00:00:00-03:00</fechaNacimiento>{deceased}</persona>"
     )
