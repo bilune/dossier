@@ -129,7 +129,9 @@ CREATE TABLE public.connector_tasks (
     updated_at timestamp(6) without time zone NOT NULL,
     check_run_id uuid,
     collected_at timestamp(6) without time zone,
-    CONSTRAINT connector_tasks_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'running'::character varying, 'done'::character varying])::text[])))
+    use character varying DEFAULT 'decision'::character varying NOT NULL,
+    CONSTRAINT connector_tasks_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'running'::character varying, 'done'::character varying])::text[]))),
+    CONSTRAINT connector_tasks_use CHECK (((use)::text = ANY ((ARRAY['decision'::character varying, 'prefill'::character varying, 'monitoring'::character varying])::text[])))
 );
 
 
@@ -1081,6 +1083,13 @@ CREATE INDEX index_connector_tasks_pending ON public.connector_tasks USING btree
 
 
 --
+-- Name: index_connector_tasks_reusable; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_connector_tasks_reusable ON public.connector_tasks USING btree (connector, capability, completed_at) WHERE ((outcome)::text = 'ok'::text);
+
+
+--
 -- Name: index_connector_tasks_uncollected; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1696,6 +1705,7 @@ ALTER TABLE public.webhook_endpoints ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261214000009'),
 ('20261214000008'),
 ('20261214000007'),
 ('20261214000006'),
