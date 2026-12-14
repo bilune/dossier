@@ -5,7 +5,7 @@
   "description": "What a connector worker writes to connector_tasks.result; the outcome is its own column.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["scope", "facts", "snapshots", "error_detail"],
+  "required": ["scope", "facts", "snapshots", "error_detail", "cached"],
   "properties": {
     "scope": {
       "description": "Scope of the facts (ADR 0003): public source data or data of the requesting tenant.",

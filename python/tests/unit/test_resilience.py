@@ -116,7 +116,7 @@ def test_an_open_breaker_falls_through_to_the_next_connector() -> None:
     state = MemoryState()
     first, second = Scripted("first"), Scripted("second")
     state.record_failure("first", threshold=1, now=NOW)
-    connector, result = execute(guard(state), [first, second], request())
+    connector, result, _ = execute(guard(state), [first, second], request())
     assert (connector.manifest.name, result.outcome, first.calls) == ("second", Outcome.OK, 0)
 
 
@@ -125,7 +125,7 @@ def test_with_every_breaker_open_the_first_connector_reports_it() -> None:
     first, second = Scripted("first"), Scripted("second")
     state.record_failure("first", threshold=1, now=NOW)
     state.record_failure("second", threshold=1, now=NOW)
-    connector, result = execute(guard(state), [first, second], request())
+    connector, result, _ = execute(guard(state), [first, second], request())
     assert (connector.manifest.name, result.error_detail) == ("first", BREAKER_OPEN)
 
 
@@ -186,7 +186,7 @@ def test_a_failed_probe_falls_through_to_the_next_connector() -> None:
     first, second = Scripted("first"), Scripted("second")
     first.probe = lambda: Health(False, 1, "down")  # type: ignore[method-assign]
     state.record_failure("first", threshold=1, now=NOW - timedelta(minutes=1))
-    connector, result = execute(guard(state), [first, second], request())
+    connector, result, _ = execute(guard(state), [first, second], request())
     assert (connector.manifest.name, result.outcome, first.calls) == ("second", Outcome.OK, 0)
 
 
@@ -208,3 +208,14 @@ def test_a_deadline_spent_by_the_probe_hands_the_trial_back() -> None:
     assert state.breaker("a").state is BreakerState.OPEN
     later = Request("entity.tax_status", [("ar.cuit", "1")], "t", clock[0] + timedelta(minutes=1), "k")
     assert subject.call(connector, later, MemorySink("1")).outcome is Outcome.OK
+
+
+def test_the_cache_never_overrides_connector_priority() -> None:
+    first, second = Scripted("first"), Scripted("second")
+    cached = Result(Outcome.OK)
+
+    def reuse(connector: object) -> Result | None:
+        return cached if connector is second else None
+
+    connector, _, from_cache = execute(guard(), [first, second], request(), reuse)
+    assert (connector.manifest.name, from_cache, first.calls) == ("first", False, 1)

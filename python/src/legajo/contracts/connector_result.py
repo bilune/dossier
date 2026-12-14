@@ -59,6 +59,4 @@ class ConnectorResult(BaseModel):
         StrictStr | None,
         Field(description="Classified failure detail; never contains the requested identifier."),
     ]
-    cached: Annotated[
-        StrictBool | None, Field(description="True when the worker reused a fresh earlier result.")
-    ] = None
+    cached: Annotated[StrictBool, Field(description="True when the worker reused a fresh earlier result.")]
