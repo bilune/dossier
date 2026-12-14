@@ -1,0 +1,4 @@
+{
+  "default": { "min_accuracy": 0.98, "max_omission_rate": 0.02 },
+  "fields": {}
+}

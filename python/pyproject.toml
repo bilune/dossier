@@ -29,6 +29,7 @@ legajo-worker = "legajo.workers.__main__:main"
 legajo-mirrors = "legajo.workers.mirrors:cli"
 legajo-docpipe = "legajo.docpipe.__main__:main"
 legajo-synth = "legajo.synth.generate:main"
+legajo-evals = "legajo.evals.run:main"
 
 [dependency-groups]
 dev = [
@@ -95,5 +96,12 @@ forbidden_modules = ["legajo.connectors", "legajo.connector_sdk", "legajo.worker
 [[tool.importlinter.contracts]]
 name = "Production code never imports the simulator"
 type = "forbidden"
-source_modules = ["legajo.common", "legajo.connectors", "legajo.workers", "legajo.llm", "legajo.docpipe"]
+source_modules = [
+    "legajo.common",
+    "legajo.connectors",
+    "legajo.workers",
+    "legajo.llm",
+    "legajo.docpipe",
+    "legajo.evals",
+]
 forbidden_modules = ["legajo.sim", "legajo.synth"]
