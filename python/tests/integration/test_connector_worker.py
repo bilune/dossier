@@ -6,6 +6,8 @@ from unittest.mock import patch
 
 import psycopg
 import pytest
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader, MetricsData
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
@@ -19,6 +21,7 @@ from legajo.connectors.system_echo import SystemEcho
 from legajo.contracts.connector_result import ConnectorResult
 from legajo.workers import connector_worker
 from legajo.workers.connector_worker import run_once
+from legajo.workers.health_metrics import HealthGauges
 
 pytestmark = pytest.mark.integration
 TEST_DATABASE = database_url_from_pg_env("legajo_test")
@@ -103,6 +106,66 @@ def test_tasks_that_cannot_run_are_classified_and_do_not_block(
         ("system.echo", "done", "unavailable", None, 1),
         ("system.echo", "done", "ok", "system_echo", 1),
     ]
+
+
+def points(data: MetricsData | None, name: str) -> dict[tuple[tuple[str, Any], ...], Any]:
+    """Each data point of the named metric by its sorted attributes: a sum's value, a gauge's value
+    or a histogram's count."""
+    assert data
+    found: dict[tuple[tuple[str, Any], ...], Any] = {}
+    for resource in data.resource_metrics:
+        for scope in resource.scope_metrics:
+            for metric in (m for m in scope.metrics if m.name == name):
+                for point in metric.data.data_points:
+                    value = getattr(point, "value", None)
+                    found[key(dict(point.attributes or {}))] = (
+                        value if value is not None else getattr(point, "count", None)
+                    )
+    return found
+
+
+def key(attributes: dict[str, Any]) -> tuple[tuple[str, Any], ...]:
+    return tuple(sorted(attributes.items()))
+
+
+def test_tasks_are_counted_and_timed_per_connector_and_outcome(conn: psycopg.Connection[Any], guard: Guard) -> None:
+    reader = InMemoryMetricReader()
+    meter = MeterProvider(metric_readers=[reader]).get_meter("test")
+    enqueue(conn, "system.echo", [["system.text", "hello"]])
+    enqueue(conn, "unknown.capability", [["system.text", "x"]])
+
+    with (
+        patch.object(connector_worker, "task_count", meter.create_counter("legajo.connector.tasks")),
+        patch.object(connector_worker, "task_duration", meter.create_histogram("legajo.connector.duration")),
+    ):
+        while run_once(conn, Registry([SystemEcho()]), guard):
+            pass
+
+    data = reader.get_metrics_data()
+    echo = {"capability": "system.echo", "connector": "system_echo", "outcome": "ok"}
+    unknown = {"capability": "unknown.capability", "connector": "none", "outcome": "invalid_input"}
+    assert points(data, "legajo.connector.tasks") == {
+        key({**echo, "cached": False}): 1,
+        key({**unknown, "cached": False}): 1,
+    }
+    assert points(data, "legajo.connector.duration") == {key(echo): 1, key(unknown): 1}
+
+
+def test_health_gauges_read_breakers_and_queue_depth(conn: psycopg.Connection[Any], guard: Guard) -> None:
+    reader = InMemoryMetricReader()
+    enqueue(conn, "system.echo", [["system.text", "a"]])
+    enqueue(conn, "system.echo", [["system.text", "b"]])
+    conn.execute(
+        "INSERT INTO connector_breakers (connector, state, consecutive_failures, opened_at, updated_at) "
+        "VALUES ('system_echo', 'open', 5, now(), now())"
+    )
+
+    with patch("legajo.workers.health_metrics.metrics.get_meter", MeterProvider(metric_readers=[reader]).get_meter):
+        HealthGauges(Registry([SystemEcho()]), lambda: psycopg.connect(TEST_DATABASE, autocommit=True))
+        data = reader.get_metrics_data()
+
+    assert points(data, "legajo.connector.breaker_state") == {(("connector", "system_echo"),): 2}
+    assert points(data, "legajo.connector_tasks.pending") == {(("capability", "system.echo"),): 2}
 
 
 def test_the_worker_span_continues_the_trace_written_by_rails(

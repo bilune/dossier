@@ -1,12 +1,13 @@
 """Claims connector tasks written by the Rails dispatcher and completes them in the same transaction
 as the claim's outcome, so a crashed worker leaves the task to be claimed again."""
 
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
 import psycopg
-from opentelemetry import trace
+from opentelemetry import metrics, trace
 from opentelemetry.propagate import extract
 from psycopg.rows import dict_row
 from pydantic import ValidationError
@@ -48,6 +49,12 @@ WHERE id = %s
 """
 
 tracer = trace.get_tracer("legajo.workers")
+meter = metrics.get_meter("legajo.workers")
+# RED per connector: rate and errors from the count by outcome, duration from the histogram.
+task_count = meter.create_counter("legajo.connector.tasks", description="Connector tasks completed, per outcome")
+task_duration = meter.create_histogram(
+    "legajo.connector.duration", unit="s", description="Time from claim to result of a connector task"
+)
 
 
 SinkFactory = Callable[[Manifest], RawSink]
@@ -68,6 +75,7 @@ def run_once(
         if row is None:
             return False
         task = _task(row)
+        started = time.perf_counter()
         carrier = task.trace_context if task else {}
         with tracer.start_as_current_span("connector_task", context=extract(carrier)) as span:
             span.set_attribute("legajo.capability", row["capability"])
@@ -107,6 +115,9 @@ def run_once(
                 payload = serialize(result, scope).model_dump_json()
             span.set_attribute("legajo.outcome", result.outcome.value)
         cursor.execute(COMPLETE, (name, result.outcome.value, payload, row["id"]))
+    labels = {"connector": name or "none", "capability": row["capability"], "outcome": result.outcome.value}
+    task_count.add(1, {**labels, "cached": cached})
+    task_duration.record(time.perf_counter() - started, labels)
     return True
 
 

@@ -26,6 +26,7 @@ from legajo.connectors.sanctions.connector import ar_repet, un_sc_list, us_ofac_
 from legajo.connectors.system_echo import SystemEcho
 from legajo.connectors.vnd_screening.connector import VendorScreening
 from legajo.workers.connector_worker import run_once
+from legajo.workers.health_metrics import HealthGauges
 
 log = structlog.get_logger()
 IDLE_SECONDS = 1.0
@@ -90,6 +91,7 @@ def main() -> None:
         def sinks(manifest: Manifest) -> RawSink:
             return S3Sink(evidence, config.s3_bucket, manifest.name, manifest.version)
 
+        HealthGauges(registry, lambda: psycopg.connect(config.database_url, autocommit=True))
         threading.Thread(target=probe_forever, args=(registry, config.database_url), daemon=True).start()
         while True:
             if not run_once(conn, registry, guard, sinks):

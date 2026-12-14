@@ -1,11 +1,16 @@
 require "opentelemetry/sdk"
 require "opentelemetry/exporter/otlp"
 require "opentelemetry/instrumentation/all"
+require_relative "../../lib/legajo/redactor"
+require_relative "../../lib/legajo/redacting_span_exporter"
 
-# Exports only when an endpoint is configured; tests and plain runs keep the no-op tracer.
-if ENV["OTEL_EXPORTER_OTLP_ENDPOINT"].present?
-  OpenTelemetry::SDK.configure do |config|
-    config.service_name = ENV.fetch("OTEL_SERVICE_NAME", "legajo-web")
-    config.use_all
+# Instrumented everywhere, so specs see the spans production would export; spans leave the process
+# only through the redacting exporter, and only when an endpoint is configured.
+OpenTelemetry::SDK.configure do |config|
+  config.service_name = ENV.fetch("OTEL_SERVICE_NAME", "legajo-web")
+  config.use_all
+  if ENV["OTEL_EXPORTER_OTLP_ENDPOINT"].present?
+    exporter = Legajo::RedactingSpanExporter.new(OpenTelemetry::Exporter::OTLP::Exporter.new)
+    config.add_span_processor(OpenTelemetry::SDK::Trace::Export::BatchSpanProcessor.new(exporter))
   end
 end
