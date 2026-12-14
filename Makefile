@@ -16,7 +16,7 @@ bootstrap: ## Install pinned tools and git hooks (idempotent)
 ##@ Quality
 
 .PHONY: check-fast
-check-fast: lint-scripts forbidden-terms docs-check ## Fast checks to run after every change (target: under 60 s)
+check-fast: lint-scripts test-scripts forbidden-terms docs-check ## Fast checks to run after every change (target: under 60 s)
 
 .PHONY: check
 check: check-fast ## Full local gate to run before opening a PR
@@ -55,8 +55,8 @@ docs-check: ## Lint Markdown, check links, ADR records and index, and what AGENT
 
 .PHONY: adr-new
 adr-new: ## Create the next ADR: make adr-new TITLE="Use X for Y"
-	@test -n "$(TITLE)" || { echo 'usage: make adr-new TITLE="Use X for Y"' >&2; exit 2; }
-	python3 scripts/adr.py new "$(TITLE)"
+	@test -n "$$TITLE" || { echo 'usage: make adr-new TITLE="Use X for Y"' >&2; exit 2; }
+	python3 scripts/adr.py new "$$TITLE"
 
 .PHONY: adr-index
 adr-index: ## Regenerate docs/adr/index.md
@@ -70,7 +70,7 @@ review: ## Run a Codex review of this branch and post it on its PR
 
 .PHONY: pr
 pr: ## Open a PR after the gates pass: make pr TITLE="type(scope): subject" BODY=tmp/pr-body.md
-	scripts/pr.sh "$(TITLE)" "$(BODY)"
+	scripts/pr.sh "$$TITLE" "$$BODY"
 
 .PHONY: merge
 merge: ## Re-check every gate and rebase-merge this branch's PR
