@@ -1,0 +1,32 @@
+.env
+.env.*
+!.env.example
+.DS_Store
+.local/
+tmp/
+log/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+.coverage
+htmlcov/
+
+# Ruby / Rails
+/apps/web/log/*
+/apps/web/tmp/*
+/apps/web/storage/*
+/apps/web/public/assets
+/apps/web/app/assets/builds/*
+!/apps/web/app/assets/builds/.keep
+/apps/web/config/master.key
+/apps/web/vendor/bundle
+
+# Generated data and reports
+/fixtures/synthetic-large/
+/evals/out/

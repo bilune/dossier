@@ -1,0 +1,27 @@
+# Commands run through `mise exec` so hooks use the pinned tools even in shells without mise.
+pre-commit:
+  parallel: true
+  commands:
+    staged-files:
+      run: scripts/check_staged_files.sh {staged_files}
+    forbidden-terms:
+      run: mise exec -- python3 scripts/check_forbidden_terms.py {staged_files}
+    gitleaks:
+      run: mise exec -- gitleaks git --staged --no-banner --redact .
+    shellcheck:
+      glob: "*.sh"
+      run: mise exec -- shellcheck {staged_files}
+
+commit-msg:
+  commands:
+    conventional-commit:
+      run: mise exec -- python3 scripts/check_commit_msg.py {1}
+
+pre-push:
+  piped: true
+  commands:
+    1_protect-main:
+      run: scripts/guard_push.sh
+      use_stdin: true
+    2_check:
+      run: mise exec -- make check

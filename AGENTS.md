@@ -1,0 +1,76 @@
+# AGENTS.md
+
+Guide for anyone (person or coding agent) working in this repository.
+
+## What this is
+
+`legajo` is a KYB verification platform prototype: Argentina first, other countries added as
+country packs. Every external integration runs against local simulators; nothing calls real services.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `scripts/` | Workflow and check scripts called by `make` and the git hooks |
+| `.github/` | Pull request template (no CI workflows: every gate runs locally) |
+
+## Setup
+
+```sh
+brew bundle        # mise and libpq
+make bootstrap     # pinned tools from mise.toml, git hooks from lefthook.yml
+```
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `make help` | Lists every target |
+| `make check-fast` | Fast checks; run after every change |
+| `make check` | Full local gate; run before opening a PR |
+| `make ci` | `make check` plus history-wide scans on a clean tree; records the commit it passed on |
+| `make review` | Codex review of the branch, posted on its PR |
+| `make pr TITLE=... BODY=...` | Opens a PR once the gates pass |
+| `make merge` | Re-checks every gate and rebase-merges the branch's PR |
+| `make sync-tasks` | Mirrors OpenSpec `tasks.md` checklists into linked issues |
+
+## How to make a change
+
+1. Branch from `main` as `<type>/<short-scope>` (for example `feat/arca-connector`).
+2. Behaviour changes start with an OpenSpec change under `openspec/changes/<name>/` (proposal,
+   spec deltas, `tasks.md`) before code. Chores, docs and refactors without behaviour change skip it.
+3. Implement in small Conventional Commits; `make check-fast` after each change.
+4. Check off `tasks.md` and archive the change in the same branch.
+5. `make ci`, then `make pr TITLE="type(scope): subject" BODY=tmp/pr-body.md` with the body written
+   from `.github/pull_request_template.md`.
+6. `make review`; fix each finding in a follow-up commit or reply to it on the PR explaining why it is
+   declined. Findings outside the diff get one PR comment containing `<!-- codex-response head=<sha> -->`.
+   A new commit needs a new `make ci` and `make review`.
+7. `make merge`.
+
+`main` only changes through merged PRs: the pre-push hook refuses direct pushes, and `make pr` and
+`make merge` refuse to run unless `make ci` passed on the exact commit and the PR gate passes.
+
+## What the gates enforce
+
+- Commit messages and PR titles: Conventional Commits, header of at most 72 characters, imperative
+  subject, scope from the list in `scripts/check_commit_msg.py`.
+- No forbidden terms in files, commit messages, PR text or review comments
+  (`scripts/check_forbidden_terms.py`; the list is stored as digests).
+- No secrets (gitleaks on staged changes and on the whole history), no `.env` files, no blobs over
+  5 MB outside `fixtures/`.
+- PRs of type `feat` or `fix` reference an issue (`Closes #n`) or state `No-Issue: <reason>`.
+- PRs of type `feat`, `fix` or `perf`, or touching behaviour code (`apps/web/app`, `apps/web/lib`,
+  `apps/web/db/migrate`, `python/src`, `contracts`, `country_packs`), carry an OpenSpec change that
+  passes `openspec validate --all --strict`, with every task checked and the change archived before
+  merge, or state `No-Spec: <reason>`.
+- Merge needs a Codex review of the PR head with every finding answered.
+
+## Code conventions
+
+- Everything in English: code, comments, docs, commits.
+- Small cohesive modules, precise names, consistent style, no dead code, no speculative abstractions.
+- Comments only for what the code cannot say: why, invariants, non-obvious constraints. No comments
+  that narrate the code, no section banners, no commented-out code.
+- Docs are concise and use no em dashes.
+- Only synthetic data. Secrets come from `.env`, never from committed files.

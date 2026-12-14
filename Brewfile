@@ -1,0 +1,2 @@
+brew "mise"
+brew "libpq"
