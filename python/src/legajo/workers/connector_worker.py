@@ -12,6 +12,7 @@ from psycopg.rows import dict_row
 from pydantic import ValidationError
 from pydantic_core import PydanticSerializationError
 
+from legajo.common.catalog import routes_to_all
 from legajo.connector_sdk.contract import (
     Connector,
     Fact,
@@ -93,8 +94,11 @@ def run_once(
                     stored = freshness_cache.lookup(conn, connector, request, use)
                     return deserialize(stored) if stored else None
 
-                connector, result, cached = execute(guard, connectors, request, reuse, sinks)
-                name, scope = connector.manifest.name, connector.manifest.result_scope
+                if routes_to_all(task.capability):
+                    name, scope, result = execute_all(guard, connectors, request, sinks)
+                else:
+                    connector, result, cached = execute(guard, connectors, request, reuse, sinks)
+                    name, scope = connector.manifest.name, connector.manifest.result_scope
             span.set_attribute("legajo.cached", cached)
             try:
                 payload = serialize(result, scope, cached).model_dump_json()
@@ -130,6 +134,30 @@ def execute(
         first = first or (connector, result, False)
     assert first is not None, "execute needs at least one connector"
     return first
+
+
+def execute_all(
+    guard: Guard, connectors: list[Connector], request: Request, sinks: SinkFactory = memory_sinks
+) -> tuple[str, ResultScope, Result]:
+    """Calls every connector; the merged answer is ok only when each one answered ok, since a
+    screening that skipped a list cannot clear anyone. Never answered from cache. Returns the
+    comma-joined connector names, the narrowest scope and the merged result."""
+    answers = [(c, guard.call(c, request, sinks(c.manifest))) for c in connectors]
+    name = ",".join(sorted(c.manifest.name for c in connectors))
+    tenant = any(c.manifest.result_scope is ResultScope.TENANT for c in connectors)
+    scope = ResultScope.TENANT if tenant else ResultScope.PUBLIC
+    if all(r.outcome is Outcome.INVALID_INPUT for _, r in answers):
+        return (
+            name,
+            scope,
+            Result(Outcome.INVALID_INPUT, error_detail="identifier does not fit the capability"),
+        )
+    failed = sorted(c.manifest.name for c, r in answers if r.outcome is not Outcome.OK)
+    if failed:
+        return name, scope, Result(Outcome.UNAVAILABLE, error_detail=f"list_unavailable: {', '.join(failed)}")
+    snapshots = {s.sha256: s for _, r in answers for s in r.snapshots}
+    facts = [f for _, r in answers for f in r.facts]
+    return name, scope, Result(Outcome.OK, facts=facts, snapshots=list(snapshots.values()))
 
 
 def _task(row: dict[str, Any]) -> ConnectorTask | None:
