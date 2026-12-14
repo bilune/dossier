@@ -20,12 +20,13 @@ They are stored as JSON on the submission and returned with it.
 |---|---|
 | `business.tax_id` | `ar.cuit` |
 | `applicant.igj_officer` | `ar.dni` of the applicant when IGJ must corroborate them as an officer in force (the company is not known to be registered elsewhere), else none |
-| `case.entity_name` | `entity.name`: the legal name grounded in the constancia, else the estatuto |
+| `case.entity_name` | `entity.name`: the constancia's legal name when its CUIT is the company's, else the estatuto's |
 | `case.people` | `person.name` of each person of the case |
 | `case.people_with_dni` | `person.name` plus `ar.dni` when known |
 
 The case's people (`CasePeople`) are the acta's officers, the register's natural-person holders
-(by DNI, CUIL or personal CUIT, whatever their share), the poder's attorneys, the beneficial owners
+(by DNI, CUIL or personal CUIT, whatever their share, or by name when the identifier is unreadable
+and the row is not a company), the poder's attorneys, the beneficial owners
 the ownership derivation finds, the declared ones and the applicant. One entry is kept per DNI and
 normalized name, so a person known under two names is screened under both. A person without a
 matchable name is not screened. Identical questions are asked once.
@@ -40,11 +41,14 @@ bringing one of its types sends it back to `pending`, also while it runs a re-ch
 roles of the applicant's DNI when they were asked for. Signals:
 
 - `applicant`: `present` or `missing`;
-- `acta`: `matches` when its grounded company name is the company's (constancia, else estatuto),
-  `mismatch` otherwise, or `missing`; only a matching acta's officers count;
+- `acta`: `matches` when its grounded company name equals the company's, `mismatch` otherwise,
+  `company_unknown` without the company's name, or `missing`; only a matching acta's officers
+  count. The company's name is the one the constancia grounds next to the submission's CUIT; names
+  must be equal, not contained in one another;
 - `officer`: over acta officers with the applicant's DNI and a representative role
   (`params.representative_roles`; alternates such as DIRECTOR SUPLENTE do not represent the
-  company): `in_force`, `expired` (grounded end before the reference date), `not_started`,
+  company): `in_force`, `expired` (grounded end before the reference date, whatever the start),
+  `not_started`,
   `dates_unknown` or `none`;
 - `registry`: `igj` when the estatuto's registry or jurisdiction names IGJ or CABA, `other` when it
   names something else, `unknown` when it names neither;
@@ -58,7 +62,8 @@ roles of the applicant's DNI when they were asked for. Signals:
   representative officer whose mandate covered the grant date.
 
 Rules, first match: no applicant `unverified applicant_unknown`; `officer_match` `pass`; valid
-attorney `pass`; acta of another company `warn acta_company_mismatch`; officer in force but not
+attorney `pass`; no company name to compare `warn company_name_unknown` (asks for the constancia);
+acta of another company `warn acta_company_mismatch`; officer in force but not
 corroborated `warn officer_not_in_registry`; expired mandate `warn mandate_expired`; mandate not
 started or with unreadable dates `warn mandate_unverified`; expired poder `warn poder_expired`;
 unconfirmed term `warn poder_validity_unknown`; insufficient powers `warn poder_insufficient_powers`;

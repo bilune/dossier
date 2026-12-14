@@ -14,13 +14,19 @@ module CasePeople
     people.uniq { [ it.dni, Legajo::Names.normalize(it.name) ] }
   end
 
-  # The legal name grounded in the constancia, else in the estatuto.
+  # The legal name to screen: the constancia's when it is the company's, else the estatuto's.
   def self.entity_name(context)
-    %w[constancia_inscripcion_arca estatuto].each do |type|
-      name = Derivations.value(context.extracted(type), "legal_name")
-      return name if name.is_a?(String) && Legajo::Names.tokens(name).any?
-    end
-    nil
+    name = company_name(context) || Derivations.value(context.extracted("estatuto"), "legal_name")
+    name if name.is_a?(String) && Legajo::Names.tokens(name).any?
+  end
+
+  # The legal name the constancia grounds next to the company's own CUIT: the only name bound to it.
+  def self.company_name(context)
+    constancia = context.extracted("constancia_inscripcion_arca")
+    return unless Derivations.value(constancia, "cuit").to_s == context.submission.tax_id
+
+    name = Derivations.value(constancia, "legal_name")
+    name if name.is_a?(String) && Legajo::Names.tokens(name).any?
   end
 
   def self.candidates(context, pack)
@@ -35,9 +41,14 @@ module CasePeople
     ]
   end
 
-  # Holders identified by DNI, CUIL or a personal CUIT, whatever their share.
+  # Holders identified by DNI, CUIL or a personal CUIT, whatever their share; one whose identifier
+  # could not be read is still screened by name unless it is listed as a company.
   def self.natural_holders(context)
-    Derivations::Ownership.register_holders(context.extracted("registro_acciones")).select(&:person?).map { [ it.name, it.identifier ] }
+    register = context.extracted("registro_acciones") or return []
+    rows = Derivations.list(register, "holders")
+    rows.zip(Derivations::Ownership.register_holders(register)).filter_map do |row, holder|
+      [ holder.name, holder.identifier ] if holder.person? || (holder.key.nil? && row["id_type"] != "cuit")
+    end
   end
 
   def self.rows(context, type, list)

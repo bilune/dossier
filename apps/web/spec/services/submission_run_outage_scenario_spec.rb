@@ -27,6 +27,8 @@ RSpec.describe SubmissionRun do
     described_class.start!(submission)
     complete_task(tax_status_task(submission), outcome: "unavailable")
     complete_other_tasks
+    # The clock is frozen: status events are ordered by time, so time must pass between them.
+    travel 1.second
     ConnectorResultsJob.perform_now
   end
 
@@ -72,6 +74,7 @@ RSpec.describe SubmissionRun do
     registration = ConnectorTask.find_by!(capability: "entity.registration", status: "pending")
     complete_task(registration, outcome: "ok", facts: { "entity.legal_name" => "PAMPA SUR S.A.", "entity.type" => "SOCIEDAD ANONIMA" })
     complete_other_tasks
+    travel 1.second
     ConnectorResultsJob.perform_now
   end
 

@@ -76,3 +76,7 @@ items:
     code: rfi.acta_designacion_unverified
     document_type: acta_designacion_autoridades
     message: "No pudimos confirmar el período del mandato en el acta de designación: subí el acta vigente."
+  company_name_unknown:
+    code: rfi.constancia_unreadable
+    document_type: constancia_inscripcion_arca
+    message: "No pudimos leer la razón social junto a la CUIT en la constancia de inscripción en ARCA: subí una constancia actualizada."

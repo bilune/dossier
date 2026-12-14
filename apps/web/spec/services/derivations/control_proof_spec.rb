@@ -5,7 +5,7 @@ RSpec.describe Derivations::ControlProof do
     submission = create(:submission, tax_id: "30799900013", reference_date: Date.new(2026, 12, 1),
                                      applicant: { "dni" => applicant_dni, "name" => "X" },
                                      identity_verification: identity, bank_account: account)
-    %w[30799900013-estatuto 30799900013-acta].each do |name|
+    %w[30799900013-constancia 30799900013-estatuto 30799900013-acta].each do |name|
       extraction = label_extraction(name)
       create(:document, :extracted, submission:, document_type: extraction.fetch("document_type"), extraction:)
     end

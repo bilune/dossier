@@ -138,8 +138,6 @@ module SubmissionRun
     end
   end
 
-  # The document checks of the answered types run again (an optional type answered for the first time
-  # gets one), and every derived check reading one of them waits to be started from the new documents.
   def self.evaluate!(check_run, pack)
     result = CheckEvaluator.call(check_run, pack.rule_pack, pack) or return
     check_run.complete!(outcome: result.evaluation.outcome, reason_code: result.evaluation.reason_code,
@@ -147,7 +145,9 @@ module SubmissionRun
                         next_run_at: Recheck.next_run_at(check_run.attempt, result.evaluation))
   end
 
-  # A derived check reading an answered type starts again from the new documents, even mid re-check.
+  # The document checks of the answered types run again (an optional type answered for the first time
+  # gets one), and every derived check reading one of them, even mid re-check, waits to be started
+  # from the new documents.
   def self.replan_checks!(submission, pack, types)
     existing = submission.check_runs.where(check_code: types.map { CheckRun.document_code(it) }).to_a
     existing.each(&:restart!)

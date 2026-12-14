@@ -65,6 +65,8 @@ checks:
         then: [pass]
       - when: { signal: attorney, is: valid }
         then: [pass]
+      - when: { signal: acta, is: company_unknown }
+        then: [warn, company_name_unknown]
       - when: { signal: acta, is: mismatch }
         then: [warn, acta_company_mismatch]
       - when: { signal: officer, is: in_force }
