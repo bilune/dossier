@@ -50,13 +50,35 @@ WHERE id = %s
 
 tracer = trace.get_tracer("legajo.workers")
 meter = metrics.get_meter("legajo.workers")
-# RED per connector: rate and errors from the count by outcome, duration from the histogram.
+# RED per connector: rate and errors from the count by outcome, duration from the histogram. A
+# screening task counts once per list it asked.
 task_count = meter.create_counter(
-    "legajo.connector.tasks", description="Connector tasks completed, per outcome"
+    "legajo.connector.tasks", description="Connector tasks completed, per connector and outcome"
 )
 task_duration = meter.create_histogram(
-    "legajo.connector.duration", unit="s", description="Time from claim to result of a connector task"
+    "legajo.connector.duration",
+    unit="s",
+    description="Time a connector took to answer a task",
+    explicit_bucket_boundaries_advisory=[0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30],
 )
+
+
+def count_from_zero(registry: Registry) -> None:
+    """Prometheus takes a counter series' first sample as its baseline, so a series born at 1 would
+    hide its first task; start every connector's series at 0."""
+    for connector in registry.all():
+        for capability in connector.manifest.capabilities:
+            labels = {"connector": connector.manifest.name, "capability": capability}
+            # Only an ok answer is ever reused from cache.
+            task_count.add(0, {**labels, "outcome": Outcome.OK.value, "cached": True})
+            for outcome in Outcome:
+                task_count.add(0, {**labels, "outcome": outcome.value, "cached": False})
+
+
+def record(connector: str, capability: str, outcome: Outcome, seconds: float, cached: bool = False) -> None:
+    labels = {"connector": connector, "capability": capability, "outcome": outcome.value}
+    task_count.add(1, {**labels, "cached": cached})
+    task_duration.record(seconds, labels)
 
 
 SinkFactory = Callable[[Manifest], RawSink]
@@ -84,7 +106,7 @@ def run_once(
             connectors = registry.for_capability(task.capability, task.country) if task else []
             # Rails stores datetimes as UTC in columns without a time zone.
             deadline = row["deadline_at"].replace(tzinfo=UTC)
-            name, scope, cached = None, ResultScope.TENANT, False
+            name, scope, cached, per_list = None, ResultScope.TENANT, False, False
             if task is None or not connectors:
                 result = Result(Outcome.INVALID_INPUT, error_detail="no connector or identifiers")
             elif deadline <= datetime.now(UTC):
@@ -106,6 +128,7 @@ def run_once(
 
                 if routes_to_all(task.capability):
                     name, scope, result = execute_all(guard, connectors, request, sinks)
+                    per_list = True
                 else:
                     connector, result, cached = execute(guard, connectors, request, reuse, sinks)
                     name, scope = connector.manifest.name, connector.manifest.result_scope
@@ -117,9 +140,8 @@ def run_once(
                 payload = serialize(result, scope).model_dump_json()
             span.set_attribute("legajo.outcome", result.outcome.value)
         cursor.execute(COMPLETE, (name, result.outcome.value, payload, row["id"]))
-    labels = {"connector": name or "none", "capability": row["capability"], "outcome": result.outcome.value}
-    task_count.add(1, {**labels, "cached": cached})
-    task_duration.record(time.perf_counter() - started, labels)
+    if not per_list:
+        record(name or "none", row["capability"], result.outcome, time.perf_counter() - started, cached)
     return True
 
 
@@ -155,7 +177,12 @@ def execute_all(
     """Calls every connector; the merged answer is ok only when each one answered ok, since a
     screening that skipped a list cannot clear anyone. Never answered from cache. Returns the
     comma-joined connector names, the narrowest scope and the merged result."""
-    answers = [(c, guard.call(c, request, sinks(c.manifest))) for c in connectors]
+    answers: list[tuple[Connector, Result]] = []
+    for connector in connectors:
+        started = time.perf_counter()
+        answer = guard.call(connector, request, sinks(connector.manifest))
+        record(connector.manifest.name, request.capability, answer.outcome, time.perf_counter() - started)
+        answers.append((connector, answer))
     name = ",".join(sorted(c.manifest.name for c in connectors))
     tenant = any(c.manifest.result_scope is ResultScope.TENANT for c in connectors)
     scope = ResultScope.TENANT if tenant else ResultScope.PUBLIC

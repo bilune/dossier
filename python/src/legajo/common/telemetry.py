@@ -1,4 +1,5 @@
-"""OpenTelemetry traces and metrics; both export only when an endpoint is configured."""
+"""OpenTelemetry traces and metrics; both export only when an endpoint is configured, spans through
+the redacting exporter."""
 
 from opentelemetry import metrics, trace
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
@@ -9,6 +10,8 @@ from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
+from legajo.common.span_redaction import RedactingSpanExporter
+
 # Short enough that a local dashboard follows a demo run as it happens.
 METRIC_EXPORT_MILLIS = 10_000
 
@@ -18,7 +21,8 @@ def configure(service_name: str, endpoint: str | None) -> None:
         return
     resource = Resource.create({"service.name": service_name})
     provider = TracerProvider(resource=resource)
-    provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=f"{endpoint}/v1/traces")))
+    exporter = RedactingSpanExporter(OTLPSpanExporter(endpoint=f"{endpoint}/v1/traces"))
+    provider.add_span_processor(BatchSpanProcessor(exporter))
     trace.set_tracer_provider(provider)
     reader = PeriodicExportingMetricReader(
         OTLPMetricExporter(endpoint=f"{endpoint}/v1/metrics"), export_interval_millis=METRIC_EXPORT_MILLIS

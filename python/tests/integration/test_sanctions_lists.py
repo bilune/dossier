@@ -5,11 +5,14 @@ from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import httpx
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 
 from legajo.common.settings import database_url_from_pg_env, settings
 from legajo.connector_sdk import contract_suite
@@ -21,6 +24,7 @@ from legajo.connector_sdk.resilience import BREAKER_OPEN, BreakerState, Guard, M
 from legajo.connectors.ar_arca.credentials import generate_development
 from legajo.connectors.sanctions.connector import CAPABILITY, ar_repet, un_sc_list, us_ofac_sdn
 from legajo.connectors.sanctions.feeds import MalformedListError, OfacSdnFeed, RepetFeed, UnConsolidatedFeed
+from legajo.workers import connector_worker
 from legajo.workers.__main__ import build_registry
 from legajo.workers.connector_worker import execute_all, run_once
 
@@ -70,6 +74,35 @@ def test_each_list_passes_the_contract_suite(
         refresh(conn, feed, evidence)
         contract_suite.check_golden_records(connector, evidence)
         assert connector.probe().healthy
+
+
+def test_screening_counts_and_times_each_list(
+    conn: psycopg.Connection[Any], feeds: list[Feed], lists: list[Connector]
+) -> None:
+    for feed in feeds[:2]:
+        refresh(conn, feed, MemorySink(feed.version))
+    reader = InMemoryMetricReader()
+    meter = MeterProvider(metric_readers=[reader]).get_meter("test")
+
+    with (
+        patch.object(connector_worker, "task_count", meter.create_counter("legajo.connector.tasks")),
+        patch.object(connector_worker, "task_duration", meter.create_histogram("legajo.connector.duration")),
+    ):
+        screen(lists, "person.name", "Héctor Daniel Sosa")
+
+    data = reader.get_metrics_data()
+    assert data
+    (metric,) = [
+        m
+        for r in data.resource_metrics
+        for sc in r.scope_metrics
+        for m in sc.metrics
+        if m.name.endswith("tasks")
+    ]
+    outcomes = sorted(
+        (p.attributes["connector"], p.attributes["outcome"]) for p in metric.data.data_points if p.attributes
+    )
+    assert outcomes == [("ar_repet", "unavailable"), ("un_sc_list", "ok"), ("us_ofac_sdn", "ok")]
 
 
 def test_list_dates_come_from_the_publishers(conn: psycopg.Connection[Any], feeds: list[Feed]) -> None:
