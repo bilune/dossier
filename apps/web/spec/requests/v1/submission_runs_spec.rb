@@ -24,6 +24,13 @@ RSpec.describe "POST /v1/submissions/{id}/run" do
                                                      identifiers: [ [ "ar.cuit", "30799900013" ] ]))
   end
 
+  it "pins the policy requested at intake" do
+    submission.update!(policy_id: "pol_ar_auto_approve")
+    run_submission
+
+    expect(submission.reload).to have_attributes(status: "processing", policy_id: "pol_ar_auto_approve")
+  end
+
   it "plans a check per required document type and per uploaded optional type" do
     create(:document, submission:, document_type: "poder")
     run_submission

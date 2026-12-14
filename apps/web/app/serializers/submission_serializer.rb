@@ -6,6 +6,7 @@ module SubmissionSerializer
       country_code: submission.country_code,
       tax_id: submission.tax_id,
       external_id: submission.external_id,
+      policy_id: submission.policy_id,
       declared_beneficial_owners: submission.declared_beneficial_owners,
       applicant: submission.applicant,
       identity_verification: submission.identity_verification,

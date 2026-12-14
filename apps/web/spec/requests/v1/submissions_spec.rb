@@ -40,6 +40,19 @@ RSpec.describe "/v1/submissions" do
       expect(response.parsed_body.dig("error", "fields", 0, "message")).to include("without null bytes")
     end
 
+    it "keeps a requested policy and refuses one the pack does not have", :aggregate_failures do
+      create_submission(country_code: "ar", tax_id: "30799900013", policy_id: "pol_ar_auto_approve")
+
+      assert_response_schema_confirm(201)
+      expect(response.parsed_body["policy_id"]).to eq("pol_ar_auto_approve")
+      [ "pol_ar_missing", "../pol_ar_default" ].each do |policy_id|
+        create_submission(country_code: "ar", tax_id: "30799900013", policy_id:)
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(response.parsed_body.dig("error", "fields", 0)).to include("field" => "policy_id")
+      end
+    end
+
     it "accepts an owner name with a literal backslash sequence" do
       create_submission(country_code: "ar", tax_id: "30799900013", declared_beneficial_owners: [ { "name" => "X \\u0000", "dni" => "9000000" } ])
 

@@ -948,6 +948,13 @@ components:
           type: [string, "null"]
           maxLength: 255
           description: The client's own reference for the submission.
+        policy_id:
+          type: [string, "null"]
+          maxLength: 64
+          description: >-
+            A policy of the country's pack to run under, for example pol_ar_auto_approve; the
+            country's default policy when absent.
+          example: pol_ar_default
         declared_beneficial_owners:
           $ref: "#/components/schemas/DeclaredBeneficialOwners"
         applicant:
@@ -1052,6 +1059,11 @@ components:
           description: Normalized tax ID, digits only.
         external_id:
           type: [string, "null"]
+        policy_id:
+          type: [string, "null"]
+          description: >-
+            The policy requested at intake; once the submission runs, the policy it is pinned to.
+            Absent from payloads recorded before policies could be requested.
         declared_beneficial_owners:
           $ref: "#/components/schemas/DeclaredBeneficialOwners"
         applicant:

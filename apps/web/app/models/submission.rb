@@ -12,7 +12,7 @@ class Submission < ApplicationRecord
   }.freeze
   TERMINAL = %w[approved rejected].freeze
   COUNTRY_CODES = %w[ar].freeze
-  INTAKE_FIELDS = %w[country_code tax_id external_id declared_beneficial_owners applicant identity_verification bank_account].freeze
+  INTAKE_FIELDS = %w[country_code tax_id external_id policy_id declared_beneficial_owners applicant identity_verification bank_account].freeze
   # Whole-value patterns: the contract's patterns anchor lines, not values.
   DNI = /\A\d{7,8}\z/
   CUIT = /\A\d{11}\z/
@@ -34,6 +34,7 @@ class Submission < ApplicationRecord
   validate :applicant_evidence_well_formed
   validate :country_code_supported
   validate :tax_id_valid
+  validate :policy_known, on: :create
 
   normalizes :tax_id, with: ->(value) { Legajo::Cuit.normalize(value) }
 
@@ -61,6 +62,15 @@ class Submission < ApplicationRecord
   def pinned_pack = Legajo::CountryPack.for(country_code, version: pack_version)
 
   private
+
+  # A requested policy must exist in the country's deployed pack; the run pins it, or the default.
+  def policy_known
+    return if policy_id.nil? || errors.include?(:country_code)
+
+    Legajo::CountryPack.for(country_code).policy(policy_id)
+  rescue Legajo::CountryPack::UnknownPolicy
+    errors.add(:policy_id, :unknown_policy)
+  end
 
   def country_code_supported
     if country_code.blank?
