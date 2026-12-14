@@ -1,3 +1,4 @@
+import json
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 
@@ -53,7 +54,7 @@ def test_an_irrecoverable_debtor_in_court(bcra: BcraCentralDeudores) -> None:
 
 
 def test_rejected_checks_keep_cause_and_payment(bcra: BcraCentralDeudores) -> None:
-    result, _ = ask(bcra, REJECTED_CHECKS, ("ar.cuil", "20900000058"))
+    result, person_sink = ask(bcra, REJECTED_CHECKS, ("ar.cuil", "20900000058"))
     facts = by_field(result.facts)
     assert (
         facts["credit.rejected_checks_count"][0].value,
@@ -64,7 +65,12 @@ def test_rejected_checks_keep_cause_and_payment(bcra: BcraCentralDeudores) -> No
     assert facts["credit.rejected_check"][0].value["amount_ars"] == 115000.0
     litoral, sink = ask(bcra, REJECTED_CHECKS, ("ar.cuit", "30799900064"))
     assert by_field(litoral.facts)["credit.rejected_check"][0].value["amount_ars"] == 1820000.5
-    assert b'"ctaPersonal":false' in sink.payloads[litoral.snapshots[0].sha256]
+    for answer, personal in (
+        (sink.payloads[litoral.snapshots[0].sha256], False),
+        (person_sink.payloads[result.snapshots[0].sha256], True),
+    ):
+        detail = json.loads(answer)["results"]["causales"][0]["entidades"][0]["detalle"][0]
+        assert detail["ctaPersonal"] is personal
     none, _ = ask(bcra, REJECTED_CHECKS, ("ar.cuit", "30799900013"))
     assert {f.field: f.value for f in none.facts} == {
         "credit.rejected_checks_count": 0,
@@ -131,8 +137,9 @@ NO_DATA_BODY = (
         (200, b'{"status":200,"results":{"identificacion":30799900013,"denominacion":"X","periodos":null}}'),
         (404, b"[]"),
         (404, b'{"status":404,"errorMessages":["Route not found"]}'),
+        (404, '{"status":404,"errorMessages":["No se encontr\u00f3 la ruta solicitada."]}'.encode()),
     ],
-    ids=["null-amount", "null-periods", "list-404", "other-404"],
+    ids=["null-amount", "null-periods", "list-404", "other-404", "spanish-route-404"],
 )
 def test_malformed_answers_are_parse_errors_with_their_snapshot(status: int, body: bytes) -> None:
     connector = BcraCentralDeudores(Canned(status, body), "", "30799900013")  # type: ignore[arg-type]
@@ -144,7 +151,12 @@ def test_malformed_answers_are_parse_errors_with_their_snapshot(status: int, bod
 
 
 @pytest.mark.parametrize(
-    ("status", "body"), [(200, b"\x00garbage"), (404, b'{"status":404,"errorMessages":["Route not found"]}')]
+    ("status", "body"),
+    [
+        (200, b"\x00garbage"),
+        (404, b'{"status":404,"errorMessages":["Route not found"]}'),
+        (200, b'{"status":200,"results":{"identificacion":30799900013,"denominacion":"X","periodos":null}}'),
+    ],
 )
 def test_the_probe_rejects_unrecognizable_answers(status: int, body: bytes) -> None:
     connector = BcraCentralDeudores(Canned(status, body), "", "30799900013")  # type: ignore[arg-type]
@@ -154,3 +166,28 @@ def test_the_probe_rejects_unrecognizable_answers(status: int, body: bytes) -> N
 def test_the_probe_accepts_the_no_data_answer() -> None:
     connector = BcraCentralDeudores(Canned(404, NO_DATA_BODY.encode()), "", "30799900013")  # type: ignore[arg-type]
     assert connector.probe().healthy
+
+
+def test_a_non_finite_check_amount_is_a_parse_error() -> None:
+    body = (
+        b'{"status":200,"results":{"identificacion":30799900013,"denominacion":"X",'
+        b'"causales":[{"causal":"SIN FONDOS","entidades":[{"entidad":1,"detalle":'
+        b'[{"nroCheque":1,"fechaRechazo":"2026-01-01","monto":"NaN","fechaPago":null}]}]}]}}'
+    )
+    connector = BcraCentralDeudores(Canned(200, body), "", "30799900013")  # type: ignore[arg-type]
+    request = Request(
+        REJECTED_CHECKS, [("ar.cuit", "30799900013")], "t", datetime.now(UTC) + timedelta(seconds=5), "k"
+    )
+    assert connector.fetch(request, MemorySink("t")).outcome is Outcome.PARSE_ERROR
+
+
+def test_one_tenant_cannot_drain_the_connector_budget(bcra: BcraCentralDeudores) -> None:
+    now = datetime.now(UTC)
+    guard = Guard(MemoryState(), clock=lambda: now, sleep=lambda _: None)
+
+    def call(tenant: str) -> Outcome:
+        request = Request(DEBTS, [("ar.cuit", "30799900013")], tenant, now + timedelta(seconds=5), "k")
+        return guard.call(bcra, request, MemorySink("t")).outcome
+
+    assert [call("a") for _ in range(4)] == [Outcome.OK] * 3 + [Outcome.RATE_LIMITED]
+    assert call("b") is Outcome.OK
