@@ -33,5 +33,8 @@ module Legajo
     config.mission_control.jobs.http_basic_auth_password = ENV.fetch("LEGAJO_JOBS_PASSWORD", nil)
 
     config.x.repository_root = Rails.root.join("../..").expand_path
+    config.x.docpipe_url = ENV.fetch("LEGAJO_DOCPIPE_URL", "http://localhost:8091")
+    # Shorter bases make the outage-and-recovery flow watchable in a demo (ADR 0008 sets 15 minutes).
+    config.x.recheck_base_delay = ENV.fetch("LEGAJO_RECHECK_BASE_SECONDS", "900").to_i.seconds
   end
 end

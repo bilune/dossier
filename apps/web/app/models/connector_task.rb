@@ -4,6 +4,7 @@ class ConnectorTask < ApplicationRecord
   TASK_SCHEMA = Legajo::Contracts.schema("connector_task")
   RESULT_SCHEMA = Legajo::Contracts.schema("connector_result")
   DEADLINE = 2.minutes
+  EXPIRED_RESULT = { scope: "public", facts: [], snapshots: [], error_detail: "deadline_exceeded", cached: false }.freeze
 
   # Tenants are not readable under the API role, so the foreign key alone guards this reference.
   belongs_to :tenant, optional: true
@@ -24,12 +25,30 @@ class ConnectorTask < ApplicationRecord
     key = OpenSSL::Digest::SHA256.hexdigest(
       [ check_run.submission_id, check_run.check_code, capability, inputs, check_run.attempt ].join(":")
     )
-    create!(tenant_id: check_run.tenant_id, check_run:, idempotency_key: key, deadline_at: DEADLINE.from_now, **payload)
+    create!(tenant_id: check_run.tenant_id, check_run:, run_generation: check_run.attempt, idempotency_key: key,
+            deadline_at: DEADLINE.from_now, **payload)
   end
 
   # The result as stored, or nil when it breaks its contract; a broken result is treated as a
   # source error rather than trusted.
   def valid_result
     result if result.is_a?(Hash) && RESULT_SCHEMA.valid?(result)
+  end
+
+  # A result is trusted only if it follows its schema, carries facts only on `ok`, and every fact
+  # points at a snapshot of the same result (ADR 0003); anything else is a source error.
+  def trusted_result
+    trusted = valid_result or return
+    snapshots = trusted["snapshots"].pluck("sha256")
+    return if trusted["facts"].any? && outcome != "ok"
+    return unless trusted["facts"].all? { snapshots.include?(it["snapshot_sha256"]) }
+
+    trusted
+  end
+
+  # Completes a task no worker claimed in time the way a worker would after its deadline, so the
+  # collector applies it like any outage.
+  def expire!
+    update!(status: "done", outcome: "unavailable", result: EXPIRED_RESULT, completed_at: Time.current)
   end
 end

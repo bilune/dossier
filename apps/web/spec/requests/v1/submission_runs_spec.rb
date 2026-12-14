@@ -12,33 +12,55 @@ RSpec.describe "POST /v1/submissions/{id}/run" do
                .map { it.payload.dig("data", "submission", "status") }
   end
 
-  it "moves the submission to processing and dispatches the tax status task" do
+  it "moves the submission to processing and plans the policy's checks" do
     run_submission
 
-    expect(response).to have_http_status(:accepted)
     assert_response_schema_confirm(202)
-    expect(response.parsed_body["status"]).to eq("processing")
-    expect(ConnectorTask.sole).to have_attributes(capability: "entity.tax_status", country: "ar", status: "pending",
-                                                  identifiers: [ [ "ar.cuit", "30799900013" ] ])
+    expect(submission.reload).to have_attributes(status: "processing", policy_id: "pol_ar_default", pack_version: "0.1.0")
+    expect(ConnectorTask.pluck(:capability)).to contain_exactly(
+      "entity.tax_status", "tax.apocryphal", "entity.registration", "credit.debts", "credit.rejected_checks"
+    )
+    expect(ConnectorTask.all).to all(have_attributes(country: "ar", status: "pending", run_generation: 1,
+                                                     identifiers: [ [ "ar.cuit", "30799900013" ] ]))
   end
 
-  it "writes a task payload that matches its contract" do
+  it "plans a check per required document type and per uploaded optional type" do
+    create(:document, submission:, document_type: "poder")
     run_submission
-    task = ConnectorTask.sole
 
-    payload = task.slice(:capability, :country, :identifiers, :use, :trace_context)
-    expect(ConnectorTask::TASK_SCHEMA.valid?(payload)).to be(true)
-    expect(task.use).to eq("decision")
+    expect(CheckRun.pluck(:check_code)).to contain_exactly(
+      "business_existence", "apocryphal_invoicer", "registry_existence", "credit_signal",
+      "document_constancia_inscripcion_arca", "document_estatuto", "document_acta_designacion_autoridades",
+      "document_dni", "document_poder"
+    )
   end
 
-  it "takes the submission to a final status once the worker completes the task" do
+  it "evaluates document checks whose documents are already settled" do
     run_submission
-    complete_task(ConnectorTask.sole, outcome: "ok", status: "active")
+
+    expect(CheckRun.find_by!(check_code: "document_estatuto"))
+      .to have_attributes(state: "completed", outcome: "fail", reason_code: "document_missing")
+  end
+
+  it "writes task payloads that match their contract" do
+    run_submission
+
+    ConnectorTask.find_each do |task|
+      payload = task.slice(:capability, :country, :identifiers, :use, :trace_context)
+      expect(ConnectorTask::TASK_SCHEMA.valid?(payload)).to be(true)
+      expect(task.use).to eq("decision")
+    end
+  end
+
+  it "takes the submission to a final status once the worker completes every task" do
+    run_submission
+    complete_task(tax_status_task(submission), outcome: "ok", status: "active")
+    complete_other_tasks
 
     ConnectorResultsJob.perform_now
 
-    expect(submission.reload.status).to eq("needs_review")
-    expect(CheckRun.sole).to have_attributes(state: "completed", outcome: "pass")
+    expect(CheckRun.find_by!(check_code: "business_existence")).to have_attributes(state: "completed", outcome: "pass")
+    expect(CheckRun.all).to all(have_attributes(state: "completed"))
     expect(status_events).to eq(%w[processing needs_review])
   end
 
@@ -48,7 +70,7 @@ RSpec.describe "POST /v1/submissions/{id}/run" do
 
     expect(response).to have_http_status(:conflict)
     assert_response_schema_confirm(409)
-    expect(ConnectorTask.count).to eq(1)
+    expect(ConnectorTask.count).to eq(5)
   end
 
   it "replays the original answer for a repeated Idempotency-Key" do
@@ -56,7 +78,7 @@ RSpec.describe "POST /v1/submissions/{id}/run" do
     run_submission("Idempotency-Key" => "run-1")
 
     expect(response).to have_http_status(:accepted)
-    expect(ConnectorTask.count).to eq(1)
+    expect(ConnectorTask.count).to eq(5)
   end
 
   it "keeps an Idempotency-Key used on a 404" do
@@ -77,7 +99,7 @@ RSpec.describe "POST /v1/submissions/{id}/run" do
 
   it "carries one trace from the request through the task to the collector" do
     run_submission
-    task = ConnectorTask.sole
+    task = tax_status_task(submission)
     complete_task(task, outcome: "ok", status: "active")
     ConnectorResultsJob.perform_now
 
