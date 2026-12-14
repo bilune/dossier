@@ -89,9 +89,9 @@ merge: ## Re-check every gate and rebase-merge this branch's PR
 .PHONY: spec-archive
 spec-archive: ## Archive a finished OpenSpec change and sync its issue: make spec-archive NAME=change-name
 	@test -n "$(NAME)" || { echo 'usage: make spec-archive NAME=change-name' >&2; exit 2; }
-	openspec validate "$(NAME)" --strict --no-interactive
-	openspec archive "$(NAME)" -y
-	python3 scripts/sync_tasks.py "$$(ls -d openspec/changes/archive/[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]-"$(NAME)" | tail -n1)"
+	openspec validate "$(NAME)" --type change --strict --no-interactive
+	archived="$$(openspec archive "$(NAME)" -y --json | jq -r .archive.archivedAs)" && \
+	  python3 scripts/sync_tasks.py "openspec/changes/archive/$$archived"
 
 .PHONY: sync-tasks
 sync-tasks: ## Mirror this branch's OpenSpec tasks.md into the linked issues (DRY_RUN=1 to preview)
