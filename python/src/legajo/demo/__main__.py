@@ -42,6 +42,7 @@ STOP_TIMEOUT = 15.0
 POLL_SECONDS = 0.5
 AUTO_APPROVE = "pol_ar_auto_approve"
 SETTLED = ("approved", "rejected", "needs_review", "pending_rfi")
+FINAL = ("approved", "rejected")
 UV = ["uv", "run", "--quiet", "--locked"]
 
 
@@ -316,7 +317,8 @@ class Demo:
             title, f"A complete SRL case under {AUTO_APPROVE}: every check passes, no reviewer needed."
         )
         submission = self.submit(case, case.documents)
-        self.api.wait_for(submission, SETTLED)
+        # A source can still answer late (a rate limit, say): its re-check may decide the case again.
+        self.api.wait_for(submission, FINAL)
         self.finish(title, "approved", started, submission)
 
     def outage(self, case: Case) -> None:
@@ -343,7 +345,7 @@ class Demo:
         for outage in outages:
             httpx.post(f"{SIM}/_control/clear", json={"service": outage["service"]}).raise_for_status()
         self.step("simulator: ARCA answers again")
-        self.api.wait_for(submission, ("approved", "rejected"))
+        self.api.wait_for(submission, FINAL)
         check = self.api.check(submission, "business_existence")
         self.step(f"attempt {check['attempt']} reached ARCA: business_existence {check['outcome']}")
         self.finish(title, "approved", started, submission)
@@ -371,15 +373,13 @@ class Demo:
             title, "The acta naming the officers is missing, so the rules ask the applicant for it."
         )
         submission = self.submit(case, [d for d in case.documents if d != missing])
-        self.api.wait_for(submission, SETTLED)
+        self.api.wait_for(submission, ("pending_rfi",))
         rfi = self.api.submission(submission)["rfi"]
-        if rfi is None:
-            raise DemoError(f"{submission} settled without a request for information")
         self.step(f"pending_rfi: {', '.join(item['code'] for item in rfi['items'])}")
         document = self.api.upload(submission, missing)
         self.api.call("POST", f"/submissions/{submission}/rfi_responses", json={"document_ids": [document]})
         self.step("the applicant uploaded the acta and answered; the case resumed")
-        self.api.wait_for(submission, ("approved", "rejected", "needs_review"))
+        self.api.wait_for(submission, FINAL)
         self.finish(title, "approved", started, submission)
 
 
