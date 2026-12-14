@@ -36,7 +36,8 @@ STATUS = {"ACTIVO": "active", "INACTIVO": "inactive"}
 NOT_FOUND_FAULT = "No existe persona"
 TICKET_REJECTED = "Token invalido"
 CALL_TIMEOUT_SECONDS = 10.0
-DNI = re.compile(r"^\d{7,8}$")
+DNI = re.compile(r"[0-9]{7,8}")
+DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 
 class ArcaPadronA13:
@@ -55,8 +56,8 @@ class ArcaPadronA13:
         self._http, self._url, self._wsaa, self._represented = http, url, wsaa, represented_cuit
 
     def fetch(self, req: Request, raw_sink: RawSink) -> Result:
-        scheme, value = req.identifiers[0] if req.identifiers else ("", "")
-        if req.capability == TAX_IDS and scheme == "ar.dni" and DNI.match(value):
+        scheme, value = req.identifiers[0] if len(req.identifiers) == 1 else ("", "")
+        if req.capability == TAX_IDS and scheme == "ar.dni" and DNI.fullmatch(value):
             operation, argument = "getIdPersonaListByDocumento", f"<documento>{value}</documento>"
         elif req.capability == IDENTITY and scheme in ("ar.cuil", "ar.cuit") and normalize(value):
             value = normalize(value) or value
@@ -102,11 +103,18 @@ class ArcaPadronA13:
 
     def golden_records(self) -> Sequence[tuple[Request, Sequence[Fact]]]:
         deadline = datetime.now(UTC) + timedelta(seconds=10)
-        dni, cuil = ("ar.dni", "90000001"), ("ar.cuil", "20900000015")
+        dni, cuil, two_keys = ("ar.dni", "90000001"), ("ar.cuil", "20900000015"), ("ar.dni", "90000008")
         return [
             (
                 Request(TAX_IDS, [dni], "golden", deadline, "golden"),
                 [Fact(dni, "person.tax_id", "20900000015", None)],
+            ),
+            (
+                Request(TAX_IDS, [two_keys], "golden", deadline, "golden"),
+                [
+                    Fact(two_keys, "person.tax_id", "20900000082", None),
+                    Fact(two_keys, "person.tax_id", "23900000081", None),
+                ],
             ),
             (
                 Request(IDENTITY, [cuil], "golden", deadline, "golden"),
@@ -114,6 +122,7 @@ class ArcaPadronA13:
                     Fact(cuil, "person.last_name", "PEREYRA", None),
                     Fact(cuil, "person.first_name", "JUAN CARLOS", None),
                     Fact(cuil, "person.dni", "90000001", None),
+                    Fact(cuil, "person.birth_date", "1975-03-14", None),
                     Fact(cuil, "person.status", "active", None, {"ar.estado_clave": "ACTIVO"}),
                     Fact(cuil, "person.deceased", False, None),
                 ],
@@ -122,31 +131,36 @@ class ArcaPadronA13:
 
 
 def _tax_ids(root: etree._Element, subject: tuple[str, str], sha256: str) -> list[Fact] | None:
-    keys = [normalize(k.text or "") for k in root.iterfind(".//idPersona")]
+    listed = root.find(f".//{{{NAMESPACE}}}getIdPersonaListByDocumentoResponse/idPersonaListReturn")
+    if listed is None:
+        return None
+    keys = [normalize(k.text or "") for k in listed.iterfind("idPersona")]
     if not keys or None in keys:
         return None
     return [Fact(subject, "person.tax_id", key, sha256) for key in dict.fromkeys(keys) if key]
 
 
 def _identity(root: etree._Element, subject: tuple[str, str], sha256: str) -> list[Fact] | None:
-    persona = root.find(".//persona")
+    persona = root.find(f".//{{{NAMESPACE}}}getPersonaResponse/personaReturn/persona")
     if persona is None or persona.findtext("idPersona") != subject[1]:
         return None
-    estado = persona.findtext("estadoClave") or ""
-    deceased_on = persona.findtext("fechaFallecimiento")
-    last_name, first_name = persona.findtext("apellido"), persona.findtext("nombre")
-    if not last_name or not first_name or not estado:
+    required = {
+        "person.last_name": persona.findtext("apellido"),
+        "person.first_name": persona.findtext("nombre"),
+        "person.dni": persona.findtext("numeroDocumento"),
+        "person.birth_date": persona.findtext("fechaNacimiento"),
+    }
+    estado = persona.findtext("estadoClave")
+    deceased_on = persona.findtext("fechaFallecimiento") or None
+    if not all(required.values()) or not estado or not DATE.fullmatch(required["person.birth_date"] or ""):
         return None
-    facts = [
-        Fact(subject, "person.last_name", last_name, sha256),
-        Fact(subject, "person.first_name", first_name, sha256),
-        Fact(subject, "person.status", STATUS.get(estado, "unknown"), sha256, {"ar.estado_clave": estado}),
-        Fact(subject, "person.deceased", deceased_on is not None, sha256),
-    ]
-    if document := persona.findtext("numeroDocumento"):
-        facts.append(Fact(subject, "person.dni", document, sha256))
-    if birth_date := persona.findtext("fechaNacimiento"):
-        facts.append(Fact(subject, "person.birth_date", birth_date, sha256))
+    if deceased_on is not None and not DATE.fullmatch(deceased_on):
+        return None
+    facts = [Fact(subject, field, value, sha256) for field, value in required.items()]
+    facts.append(
+        Fact(subject, "person.status", STATUS.get(estado, "unknown"), sha256, {"ar.estado_clave": estado})
+    )
+    facts.append(Fact(subject, "person.deceased", deceased_on is not None, sha256))
     if deceased_on:
         facts.append(Fact(subject, "person.deceased_on", deceased_on, sha256))
     return facts

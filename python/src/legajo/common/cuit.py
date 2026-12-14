@@ -1,5 +1,9 @@
 """CUIT / CUIL check digit (mod 11)."""
 
+import re
+
+ELEVEN_DIGITS = re.compile(r"[0-9]{11}")
+
 WEIGHTS = (5, 4, 3, 2, 7, 6, 5, 4, 3, 2)
 
 
@@ -12,7 +16,7 @@ def check_digit(body: str) -> int | None:
 def normalize(cuit: str) -> str | None:
     """Return the 11-digit form of a valid CUIT, hyphens removed, or None when it is invalid."""
     digits = cuit.replace("-", "")
-    if len(digits) == 11 and digits.isdigit() and check_digit(digits[:10]) == int(digits[10]):
+    if ELEVEN_DIGITS.fullmatch(digits) and check_digit(digits[:10]) == int(digits[10]):
         return digits
     return None
 
