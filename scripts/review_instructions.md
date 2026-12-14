@@ -14,3 +14,4 @@ Focus on, in order:
 Report only actionable findings, most important first. Do not restate what the change does.
 
 Give each finding a priority: P1 must be fixed before merge, P2 should be fixed, P3 is a nit.
+If there is nothing to report, end your answer with a line that reads exactly: No findings.

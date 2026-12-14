@@ -2,8 +2,8 @@
 
 Usage: post_review.py --pr N --head SHA --log FILE [--dry-run]
 
-codex review ends its output with a JSON object holding "findings" and "overall_explanation".
-A log without that object is an error: posting nothing is safer than posting "no findings".
+A log whose final response cannot be read is an error: posting nothing is safer than posting
+"no findings".
 
 The summary carries a marker with the head commit; make merge requires one for the commit it
 merges, a reply on every inline finding, and a response comment when the review lists findings
@@ -23,6 +23,8 @@ REPO_ROOT = SCRIPTS.parent.resolve()
 MODEL = re.compile(r"^model:\s*(\S+)", re.MULTILINE)
 EFFORT = re.compile(r"^reasoning effort:\s*(\S+)", re.MULTILINE)
 FINDING_MARKER = "<!-- codex-finding -->"
+NO_FINDINGS = "No findings."
+PROSE_FINDING = re.compile(r"^- \[(P[0-3])\] (.+?) — (/\S+):(\d+)(?:-(\d+))?$", re.MULTILINE)
 FIELD = re.compile(r'^\s*"(title|body|absolute_file_path|start|end|overall_explanation)": ("(?:.*)"|\d+),?$')
 
 
@@ -34,33 +36,60 @@ def review_marker(head: str, general: int) -> str:
     return f"<!-- codex-review head={head} general={general} -->"
 
 
+def final_response(log: str) -> str:
+    """Return Codex's final message: everything after the last line that reads exactly 'codex'."""
+    marks = list(re.finditer(r"^codex$", log, re.MULTILINE))
+    if not marks:
+        raise UnparseableReview("the log has no final Codex response")
+    return undouble(log[marks[-1].end() :].strip())
+
+
+def undouble(response: str) -> str:
+    """Codex writes the final message to both stdout and stderr, so the log can hold it twice."""
+    first_line = response.split("\n", 1)[0]
+    repeat = response.find(f"\n{first_line}\n", len(first_line))
+    if repeat > 0 and response[:repeat].strip() == response[repeat:].strip():
+        return response[:repeat].strip()
+    return response
+
+
 def parse(log: str) -> tuple[str, list[dict[str, Any]]]:
-    """Return the overall explanation and findings of the last review object in the log."""
-    starts = [m.start() for m in re.finditer(r"^\{$", log, re.MULTILINE)]
-    if not starts:
-        raise UnparseableReview("no review JSON object found in the log")
-    text = log[starts[-1] :]
+    """Return the overall explanation and findings of the final review response.
+
+    Codex answers either with a JSON object ({"findings": [...], "overall_explanation": ...}) or
+    with prose bullets ("- [P2] Title — /abs/path:12-14" followed by an indented body).
+    """
+    response = final_response(log)
+    explanation, findings = parse_json(response) if response.startswith("{") else parse_prose(response)
+    for finding in findings:
+        if not finding.get("title") or not finding.get("body"):
+            raise UnparseableReview(f"a finding has no title or body: {finding}")
+    return explanation, findings
+
+
+def parse_json(response: str) -> tuple[str, list[dict[str, Any]]]:
     try:
-        data, _ = json.JSONDecoder().raw_decode(text)
+        data = json.loads(response)
     except json.JSONDecodeError:
-        data = parse_lines(text)
+        data = parse_lines(response)
     if not isinstance(data, dict) or not isinstance(data.get("findings"), list):
-        raise UnparseableReview("the last JSON object in the log has no findings list")
+        raise UnparseableReview("the JSON response has no findings list")
     return str(data.get("overall_explanation", "")), data["findings"]
 
 
-def parse_lines(text: str) -> dict[str, Any]:
-    """Read the pretty-printed review object line by line.
+def parse_lines(response: str) -> dict[str, Any]:
+    """Read a pretty-printed review object whose strict parse failed.
 
-    The model sometimes leaves a quote unescaped inside a string, which breaks strict JSON. Codex
-    prints one field per line, so each string value runs from the first quote after the key to the
-    last quote on the line.
+    The model sometimes leaves a quote unescaped inside a string. Codex prints one field per line,
+    so each string value runs from the first quote after the key to the last quote on the line. The
+    object must be complete: an opening findings list and a closing brace.
     """
+    lines = response.splitlines()
+    if '  "findings": [' not in lines or lines[-1] != "}":
+        raise UnparseableReview("the JSON response is truncated or malformed")
     findings: list[dict[str, Any]] = []
     result: dict[str, Any] = {"findings": findings}
-    for line in text.splitlines():
-        if line == "}":
-            break
+    for line in lines:
         match = FIELD.match(line)
         if not match:
             continue
@@ -77,6 +106,22 @@ def parse_lines(text: str) -> dict[str, Any]:
         elif findings and key in ("start", "end"):
             findings[-1]["code_location"]["line_range"][key] = value
     return result
+
+
+def parse_prose(response: str) -> tuple[str, list[dict[str, Any]]]:
+    bullets = list(PROSE_FINDING.finditer(response))
+    if not bullets and response.splitlines()[-1] == NO_FINDINGS:
+        return response, []
+    if not bullets:
+        raise UnparseableReview(f"the prose response lists no findings and does not end with '{NO_FINDINGS}'")
+    findings = []
+    for bullet, following in zip(bullets, [*bullets[1:], None]):
+        body_end = following.start() if following else len(response)
+        body = " ".join(line.strip() for line in response[bullet.end() : body_end].splitlines() if line.strip())
+        priority, title, path, start, end = bullet.groups()
+        location = {"absolute_file_path": path, "line_range": {"start": int(start), "end": int(end or start)}}
+        findings.append({"title": f"[{priority}] {title}", "body": body, "code_location": location})
+    return response[: bullets[0].start()].strip(), findings
 
 
 def unescape(quoted: str) -> str:
