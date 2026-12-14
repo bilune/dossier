@@ -45,7 +45,14 @@ RSpec.describe EntityResolver do
 
       attorney = facts.find { it.field == "entity.attorney" }
       expect(attorney.value).to include("dni" => "90000007", "powers" => %w[administracion bancario], "valid_until" => "2027-06-30")
+      expect(attorney.document_span["powers"]).to eq([ { "page" => 1, "start" => 0, "end" => 10 } ] * 2)
       expect(Relationship.find_by!(kind: "attorney")).to have_attributes(valid_to: Date.new(2027, 6, 30), powers: %w[administracion bancario])
+    end
+
+    it "keeps the extraction and records nothing when the pinned pack is not deployed" do
+      submission.update!(pack_version: "0.0.1")
+
+      expect(described_class.record!(extracted_document(submission, "estatuto", fields: { legal_name: "X" }), submission)).to eq([])
     end
   end
 
@@ -57,7 +64,7 @@ RSpec.describe EntityResolver do
       record_document("constancia_inscripcion_arca", fields: { cuit: "30799900013", legal_name: "PAMPA SUR LOGISTICA S.R.L." })
 
       expect(Entity.count).to eq(1)
-      expect(company.identifiers.map(&:subject_key)).to eq(%w[ar.cuit:30799900013])
+      expect(company.identifiers.map(&:subject_key).uniq).to eq(%w[ar.cuit:30799900013])
     end
 
     it "keeps a person known by DNI and by CUIL as one node" do
@@ -66,7 +73,7 @@ RSpec.describe EntityResolver do
       public_fact("ar.cuil:20900000015", "person.last_name", "PEREYRA", source: "ar_arca_a13")
 
       expect(Person.where(primary_identifier: "ar.dni:90000001").count).to eq(1)
-      expect(person("90000001").identifiers.map(&:subject_key)).to contain_exactly("ar.dni:90000001", "ar.cuil:20900000015")
+      expect(person("90000001").identifiers.map(&:subject_key).uniq).to contain_exactly("ar.dni:90000001", "ar.cuil:20900000015")
     end
 
     it "links an officer listed by IGJ and by an acta through two scoped relationships" do
@@ -96,6 +103,37 @@ RSpec.describe EntityResolver do
       expect(ResolutionProposal.count).to eq(0)
     end
 
+    it "creates no node for a CUIL whose embedded DNI is malformed" do
+      public_fact("ar.cuil:20001234561", "person.last_name", "PEREYRA", source: "ar_arca_a13")
+
+      expect(Person.count).to eq(0)
+    end
+
+    it "links an IGJ officer only through a DNI" do
+      public_fact("ar.cuit:30799900013", "entity.officer", { "name" => "PEREYRA JUAN CARLOS", "document_type" => "PASAPORTE",
+                                                             "document_number" => "90000001" }, source: "ar_igj")
+
+      expect(Relationship.count).to eq(0)
+      expect(Person.count).to eq(0)
+    end
+
+    it "skips relationship facts of an unexpected shape" do
+      public_fact("ar.cuit:30799900013", "entity.officer", nil, source: "ar_igj")
+      public_fact("ar.dni:90000001", "person.role", { "company_cuit" => "30799900013", "roles" => "SOCIO GERENTE" }, source: "ar_igj")
+
+      expect(Relationship.count).to eq(0)
+    end
+
+    it "shows an identifier read from a document only to that tenant", :aggregate_failures do
+      public_fact("ar.dni:90000001", "person.last_name", "PEREYRA", source: "ar_arca_a13")
+      record_document("registro_acciones", lists: { holders: [ { name: "JUAN CARLOS PEREYRA", id_type: "cuil", id: "20900000015" } ] })
+
+      own = EntityProfile.for(person("90000001"), tenant_id: submission.tenant_id).identifiers.map(&:subject_key)
+      other = Legajo::TenantScope.within(create(:tenant).id) { EntityProfile.for(person("90000001"), tenant_id: nil).identifiers.map(&:subject_key) }
+      expect(own).to eq(%w[ar.cuil:20900000015 ar.dni:90000001])
+      expect(other).to eq(%w[ar.dni:90000001])
+    end
+
     it "relates a corporate holder as a company" do
       record_document("registro_acciones", lists: { holders: [ { name: "ANDES MINERA DEL SUR S.A.", id_type: "cuit", id: "30799900072",
                                                                  percentage: 35.0 } ] })
@@ -123,6 +161,13 @@ RSpec.describe EntityResolver do
 
       field = described_class.for(company, tenant_id: submission.tenant_id).fields.find { it.field == "entity.legal_name" }
       expect(field).to have_attributes(conflict: false, value: "Pampa Sur Logística S.R.L.")
+    end
+
+    it "reads a person's facts recorded under their CUIT" do
+      public_fact("ar.cuit:20900000015", "credit.status", "normal", source: "ar_bcra_cdeu")
+
+      profile = described_class.for(person("90000001"), tenant_id: submission.tenant_id)
+      expect(profile.fields.map(&:field)).to eq(%w[credit.status])
     end
 
     it "leaves out another tenant's document facts, also under row-level security" do

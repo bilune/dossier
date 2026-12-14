@@ -5,8 +5,17 @@ module DocumentFacts
   # Grounded by the verifier in a quote, but read by a model.
   CONFIDENCE = 0.9
 
+  # A case pinned to a pack version that is no longer deployed keeps its extraction and records no
+  # facts, rather than mapping them with rules it was not pinned to.
   def self.record!(document, submission)
-    mapping = submission.pinned_pack.document_facts[document.document_type] or return []
+    mapping = begin
+      submission.pinned_pack.document_facts[document.document_type]
+    rescue Legajo::CountryPack::VersionMismatch => error
+      Rails.logger.error("pack_version_mismatch submission=#{submission.public_id} #{error.message}")
+      nil
+    end
+    return [] unless mapping
+
     extraction = document.extraction
     subject = subject(mapping.fetch("subject"), extraction.fetch("fields"), submission) or return []
 
@@ -55,7 +64,9 @@ module DocumentFacts
     values = fields.transform_values { it["value"] }
     spans = fields.transform_values { span(it) }
     rule.fetch("merge_lists", {}).each do |list, field|
-      values[list] = extraction.fetch("lists").fetch(list, []).filter_map { it[field]&.then { grounded(it) } }
+      items = extraction.fetch("lists").fetch(list, []).filter_map { it[field] if grounded(it[field]) }
+      values[list] = items.map { it["value"] }
+      spans[list] = items.map { span(it) }
     end
     [ values, spans ]
   end

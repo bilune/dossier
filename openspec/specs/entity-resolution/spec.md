@@ -26,6 +26,7 @@ pack. List items SHALL become one fact each. Rejected or absent fields SHALL NOT
 
 Each fact's subject SHALL resolve to one company node by CUIT or one person node by DNI, where a
 CUIL or a person's CUIT resolves to the person of its embedded DNI. Names SHALL never merge nodes.
+Each identifier SHALL be visible only in the scope of the fact it was learned from.
 
 #### Scenario: Same CUIT from three sources
 
