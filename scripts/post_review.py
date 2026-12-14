@@ -26,7 +26,8 @@ FINDING_MARKER = "<!-- codex-finding -->"
 NO_FINDINGS = "No findings."
 PROSE_FINDING = re.compile(r"^- \[(P[0-3])\] (.+?) — (/.+?):(\d+)(?:-(\d+))?$", re.MULTILINE)
 PROSE_BULLET = re.compile(r"^- \[P[0-3]\] ", re.MULTILINE)
-FIELD = re.compile(r'^\s*"(title|body|absolute_file_path|start|end|overall_explanation)": ("(?:.*)"|\d+),?$')
+STRING_FIELD = re.compile(r'^(\s*"[a-z_]+": ")(.*)(",?)$')
+UNESCAPED_QUOTE = re.compile(r'(?<!\\)"')
 
 
 class UnparseableReview(ValueError):
@@ -72,43 +73,25 @@ def parse_json(response: str) -> tuple[str, list[dict[str, Any]]]:
     try:
         data = json.loads(response)
     except json.JSONDecodeError:
-        data = parse_lines(response)
+        try:
+            data = json.loads(escape_inner_quotes(response))
+        except json.JSONDecodeError as error:
+            raise UnparseableReview(f"the JSON response is malformed: {error}") from None
     if not isinstance(data, dict) or not isinstance(data.get("findings"), list):
         raise UnparseableReview("the JSON response has no findings list")
+    if not all(isinstance(f, dict) for f in data["findings"]):
+        raise UnparseableReview("a finding in the JSON response is not an object")
     return str(data.get("overall_explanation", "")), data["findings"]
 
 
-def parse_lines(response: str) -> dict[str, Any]:
-    """Read a pretty-printed review object whose strict parse failed.
+def escape_inner_quotes(response: str) -> str:
+    """Escape quotes the model left unescaped inside a string value.
 
-    The model sometimes leaves a quote unescaped inside a string. Codex prints one field per line,
-    so each string value runs from the first quote after the key to the last quote on the line. The
-    object must be complete: an opening findings list and a closing brace.
+    Codex prints one field per line, so a string value runs from the first quote after the key to
+    the last quote on the line. The repaired text still has to parse as strict JSON.
     """
-    lines = response.splitlines()
-    if '  "findings": [' not in lines or lines[-1] != "}":
-        raise UnparseableReview("the JSON response is truncated or malformed")
-    findings: list[dict[str, Any]] = []
-    result: dict[str, Any] = {"findings": findings}
-    for line in lines:
-        match = FIELD.match(line)
-        if not match:
-            continue
-        key, raw = match.groups()
-        value = unescape(raw) if raw.startswith('"') else int(raw)
-        if key == "title":
-            findings.append({"title": value, "code_location": {"line_range": {}}})
-        elif key == "overall_explanation":
-            result[key] = value
-        elif findings and key == "body":
-            findings[-1]["body"] = value
-        elif findings and key == "absolute_file_path":
-            findings[-1]["code_location"]["absolute_file_path"] = value
-        elif findings and key in ("start", "end"):
-            findings[-1]["code_location"]["line_range"][key] = value
-    if len(findings) != response.count('"title":'):
-        raise UnparseableReview("some findings in the JSON response could not be read")
-    return result
+    return "\n".join(STRING_FIELD.sub(lambda m: m[1] + UNESCAPED_QUOTE.sub(r'\\"', m[2]) + m[3], line)
+                     for line in response.splitlines())  # fmt: skip
 
 
 def parse_prose(response: str) -> tuple[str, list[dict[str, Any]]]:
@@ -127,14 +110,6 @@ def parse_prose(response: str) -> tuple[str, list[dict[str, Any]]]:
         location = {"absolute_file_path": path, "line_range": {"start": int(start), "end": int(end or start)}}
         findings.append({"title": f"[{priority}] {title}", "body": body, "code_location": location})
     return response[: bullets[0].start()].strip(), findings
-
-
-def unescape(quoted: str) -> str:
-    inner = quoted[1:-1]
-    try:
-        return str(json.loads(f'"{inner}"'))
-    except json.JSONDecodeError:
-        return str(json.loads('"' + re.sub(r'(?<!\\)"', r'\\"', inner) + '"'))
 
 
 def location(finding: dict[str, Any]) -> tuple[str, int] | None:
