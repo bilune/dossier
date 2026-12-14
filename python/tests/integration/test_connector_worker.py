@@ -3,13 +3,19 @@ import os
 import uuid
 from collections.abc import Iterator
 from typing import Any
+from unittest.mock import patch
 
 import psycopg
 import pytest
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from psycopg.conninfo import make_conninfo
 
 from legajo.connector_sdk.registry import Registry
 from legajo.connectors.system_echo import SystemEcho
+from legajo.contracts.connector_result import ConnectorResult
+from legajo.workers import connector_worker
 from legajo.workers.connector_worker import run_once
 
 pytestmark = pytest.mark.integration
@@ -91,3 +97,26 @@ def test_tasks_that_cannot_run_are_classified_and_do_not_block(conn: psycopg.Con
         ("system.echo", "done", "unavailable", None, 1),
         ("system.echo", "done", "ok", "system_echo", 1),
     ]
+
+
+def test_the_worker_span_continues_the_trace_written_by_rails(conn: psycopg.Connection[Any]) -> None:
+    exporter = InMemorySpanExporter()
+    provider = TracerProvider()
+    provider.add_span_processor(SimpleSpanProcessor(exporter))
+    enqueue(conn, "system.echo", [["system.text", "hello"]])
+
+    with patch.object(connector_worker, "tracer", provider.get_tracer("test")):
+        run_once(conn, Registry([SystemEcho()]))
+
+    (span,) = exporter.get_finished_spans()
+    assert span.context is not None
+    assert f"{span.context.trace_id:032x}" == TRACEPARENT.split("-")[1]
+
+
+def test_the_result_follows_its_contract(conn: psycopg.Connection[Any]) -> None:
+    enqueue(conn, "system.echo", [["system.text", "hello"]])
+    run_once(conn, Registry([SystemEcho()]))
+
+    row = conn.execute("SELECT result FROM connector_tasks").fetchone()
+    assert row
+    assert ConnectorResult.model_validate(row[0]).facts[0].value == "hello"

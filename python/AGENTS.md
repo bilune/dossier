@@ -13,6 +13,7 @@ pipeline, in one `legajo` package. Root conventions in [../AGENTS.md](../AGENTS.
 | `src/legajo/workers/` | Connector worker claiming `connector_tasks` |
 | `src/legajo/llm/` | Provider protocol, fake and replay providers |
 | `src/legajo/docpipe/` | Document pipeline service |
+| `src/legajo/contracts/` | Pydantic models generated from `contracts/schemas` by `make contracts`; never edit by hand |
 | `src/legajo/common/` | Settings (`LEGAJO_` prefix), JSON logging with redaction, telemetry, CUIT check digit |
 | `tests/unit/`, `tests/integration/` | Integration tests need `make up` and are marked `integration` |
 

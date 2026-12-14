@@ -1,0 +1,15 @@
+{
+  "scope": "public",
+  "facts": [
+    {
+      "subject": ["ar.cuit"],
+      "field": "entity.status",
+      "value": "active",
+      "snapshot_sha256": null,
+      "country_ext": {},
+      "confidence": 1.0
+    }
+  ],
+  "snapshots": [],
+  "error_detail": null
+}
