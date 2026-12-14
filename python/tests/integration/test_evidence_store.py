@@ -1,12 +1,14 @@
 import hashlib
 import os
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from botocore.exceptions import ClientError
 from mypy_boto3_s3 import S3Client
 
 from legajo.common.settings import settings
+from legajo.connector_sdk.contract import EvidenceUnavailableError
 from legajo.connector_sdk.evidence import S3Sink, s3_client
 
 pytestmark = pytest.mark.integration
@@ -43,3 +45,22 @@ def test_stored_evidence_cannot_be_deleted_under_retention(client: S3Client) -> 
     assert head.get("ObjectLockMode") == "COMPLIANCE"
     with pytest.raises(ClientError):
         client.delete_object(Bucket=settings().s3_bucket, Key=snapshot.blob_key, VersionId=head["VersionId"])
+
+
+def test_concurrent_writers_of_the_same_bytes_leave_one_version(client: S3Client) -> None:
+    payload = os.urandom(32)
+    sinks = [S3Sink(client, settings().s3_bucket, "evidence_test", "1.0.0") for _ in range(8)]
+    def store(sink: S3Sink) -> str:
+        return sink.put(payload, "op", "x").blob_key
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        keys = set(pool.map(store, sinks))
+    (key,) = keys
+    assert len(client.list_object_versions(Bucket=settings().s3_bucket, Prefix=key).get("Versions", [])) == 1
+
+
+def test_an_unreachable_store_is_classified() -> None:
+    config = settings()
+    unreachable = s3_client("http://127.0.0.1:9", config.s3_access_key, config.s3_secret_key)
+    with pytest.raises(EvidenceUnavailableError):
+        S3Sink(unreachable, config.s3_bucket, "evidence_test", "1.0.0").put(b"x", "op", "x")

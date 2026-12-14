@@ -22,8 +22,10 @@ class CreateSourceSnapshots < ActiveRecord::Migration[8.1]
           SELECT DISTINCT ON (s->>'sha256') s->>'sha256', t.connector, s->>'connector_version', s->>'operation',
                  s->>'content_type', COALESCE(s->>'blob_key', 'unstored/' || (s->>'sha256')),
                  (s->>'fetched_at')::timestamptz, now()
-          FROM connector_tasks t, jsonb_array_elements(t.result->'snapshots') s
-          WHERE s->>'sha256' IN (SELECT snapshot_sha256 FROM facts)
+          FROM facts f
+          JOIN connector_tasks t ON t.id = f.connector_task_id AND jsonb_typeof(t.result->'snapshots') = 'array'
+          CROSS JOIN LATERAL jsonb_array_elements(t.result->'snapshots') s
+          WHERE s->>'sha256' = f.snapshot_sha256
           ON CONFLICT DO NOTHING;
         SQL
       end

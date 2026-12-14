@@ -9,12 +9,22 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Protocol
 
-from legajo.connector_sdk.contract import RETRYABLE, Connector, Health, Outcome, RawSink, Request, Result
+from legajo.connector_sdk.contract import (
+    RETRYABLE,
+    Connector,
+    EvidenceUnavailableError,
+    Health,
+    Outcome,
+    RawSink,
+    Request,
+    Result,
+)
 
 DEADLINE_EXCEEDED = "deadline_exceeded"
 BREAKER_OPEN = "breaker_open"
 LOCAL_RATE_LIMIT = "local_rate_limit"
 BULKHEAD_FULL = "bulkhead_full"
+EVIDENCE_UNAVAILABLE = "evidence_unavailable"
 NEVER_RETRIED = frozenset({DEADLINE_EXCEEDED, BREAKER_OPEN})
 BASE_BACKOFF_SECONDS = 0.2
 MAX_BACKOFF_SECONDS = 2.0
@@ -205,16 +215,24 @@ class Guard:
         result = (
             Result(Outcome.UNAVAILABLE, error_detail=DEADLINE_EXCEEDED)
             if request.deadline <= self._clock()
-            else connector.fetch(request, sink)
+            else self._fetch(connector, request, sink)
         )
-        if result.error_detail == DEADLINE_EXCEEDED:
-            # Our own budget ran out, which says nothing about the source: hand back a trial we hold.
+        if result.error_detail in (DEADLINE_EXCEEDED, EVIDENCE_UNAVAILABLE):
+            # Our own budget or evidence store failed, which says nothing about the source: hand back
+            # a trial we hold.
             self.state.release_trial(name, limits.breaker_open_for, self._clock())
         elif result.outcome is Outcome.UNAVAILABLE:
             self.state.record_failure(name, limits.breaker_failures, self._clock())
         elif result.outcome in (Outcome.OK, Outcome.NOT_FOUND):
             self.state.record_success(name)
         return result
+
+    @staticmethod
+    def _fetch(connector: Connector, request: Request, sink: RawSink) -> Result:
+        try:
+            return connector.fetch(request, sink)
+        except EvidenceUnavailableError:
+            return Result(Outcome.UNAVAILABLE, error_detail=EVIDENCE_UNAVAILABLE)
 
     def _admit(self, connector: Connector, now: datetime) -> bool:
         """Whether the breaker lets this call through; the caller that half-opens it probes first."""

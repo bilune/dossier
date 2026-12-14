@@ -2,7 +2,7 @@
 
 ### Requirement: Snapshots are stored write-once in the evidence bucket
 
-The worker SHALL store every raw source answer through a raw sink that writes it to the evidence
+The worker SHALL store every raw answer a connector reads facts or a not-found from through a raw sink that writes it to the evidence
 bucket under a key derived from its SHA-256, with an S3 SHA-256 checksum, and SHALL NOT overwrite an
 existing key. Each snapshot SHALL carry its `blob_key`. The bucket SHALL apply Object Lock retention
 to every object.
