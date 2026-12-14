@@ -9,6 +9,13 @@ def check_digit(body: str) -> int | None:
     return {11: 0, 10: None}.get(remainder, remainder)
 
 
-def is_valid(cuit: str) -> bool:
+def normalize(cuit: str) -> str | None:
+    """Return the 11-digit form of a valid CUIT, hyphens removed, or None when it is invalid."""
     digits = cuit.replace("-", "")
-    return len(digits) == 11 and digits.isdigit() and check_digit(digits[:10]) == int(digits[10])
+    if len(digits) == 11 and digits.isdigit() and check_digit(digits[:10]) == int(digits[10]):
+        return digits
+    return None
+
+
+def is_valid(cuit: str) -> bool:
+    return normalize(cuit) is not None

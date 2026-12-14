@@ -1,6 +1,7 @@
 """FastAPI app simulating the external sources: ARCA WSAA and the constancia de inscripción service."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 
 from fastapi import FastAPI, Request, Response
@@ -9,10 +10,21 @@ from pydantic import BaseModel
 from legajo.sim import soap
 from legajo.sim.control import Control, Failure
 from legajo.sim.dataset import TAXPAYERS
-from legajo.sim.wsaa import WsaaError, login_ticket, ticket_response, utcnow
+from legajo.sim.wsaa import TICKET_LIFETIME, WsaaError, login_ticket, ticket_response, utcnow
 
 XML = "text/xml; charset=utf-8"
 CONSTANCIA_NS = "http://a5.soap.ws.server.puc.sr/"
+CONSTANCIA_SERVICE = "ws_sr_constancia_inscripcion"
+
+
+@dataclass(frozen=True)
+class IssuedTicket:
+    sign: str
+    service: str
+    expires_at: datetime
+
+    def accepts(self, sign: str, service: str, now: datetime) -> bool:
+        return sign == self.sign and service == self.service and now < self.expires_at
 
 
 class InjectRequest(BaseModel):
@@ -24,12 +36,14 @@ class InjectRequest(BaseModel):
 def create_app(trusted_certificates: set[bytes], clock: Callable[[], datetime] = utcnow) -> FastAPI:
     app = FastAPI(title="legajo source simulator")
     control = Control()
-    tokens: set[str] = set()
+    tickets: dict[str, IssuedTicket] = {}
 
     def injected(service: str) -> Response | None:
         failure = control.take(service)
         if failure is Failure.UNAVAILABLE:
             return Response(status_code=503)
+        if failure is Failure.RATE_LIMITED:
+            return Response(status_code=429)
         if failure is Failure.SOAP_FAULT:
             return Response(soap.fault("soap:Server", "Internal error"), status_code=500, media_type=XML)
         if failure is Failure.MALFORMED:
@@ -50,10 +64,10 @@ def create_app(trusted_certificates: set[bytes], clock: Callable[[], datetime] =
             return failure
         call = soap.body_element(await request.body())
         try:
-            token, sign, _service = login_ticket(soap.local_text(call, "in0"), trusted_certificates, clock())
+            token, sign, service = login_ticket(soap.local_text(call, "in0"), trusted_certificates, clock())
         except WsaaError as error:
             return Response(soap.fault(f"ns1:{error}", str(error)), status_code=500, media_type=XML)
-        tokens.add(token)
+        tickets[token] = IssuedTicket(sign, service, clock() + TICKET_LIFETIME)
         ticket = ticket_response(token, sign, clock())
         escaped = ticket.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         return Response(
@@ -73,7 +87,8 @@ def create_app(trusted_certificates: set[bytes], clock: Callable[[], datetime] =
                 f'<ns2:dummyResponse xmlns:ns2="{CONSTANCIA_NS}"><return>{ok}</return></ns2:dummyResponse>'
             )
             return Response(soap.envelope(dummy), media_type=XML)
-        if soap.local_text(call, "token") not in tokens:
+        issued = tickets.get(soap.local_text(call, "token"))
+        if not issued or not issued.accepts(soap.local_text(call, "sign"), CONSTANCIA_SERVICE, clock()):
             return Response(soap.fault("soap:Server", "Token invalido"), status_code=500, media_type=XML)
         cuit = soap.local_text(call, "idPersona")
         taxpayer = TAXPAYERS.get(cuit)

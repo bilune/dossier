@@ -60,7 +60,11 @@ reportPrivateUsage = "none"
 testpaths = ["tests"]
 markers = ["integration: needs the local stack (make up)"]
 addopts = "-m 'not integration'"
-filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
+filterwarnings = [
+  "ignore:Using `httpx` with `starlette.testclient`",
+  # Connectors pass a per-call timeout; the simulator's TestClient ignores it.
+  "ignore:You should not use the 'timeout' argument with the TestClient",
+]
 
 [tool.importlinter]
 root_package = "legajo"
@@ -80,5 +84,5 @@ forbidden_modules = ["legajo.connectors", "legajo.connector_sdk", "legajo.worker
 [[tool.importlinter.contracts]]
 name = "Production code never imports the simulator"
 type = "forbidden"
-source_modules = ["legajo.connectors", "legajo.workers", "legajo.llm", "legajo.docpipe"]
+source_modules = ["legajo.common", "legajo.connectors", "legajo.workers", "legajo.llm", "legajo.docpipe"]
 forbidden_modules = ["legajo.sim"]

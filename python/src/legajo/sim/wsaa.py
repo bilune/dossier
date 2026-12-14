@@ -33,8 +33,11 @@ def login_ticket(cms_b64: str, trusted: set[bytes], now: datetime) -> tuple[str,
     return secrets.token_urlsafe(24), secrets.token_urlsafe(16), service
 
 
+TICKET_LIFETIME = timedelta(hours=12)
+
+
 def ticket_response(token: str, sign: str, now: datetime) -> str:
-    expiration = now + timedelta(hours=12)
+    expiration = now + TICKET_LIFETIME
     return (
         '<?xml version="1.0" encoding="UTF-8"?><loginTicketResponse version="1.0"><header>'
         f"<generationTime>{now.isoformat()}</generationTime><expirationTime>{expiration.isoformat()}"

@@ -8,7 +8,12 @@ from legajo.llm.fake import FakeProvider
 from legajo.llm.provider import Prompt
 from legajo.llm.replay import MissingRecording, ReplayProvider
 
-PROMPT = Prompt("classify", "v1", {"text": "Constancia de inscripción"}, {"type": "object"})
+PROMPT = Prompt(
+    "classify",
+    "v1",
+    {"text": "Constancia de inscripción", "meta": {"pages": 1, "source": "upload"}},
+    {"type": "object", "required": ["document_type"]},
+)
 
 
 def classify(prompt: Prompt) -> dict[str, Any]:
@@ -22,17 +27,24 @@ def test_fake_provider_is_deterministic() -> None:
 
 
 def test_request_hash_ignores_key_order() -> None:
-    reordered = Prompt("classify", "v1", dict(reversed(PROMPT.input.items())), {"type": "object"})
+    reordered = Prompt(
+        "classify",
+        "v1",
+        {"meta": {"source": "upload", "pages": 1}, "text": "Constancia de inscripción"},
+        {"required": ["document_type"], "type": "object"},
+    )
+    assert list(reordered.input) != list(PROMPT.input)
     assert reordered.request_hash() == PROMPT.request_hash()
 
 
-def test_replay_answers_from_recordings(tmp_path: Path) -> None:
-    (tmp_path / f"{PROMPT.request_hash()}.json").write_text(
-        json.dumps({"model": "recorded", "output": {"a": 1}})
-    )
-    assert ReplayProvider(tmp_path).complete(PROMPT).output == {"a": 1}
+def test_replay_answers_per_model(tmp_path: Path) -> None:
+    for model, answer in (("model-a", 1), ("model-b", 2)):
+        (tmp_path / model).mkdir()
+        (tmp_path / model / f"{PROMPT.request_hash()}.json").write_text(json.dumps({"output": {"a": answer}}))
+    assert ReplayProvider(tmp_path, "model-a").complete(PROMPT).output == {"a": 1}
+    assert ReplayProvider(tmp_path, "model-b").complete(PROMPT).output == {"a": 2}
 
 
 def test_replay_refuses_unrecorded_prompts(tmp_path: Path) -> None:
     with pytest.raises(MissingRecording):
-        ReplayProvider(tmp_path).complete(PROMPT)
+        ReplayProvider(tmp_path, "model-a").complete(PROMPT)
