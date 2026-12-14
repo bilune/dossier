@@ -1,0 +1,4 @@
+{"document_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "document_type": "acta_designacion_autoridades", "schema_version": "acta_designacion_autoridades@1",
+ "fields": {"meeting_on": {"status": "grounded", "value": "2025-04-28", "page": 1, "start": 58, "end": 88, "reason": null}},
+ "lists": {"officers": [{"dni": {"status": "rejected", "value": null, "page": 1, "start": null, "end": null, "reason": "not_in_quote"}}]},
+ "findings": [{"code": "mandate_order", "field": "officers[0].mandate_end", "message": "The mandate ends before it starts."}]}

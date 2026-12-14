@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://legajo.test/schemas/document_extraction.json",
+  "title": "DocumentExtraction",
+  "description": "Fields read from one document, each grounded in a quote on a page, plus validator findings.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["document_sha256", "document_type", "schema_version", "fields", "lists", "findings"],
+  "properties": {
+    "document_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "document_type": {
+      "enum": ["constancia_inscripcion_arca", "estatuto", "acta_designacion_autoridades", "registro_acciones", "poder", "dni"]
+    },
+    "schema_version": { "type": "string", "pattern": "^[a-z_]+@[0-9]+$" },
+    "fields": { "type": "object", "additionalProperties": { "$ref": "#/$defs/ExtractedField" } },
+    "lists": {
+      "description": "Repeated groups (officers, holders, attorneys): one object of fields per item.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": { "type": "object", "additionalProperties": { "$ref": "#/$defs/ExtractedField" } }
+      }
+    },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/Finding" } }
+  },
+  "$defs": {
+    "ExtractedField": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "value", "page", "start", "end", "reason"],
+      "properties": {
+        "status": {
+          "description": "grounded: kept with its span; absent: not found; rejected: failed a check.",
+          "enum": ["grounded", "absent", "rejected"]
+        },
+        "value": { "type": ["string", "integer", "number", "null"] },
+        "page": { "type": ["integer", "null"], "minimum": 1 },
+        "start": { "type": ["integer", "null"], "minimum": 0 },
+        "end": { "type": ["integer", "null"], "minimum": 0 },
+        "reason": {
+          "enum": ["quote_not_found", "not_in_quote", "invalid_check_digit", "invalid_value", null]
+        }
+      }
+    },
+    "Finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "field", "message"],
+      "properties": {
+        "code": {
+          "enum": ["barcode_unreadable", "barcode_mismatch", "mandate_order", "mandate_expired", "capital_mismatch"]
+        },
+        "field": { "type": ["string", "null"] },
+        "message": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

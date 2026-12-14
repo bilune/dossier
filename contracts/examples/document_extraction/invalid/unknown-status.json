@@ -1,0 +1,3 @@
+{"document_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "document_type": "dni", "schema_version": "dni@1",
+ "fields": {"document_number": {"status": "guessed", "value": "90000001", "page": 1, "start": 0, "end": 8, "reason": null}},
+ "lists": {}, "findings": []}
