@@ -34,7 +34,7 @@ RSpec.describe Submission do
     end
 
     it "records nothing for a transition to the current status" do
-      expect(submission.transition_to!("pending")).to be(false)
+      expect([ submission.transition_to!("pending"), submission.transition_to!(:pending) ]).to eq([ false, false ])
       expect(OutboxEvent.where(event_type: "submission.status_updated")).to be_empty
     end
 

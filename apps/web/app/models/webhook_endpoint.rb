@@ -3,7 +3,6 @@ class WebhookEndpoint < ApplicationRecord
 
   # Every integration runs locally, so deliveries may only reach loopback addresses, hosts under the
   # reserved .test domain, or hosts listed in LEGAJO_WEBHOOK_ALLOWED_HOSTS.
-  LOCAL_HOSTS = %w[localhost 127.0.0.1 ::1].freeze
 
   self.public_id_prefix = "whe"
 
@@ -17,8 +16,15 @@ class WebhookEndpoint < ApplicationRecord
   before_create { self.signing_secret = "whsec_#{SecureRandom.base58(32)}" }
 
   def self.allowed_host?(host)
-    extra = ENV.fetch("LEGAJO_WEBHOOK_ALLOWED_HOSTS", "").split(",").map(&:strip)
-    LOCAL_HOSTS.include?(host) || host.end_with?(".test") || extra.include?(host)
+    host = host.downcase
+    extra = ENV.fetch("LEGAJO_WEBHOOK_ALLOWED_HOSTS", "").downcase.split(",").map(&:strip)
+    host == "localhost" || host.end_with?(".test") || loopback?(host) || extra.include?(host)
+  end
+
+  def self.loopback?(host)
+    IPAddr.new(host).loopback?
+  rescue IPAddr::Error
+    false
   end
 
   def self.allowed_uri?(uri)

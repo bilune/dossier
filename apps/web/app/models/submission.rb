@@ -23,7 +23,7 @@ class Submission < ApplicationRecord
   def transition_to!(new_status)
     with_lock do
       previous_status = status
-      next false if previous_status == new_status
+      next false if previous_status == new_status.to_s
 
       update!(status: new_status)
       OutboxEvent.record!(self, "submission.status_updated", previous_status:)
