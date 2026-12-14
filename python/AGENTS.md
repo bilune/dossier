@@ -1,0 +1,28 @@
+# python
+
+Data plane: connectors, the source simulator, the connector worker, the LLM gateway and the document
+pipeline, in one `legajo` package. Root conventions in [../AGENTS.md](../AGENTS.md) apply.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `src/legajo/connector_sdk/` | Connector contract, registry, memory sink, contract suite |
+| `src/legajo/connectors/` | One module or package per source (`system_echo`, `ar_arca_ci`) |
+| `src/legajo/sim/` | Source simulator (FastAPI) and its synthetic dataset; never imported by production code |
+| `src/legajo/workers/` | Connector worker claiming `connector_tasks` |
+| `src/legajo/llm/` | Provider protocol, fake and replay providers |
+| `src/legajo/docpipe/` | Document pipeline service |
+| `src/legajo/common/` | Settings (`LEGAJO_` prefix), JSON logging with redaction, telemetry, CUIT check digit |
+| `tests/unit/`, `tests/integration/` | Integration tests need `make up` and are marked `integration` |
+
+## Running
+
+From the repository root: `make sim` (simulator on :8090, creates the development certificate in
+`.local/arca/` on first run), `make worker`, `make docpipe`.
+
+## Conventions
+
+- A new connector implements `Connector`, declares golden records and passes `contract_suite`
+  against the simulator.
+- Import boundaries are checked by import-linter (`[tool.importlinter]` in `pyproject.toml`).

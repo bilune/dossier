@@ -20,18 +20,19 @@ arg = '$(subst ','\'',$(value $(1)))'
 ##@ Setup
 
 .PHONY: bootstrap
-bootstrap: ## Install pinned tools, git hooks and Ruby gems (idempotent)
+bootstrap: ## Install pinned tools, git hooks, Ruby gems and the Python environment (idempotent)
 	mise install
 	lefthook install
 	cd apps/web && bundle install --quiet
+	cd python && uv sync --quiet --locked
 
 ##@ Quality
 
 .PHONY: check-fast
-check-fast: lint-scripts test-scripts forbidden-terms docs-check spec-check ## Fast checks to run after every change (target: under 60 s)
+check-fast: lint-scripts test-scripts forbidden-terms docs-check spec-check lint-py test-py ## Fast checks to run after every change (target: under 60 s)
 
 .PHONY: check
-check: check-fast lint-ruby test-ruby ## Full local gate to run before opening a PR (needs make up)
+check: check-fast lint-ruby test-ruby test-py-integration ## Full local gate to run before opening a PR (needs make up)
 
 .PHONY: ci
 ci: ## Full gate on a clean tree; records the commit it passed on for make pr and make merge
@@ -106,6 +107,39 @@ test-ruby: ## Rebuild the test database from migrations, check the committed dum
 .PHONY: lint-ruby
 lint-ruby: ## RuboCop, Brakeman and bundler-audit for apps/web
 	cd apps/web && bundle exec rubocop && bundle exec brakeman -q --no-pager && bundle exec bundler-audit check
+
+##@ Python
+
+PY = cd python && uv run --quiet --locked
+ARCA_DEV = LEGAJO_ARCA_CREDENTIALS_DIR=$(CURDIR)/.local/arca
+
+.PHONY: lint-py
+lint-py: ## Ruff, pyright and import-linter for python/
+	$(PY) ruff format --check .
+	$(PY) ruff check .
+	$(PY) pyright
+	$(PY) lint-imports
+
+.PHONY: test-py
+test-py: ## Python unit tests
+	$(PY) pytest -q
+
+.PHONY: test-py-integration
+test-py-integration: ## Python tests against the local stack (needs make up and make test-ruby)
+	$(DOTENV) $(PY) pytest -q -m integration
+
+.PHONY: sim
+sim: ## Run the source simulator on :8090 (creates the development ARCA certificate)
+	$(PY) env $(ARCA_DEV) python -m legajo.connectors.ar_arca_ci
+	$(PY) env $(ARCA_DEV) legajo-sim
+
+.PHONY: worker
+worker: ## Run the connector worker against the local stack and the simulator
+	$(DOTENV) $(PY) env $(ARCA_DEV) legajo-worker
+
+.PHONY: docpipe
+docpipe: ## Run the document pipeline service on :8091
+	$(PY) legajo-docpipe
 
 ##@ Decisions
 
