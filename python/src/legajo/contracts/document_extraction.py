@@ -26,7 +26,13 @@ class Finding(BaseModel):
         extra="forbid",
     )
     code: Literal[
-        "barcode_unreadable", "barcode_mismatch", "mandate_order", "mandate_expired", "capital_mismatch"
+        "barcode_unreadable",
+        "barcode_mismatch",
+        "mandate_order",
+        "mandate_expired",
+        "capital_mismatch",
+        "shareholding_gap",
+        "poder_expired",
     ]
     field: StrictStr | None
     message: Annotated[StrictStr, Field(min_length=1)]
