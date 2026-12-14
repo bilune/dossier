@@ -28,6 +28,7 @@ RSpec.describe "GET /v1/_ping" do
 
     expect(response).to have_http_status(:unauthorized)
     expect(response.parsed_body.dig("error", "code")).to eq("unauthorized")
+    assert_response_schema_confirm(401)
   end
 
   it "rejects a revoked key" do
@@ -38,5 +39,6 @@ RSpec.describe "GET /v1/_ping" do
 
     expect(response).to have_http_status(:unauthorized)
     expect(response.parsed_body.dig("error", "code")).to eq("unauthorized")
+    assert_response_schema_confirm(401)
   end
 end

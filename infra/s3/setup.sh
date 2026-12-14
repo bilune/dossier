@@ -2,11 +2,12 @@
 # Creates the evidence bucket with Object Lock, so evidence is write-once as in production.
 set -eu
 endpoint=http://s3:9000
-tries=0
-until aws --endpoint-url "$endpoint" s3api list-buckets >/dev/null 2>&1; do
-  tries=$((tries + 1))
-  if [ "$tries" -ge 30 ]; then
-    aws --endpoint-url "$endpoint" s3api list-buckets
+export AWS_MAX_ATTEMPTS=1
+deadline=$(($(date +%s) + 30))
+until aws --endpoint-url "$endpoint" --cli-connect-timeout 2 --cli-read-timeout 2 s3api list-buckets \
+  >/dev/null 2>/tmp/probe.err; do
+  if [ "$(date +%s)" -ge "$deadline" ]; then
+    cat /tmp/probe.err >&2
     exit 1
   fi
   sleep 1

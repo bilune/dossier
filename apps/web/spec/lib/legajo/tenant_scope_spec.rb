@@ -33,9 +33,13 @@ RSpec.describe Legajo::TenantScope do
     end.to raise_error(described_class::NestedScopeError)
   end
 
-  it "keeps tenants and API keys out of reach of the API role" do
-    expect do
-      described_class.within(tenant.id) { Tenant.count }
-    end.to raise_error(ActiveRecord::StatementInvalid, /permission denied/)
+  it "keeps tenants out of reach of the API role" do
+    expect { described_class.within(tenant.id) { Tenant.count } }
+      .to raise_error(ActiveRecord::StatementInvalid, /permission denied/)
+  end
+
+  it "keeps API keys out of reach of the API role" do
+    expect { described_class.within(tenant.id) { ApiKey.count } }
+      .to raise_error(ActiveRecord::StatementInvalid, /permission denied/)
   end
 end
