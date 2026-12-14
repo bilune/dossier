@@ -55,3 +55,17 @@ PEOPLE = {
         ),
     )
 }
+
+
+@dataclass(frozen=True)
+class Apocrifo:
+    cuit: str
+    name: str
+    flagged_on: str
+    published_on: str
+
+
+APOCRIFOS = (
+    Apocrifo("30799900064", "LITORAL FACTURACION S.A.", "2026-06-02", "2026-06-10"),
+    Apocrifo("20900000058", "SOSA HECTOR DANIEL", "2025-11-18", "2025-11-25"),
+)
