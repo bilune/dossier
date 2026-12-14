@@ -15,12 +15,18 @@ module Api
         data = Entity.where(id: entity_ids).order(:primary_identifier).flat_map do |entity|
           name = EntityProfile.for(entity, tenant_id: current_tenant.id).fields.find { it.field == "entity.legal_name" }&.value
           graph.current(entity).select { it.holder_type == "person" && it.holder_id == @person.id }
-               .map { NodeSerializer.role(entity, name, it, graph) }
+               .map { NodeSerializer.role(entity, name || listed_name(it), it, graph) }
         end
         render json: { data: }
       end
 
       private
+
+      # An IGJ role names the company it lists, which may be known by nothing else.
+      def listed_name(relationship)
+        value = relationship.fact.value
+        value["company_name"] if value.is_a?(Hash) && value["company_name"].is_a?(String)
+      end
 
       def load_person
         @person = EntityProfile.find(params[:id], type: "person", tenant_id: current_tenant.id)

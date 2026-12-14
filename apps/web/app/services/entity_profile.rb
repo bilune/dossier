@@ -9,7 +9,7 @@ class EntityProfile
   Value = Data.define(:value, :facts)
   Field = Data.define(:field, :value, :conflict, :values)
 
-  attr_reader :node, :facts
+  attr_reader :node
 
   # `as_of` limits it to what was recorded by then.
   def self.for(node, tenant_id:, as_of: nil) = new(node, tenant_id, as_of)
@@ -17,9 +17,15 @@ class EntityProfile
   def initialize(node, tenant_id, as_of = nil)
     @node = node
     @tenant_id = tenant_id
-    scope = Fact.visible_to(tenant_id).where(subject: subjects)
-    scope = scope.where(recorded_at: ..as_of) if as_of
-    @facts = scope.order(:observed_at, :recorded_at, :id).to_a
+    @as_of = as_of
+  end
+
+  def facts
+    @facts ||= begin
+      scope = Fact.visible_to(@tenant_id).where(subject: subjects)
+      scope = scope.where(recorded_at: ..@as_of) if @as_of
+      scope.order(:observed_at, :recorded_at, :id).to_a
+    end
   end
 
   # A node by `<scheme>:<value>`, never created; nil when the identifier names nothing of that type
@@ -40,7 +46,7 @@ class EntityProfile
 
   # Whether the tenant can see anything about the node at all.
   def visible?
-    facts.any? || Relationship.visible_to(@tenant_id)
+    Fact.visible_to(@tenant_id).exists?(subject: subjects) || Relationship.visible_to(@tenant_id)
                               .where(entity_id: node.id).or(Relationship.visible_to(@tenant_id).where(holder_id: node.id)).exists?
   end
 

@@ -86,6 +86,16 @@ RSpec.describe "/v1/entities" do
       expect(body["data"].map { [ it.dig("holder", "id"), it["percentage"] ] }).to eq([ [ "ar.dni:90000001", 100.0 ] ])
     end
 
+    it "lets a newer register replace the older one even when its holders could not be resolved" do
+      travel 1.minute
+      register = label_extraction("30799900013-registro")
+      register["lists"]["holders"] = [ register["lists"]["holders"].first.merge("id" => rejected_field, "percentage" => grounded(100.0)) ]
+      submission = create(:submission, tenant:)
+      DocumentFacts.record!(create(:document, :extracted, submission:, document_type: "registro_acciones", extraction: register), submission)
+
+      expect(get_json("/v1/entities/#{company}/relationships?kind=owner")["data"]).to eq([])
+    end
+
     it "follows corporate owners down to the requested depth", :aggregate_failures do
       tenant_document("30799900021-registro", tax_id: "30799900021")
       tenant_document("30799900072-registro", tax_id: "30799900072")
@@ -118,7 +128,7 @@ RSpec.describe "/v1/entities" do
     it "lists every visible fact with its provenance", :aggregate_failures do
       public_fact("entity.status", "active")
       document = tenant_document("30799900013-constancia")
-      tenant_document("30799900013-estatuto", of: other_tenant)
+      hidden = tenant_document("30799900013-estatuto", of: other_tenant)
       body = get_json("/v1/entities/#{company}/facts")
 
       assert_response_schema_confirm(200)
@@ -126,7 +136,18 @@ RSpec.describe "/v1/entities" do
       from_document = body["data"].select { it["document"] }
       expect(from_document.map { it.dig("document", "id") }.uniq).to eq([ document.public_id ])
       expect(from_document.find { it["field"] == "entity.legal_name" }.dig("document", "span")).to include("legal_name" => include("page" => 1))
-      expect(body["data"].pluck("source")).not_to include("document:estatuto")
+      hidden_ids = Fact.where(document_id: hidden.id).pluck(:id)
+      expect(hidden_ids).not_to be_empty
+      expect(body["data"].pluck("id")).not_to include(*hidden_ids)
+    end
+
+    it "includes the role lookups that put people in the company" do
+      fact = Fact.create!(subject: "ar.dni:90000001", field: "person.role", scope: "public", source: "ar_igj", confidence: 1,
+                          value: { "company_cuit" => "30799900021", "company_name" => "RIO CLARO ALIMENTOS S.A.", "roles" => [ "PRESIDENTE" ] },
+                          observed_at: 1.day.ago, recorded_at: Time.current)
+      EntityResolver.resolve!([ fact ])
+
+      expect(get_json("/v1/entities/ar.cuit:30799900021/facts")["data"].pluck("id")).to eq([ fact.id ])
     end
   end
 
@@ -148,7 +169,7 @@ RSpec.describe "/v1/entities" do
       expect(get_json("/v1/entities/#{company}/changes?since=2020-01-01T00:00:00Z")["data"])
         .to eq([ { "field" => "entity.status", "before" => nil, "after" => "active" } ])
 
-      [ "yesterday", "sub_#{'0' * 32}", "" ].each do |since|
+      [ "yesterday", "sub_#{'0' * 32}", "", "2020-02-31T00:00:00Z", "300000-01-01T00:00:00Z", "2020-01-01T00:00:00" ].each do |since|
         get "/v1/entities/#{company}/changes?since=#{since}", headers: headers
         expect(response).to have_http_status(:unprocessable_content)
       end

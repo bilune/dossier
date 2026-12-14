@@ -3,6 +3,7 @@ module Api
     # The query API over companies (c4.md §5.2). Rows come from public scope and the tenant's own:
     # row-level security enforces it, and the services filter the same way.
     class EntitiesController < BaseController
+      DATE_TIME = /\A(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})\z/
       before_action :load_entity
 
       def show
@@ -21,8 +22,11 @@ module Api
       end
 
       def facts
+        # Relationship facts about the company can have a person as subject (an IGJ role lookup).
+        visible = Fact.visible_to(current_tenant.id)
+        edges = Relationship.visible_to(current_tenant.id).where(entity: @entity).select(:fact_id)
         subjects = EntityProfile.for(@entity, tenant_id: current_tenant.id).subjects
-        facts = Fact.visible_to(current_tenant.id).where(subject: subjects).order(:observed_at, :recorded_at, :id).to_a
+        facts = visible.where(subject: subjects).or(visible.where(id: edges)).order(:observed_at, :recorded_at, :id).to_a
         documents = Document.without_content.where(id: facts.filter_map(&:document_id).uniq).index_by(&:id)
         render json: { data: facts.map { NodeSerializer.fact(it, documents) } }
       end
@@ -51,8 +55,19 @@ module Api
         value = params[:since].to_s
         return Submission.find_by_public_id!(value).decisions.maximum(:created_at) if value.start_with?("sub_")
 
+        date_time(value)
+      rescue ActiveRecord::RecordNotFound
+        nil
+      end
+
+      # RFC 3339 with an offset and a real calendar date; Time.iso8601 alone rolls 02-31 over to March
+      # and accepts years Postgres cannot store.
+      def date_time(value)
+        match = DATE_TIME.match(value) or return
+        return unless Date.valid_date?(*match.captures.map(&:to_i))
+
         Time.iso8601(value)
-      rescue ArgumentError, ActiveRecord::RecordNotFound
+      rescue ArgumentError
         nil
       end
 

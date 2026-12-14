@@ -12,6 +12,7 @@ processors:
   redaction:
     allow_all_keys: true
     blocked_values:
+      - "(?i)%3A[0-9.-]{7,13}\\b"
       - "\\b(20|23|24|27|30|33|34)-?\\d{8}-?\\d\\b"
       - "\\b\\d{1,2}\\.?\\d{3}\\.?\\d{3}\\b"
     # ADR 0009: values under these keys are masked whatever they contain.
@@ -22,6 +23,7 @@ processors:
     log_statements:
       - context: log
         statements:
+          - replace_pattern(body, "(?i)%3A[0-9.-]{7,13}\\b", "****")
           - replace_pattern(body, "\\b(20|23|24|27|30|33|34)-?\\d{8}-?\\d\\b", "****")
           - replace_pattern(body, "\\b\\d{1,2}\\.?\\d{3}\\.?\\d{3}\\b", "****")
 
