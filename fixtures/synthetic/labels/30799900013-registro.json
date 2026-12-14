@@ -1,0 +1,23 @@
+{
+  "document_type": "registro_acciones",
+  "holders": [
+    {
+      "id": "90000001",
+      "id_type": "dni",
+      "name": "JUAN CARLOS PEREYRA",
+      "percentage": 60.0,
+      "share_class": "ORDINARIAS",
+      "shares": 6000
+    },
+    {
+      "id": "90000002",
+      "id_type": "dni",
+      "name": "MARIA LAURA GOMEZ",
+      "percentage": 40.0,
+      "share_class": "ORDINARIAS",
+      "shares": 4000
+    }
+  ],
+  "legal_name": "PAMPA SUR LOGISTICA S.R.L.",
+  "total_shares": 10000
+}

@@ -1,0 +1,15 @@
+{
+  "capital_amount": 1000000,
+  "document_type": "estatuto",
+  "jurisdiction": "Ciudad Autónoma de Buenos Aires",
+  "legal_address": "AV CORRIENTES 1234, CIUDAD AUTONOMA BUENOS AIRES",
+  "legal_form": "SRL",
+  "legal_name": "PAMPA SUR LOGISTICA S.R.L.",
+  "mandate_years": 3,
+  "par_value": 100,
+  "registered_on": "2015-04-22",
+  "registration_number": "1844201",
+  "registry": "Inspección General de Justicia",
+  "representation": "los gerentes en forma indistinta",
+  "share_count": 10000
+}

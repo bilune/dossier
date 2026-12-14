@@ -1,0 +1,28 @@
+{
+  "document_type": "acta_designacion_autoridades",
+  "legal_name": "RIO CLARO ALIMENTOS S.A.",
+  "meeting_on": "2025-04-28",
+  "officers": [
+    {
+      "dni": "90000006",
+      "mandate_end": "2028-04-28",
+      "mandate_start": "2025-04-28",
+      "name": "ANA BELEN QUIROGA",
+      "role": "PRESIDENTE"
+    },
+    {
+      "dni": "90000001",
+      "mandate_end": "2028-04-28",
+      "mandate_start": "2025-04-28",
+      "name": "JUAN CARLOS PEREYRA",
+      "role": "DIRECTOR TITULAR"
+    },
+    {
+      "dni": "90000004",
+      "mandate_end": "2028-04-28",
+      "mandate_start": "2025-04-28",
+      "name": "LUCIA FERNANDA IBARRA",
+      "role": "DIRECTOR SUPLENTE"
+    }
+  ]
+}
