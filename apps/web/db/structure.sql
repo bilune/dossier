@@ -175,6 +175,72 @@ CREATE TABLE public.idempotency_keys (
 
 
 --
+-- Name: mirror_current; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.mirror_current (
+    source character varying NOT NULL,
+    load_id bigint NOT NULL,
+    swapped_at timestamp with time zone NOT NULL
+);
+
+
+--
+-- Name: mirror_loads; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.mirror_loads (
+    id bigint NOT NULL,
+    source character varying NOT NULL,
+    status character varying DEFAULT 'loading'::character varying NOT NULL,
+    snapshot_sha256 character varying,
+    snapshot_operation character varying,
+    snapshot_content_type character varying,
+    snapshot_blob_key character varying,
+    connector_version character varying,
+    fetched_at timestamp with time zone,
+    source_date date,
+    record_count integer,
+    error character varying,
+    started_at timestamp with time zone NOT NULL,
+    finished_at timestamp with time zone,
+    CONSTRAINT mirror_loads_ready_has_snapshot CHECK ((((status)::text <> 'ready'::text) OR ((snapshot_sha256 IS NOT NULL) AND (snapshot_blob_key IS NOT NULL)))),
+    CONSTRAINT mirror_loads_status CHECK (((status)::text = ANY ((ARRAY['loading'::character varying, 'ready'::character varying, 'failed'::character varying])::text[])))
+);
+
+
+--
+-- Name: mirror_loads_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public.mirror_loads_id_seq
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: mirror_loads_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public.mirror_loads_id_seq OWNED BY public.mirror_loads.id;
+
+
+--
+-- Name: mirror_records; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.mirror_records (
+    load_id bigint NOT NULL,
+    kind character varying NOT NULL,
+    key character varying NOT NULL,
+    data jsonb NOT NULL
+);
+
+
+--
 -- Name: outbox_events; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -735,6 +801,13 @@ CREATE TABLE public.webhook_endpoints (
 
 
 --
+-- Name: mirror_loads id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mirror_loads ALTER COLUMN id SET DEFAULT nextval('public.mirror_loads_id_seq'::regclass);
+
+
+--
 -- Name: solid_queue_batch_executions id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -887,6 +960,22 @@ ALTER TABLE ONLY public.facts
 
 ALTER TABLE ONLY public.idempotency_keys
     ADD CONSTRAINT idempotency_keys_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: mirror_current mirror_current_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mirror_current
+    ADD CONSTRAINT mirror_current_pkey PRIMARY KEY (source);
+
+
+--
+-- Name: mirror_loads mirror_loads_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mirror_loads
+    ADD CONSTRAINT mirror_loads_pkey PRIMARY KEY (id);
 
 
 --
@@ -1139,6 +1228,20 @@ CREATE INDEX index_facts_on_subject_and_field_and_observed_at ON public.facts US
 --
 
 CREATE UNIQUE INDEX index_idempotency_keys_on_tenant_id_and_key ON public.idempotency_keys USING btree (tenant_id, key);
+
+
+--
+-- Name: index_mirror_loads_on_source_and_started_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_mirror_loads_on_source_and_started_at ON public.mirror_loads USING btree (source, started_at);
+
+
+--
+-- Name: index_mirror_records_on_load_id_and_kind_and_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_mirror_records_on_load_id_and_kind_and_key ON public.mirror_records USING btree (load_id, kind, key);
 
 
 --
@@ -1444,6 +1547,14 @@ ALTER TABLE ONLY public.outbox_events
 
 
 --
+-- Name: mirror_records fk_rails_0745d4f6a3; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mirror_records
+    ADD CONSTRAINT fk_rails_0745d4f6a3 FOREIGN KEY (load_id) REFERENCES public.mirror_loads(id) ON DELETE CASCADE;
+
+
+--
 -- Name: facts fk_rails_1d88e50804; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1585,6 +1696,14 @@ ALTER TABLE ONLY public.webhook_deliveries
 
 ALTER TABLE ONLY public.connector_tasks
     ADD CONSTRAINT fk_rails_b41e7b92d4 FOREIGN KEY (tenant_id, check_run_id) REFERENCES public.check_runs(tenant_id, id);
+
+
+--
+-- Name: mirror_current fk_rails_b8ae3f750a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.mirror_current
+    ADD CONSTRAINT fk_rails_b8ae3f750a FOREIGN KEY (load_id) REFERENCES public.mirror_loads(id);
 
 
 --
@@ -1737,6 +1856,7 @@ ALTER TABLE public.webhook_endpoints ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261214000011'),
 ('20261214000010'),
 ('20261214000009'),
 ('20261214000008'),
