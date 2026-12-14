@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-orchestrator. Update Purpose after archive.
+How documents are uploaded to a submission and extracted through the document pipeline before its checks evaluate them.
 
 ## Requirements
 
