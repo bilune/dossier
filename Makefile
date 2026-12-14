@@ -173,6 +173,10 @@ mirrors: ## Refresh the bulk-source mirrors from the simulator (SOURCES="..." fo
 docpipe: ## Run the document pipeline service on :8091
 	$(PY) legajo-docpipe
 
+.PHONY: demo
+demo: ## Run four narrated cases end to end against the simulator (needs make up)
+	$(DOTENV) $(PY) legajo-demo
+
 .PHONY: synth
 synth: ## Regenerate the synthetic documents, labels and scenarios in fixtures/synthetic
 	$(PY) legajo-synth
