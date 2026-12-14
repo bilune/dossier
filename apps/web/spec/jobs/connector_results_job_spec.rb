@@ -36,7 +36,7 @@ RSpec.describe ConnectorResultsJob do
   end
 
   it "leaves the check unverified when the source is down, and the case to a human" do
-    complete_task(task, outcome: "unavailable", result: { scope: "public", facts: [], snapshots: [], error_detail: "deadline_exceeded" })
+    complete_task(task, outcome: "unavailable", result: { scope: "public", facts: [], snapshots: [], error_detail: "deadline_exceeded", cached: false })
     collect
 
     expect(CheckRun.sole).to have_attributes(outcome: "unverified", reason_code: "source_unavailable")
