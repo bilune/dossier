@@ -1,5 +1,6 @@
 import io
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -7,13 +8,17 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from fpdf import FPDF
+from PIL import Image
 from pypdf import PdfReader, PdfWriter
+from pypdf.generic import RectangleObject
 
+from legajo.docpipe import intake
+from legajo.docpipe import pdf as pdf_module
 from legajo.docpipe.app import create_app
 from legajo.docpipe.fake_models import RESPONDERS
 from legajo.docpipe.intake import validate
 from legajo.llm.fake import FakeProvider
-from legajo.llm.replay import RecordingProvider, ReplayProvider
+from legajo.llm.replay import MissingRecording, RecordingProvider, ReplayProvider
 
 SYNTHETIC = Path(__file__).parents[3] / "fixtures" / "synthetic"
 FAKE = FakeProvider(RESPONDERS)
@@ -120,3 +125,92 @@ def test_the_service_validates_an_upload() -> None:
         client, "/documents/validate", params={"declared_type": "factura"}, content=b"%PDF-"
     )
     assert unknown_declared.status_code == 422
+
+
+def scan_pdf(*pages: tuple[int, int] | None) -> bytes:
+    """A PDF whose pages each show one full-page grey image of the given pixel size, or are blank."""
+    pdf = FPDF()
+    for size in pages:
+        pdf.add_page()
+        if size is not None:
+            pdf.image(Image.new("L", size, 200 + size[0] % 50), x=0, y=0, w=210, h=297)
+    return bytes(pdf.output())
+
+
+def test_a_blank_page_next_to_a_scan_is_illegible() -> None:
+    result = validate(scan_pdf((1300, 1800), None), None, FAKE)
+    assert [(e.code, e.page) for e in result.errors] == [("illegible", 2)]
+
+
+def test_a_scan_must_reach_the_resolution_on_both_axes() -> None:
+    [error] = validate(scan_pdf((1300, 20)), None, FAKE).errors
+    assert error.code == "illegible"
+    assert validate(scan_pdf((1300, 1800)), None, FAKE).status == "accepted"
+
+
+def test_replay_keys_each_document_by_its_digest(tmp_path: Path) -> None:
+    first, second = scan_pdf((1300, 1800)), scan_pdf((1310, 1800))
+    validate(first, None, RecordingProvider(FAKE, tmp_path))
+    replay = ReplayProvider(tmp_path, "fake")
+    assert validate(first, None, replay).status == "accepted"
+    with pytest.raises(MissingRecording):
+        validate(second, None, replay)
+
+
+@pytest.mark.parametrize(
+    ("confidence", "expected"),
+    [
+        (1.1, ("unknown", 0.0)),
+        (-0.1, ("unknown", 0.0)),
+        (True, ("unknown", 0.0)),
+        (0.49, ("unknown", 0.49)),
+        (0.5, ("dni", 0.5)),
+    ],
+)
+def test_malformed_or_unsure_answers_are_unknown(confidence: object, expected: tuple[str, float]) -> None:
+    provider = FakeProvider({"classify": lambda _: {"document_type": "dni", "confidence": confidence}})
+    result = validate(pdf_bytes("dni-90000001"), None, provider)
+    assert (result.document_type, result.confidence) == expected
+
+
+def test_the_earliest_title_decides_the_type() -> None:
+    estatuto = text_pdf(
+        "ESTATUTO SOCIAL. Cláusula de designación de autoridades: el directorio se compone de tres."
+    )
+    assert validate(estatuto, None, FAKE).document_type == "estatuto"
+
+
+def test_pages_beyond_the_limit_are_never_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*_: object) -> None:
+        raise AssertionError("page read")
+
+    monkeypatch.setattr(pdf_module, "_page", fail)
+    with pytest.raises(pdf_module.TooManyPages):
+        pdf_module.read(pdf_bytes("30799900013-estatuto"), max_pages=1)
+
+
+@pytest.mark.parametrize("mediabox", [(0, 0, 0, 0), (0, 0, 595, 842)])
+def test_odd_page_geometry_never_escapes_validation(mediabox: tuple[int, ...]) -> None:
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(scan_pdf((1300, 1800)))))
+    writer.pages[0].mediabox = RectangleObject(mediabox)
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    assert validate(buffer.getvalue(), None, FAKE).status in ("accepted", "rejected")
+
+
+def test_parser_complaints_about_a_damaged_upload_stay_out_of_the_logs(
+    capfd: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    damaged = text_pdf("Titular DNI 90000001").replace(b"startxref", b"startxrex")
+    caplog.set_level(logging.DEBUG)
+    validate(damaged, None, FAKE)
+    assert not [r for r in caplog.records if r.name.startswith("pypdf")]
+    assert "90000001" not in capfd.readouterr().err
+
+
+def test_an_oversized_upload_is_refused_without_buffering_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(intake, "MAX_BYTES", 1000)
+    client = TestClient(create_app(FAKE))
+    response = httpx.Client.post(client, "/documents/validate", content=pdf_bytes("dni-90000002"))
+    body = response.json()
+    assert (body["status"], body["errors"][0]["code"]) == ("rejected", "too_large")
