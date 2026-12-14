@@ -9,9 +9,9 @@ later, the review console. Root conventions in [../../AGENTS.md](../../AGENTS.md
 |---|---|
 | `app/controllers/api/v1/` | Public API; every controller inherits `Api::V1::BaseController` (API key and tenant scope) |
 | `app/jobs/` | Owner-run jobs; recurring ones are scheduled in `config/recurring.yml` |
-| `app/services/` | Plain objects for work that is neither a model nor a job (webhook sender, check planner and evaluator, case decider) |
+| `app/services/` | Plain objects for work that is neither a model nor a job (webhook sender, check planner and evaluator, case decider, document facts, entity resolver and profile) |
 | `app/serializers/` | JSON representations of API resources, matching `contracts/openapi/v1.yaml` |
-| `lib/legajo/` | Framework-free code: redactor, JSON log formatter, tenant scope, CUIT, public IDs, country pack loader, rule pack interpreter |
+| `lib/legajo/` | Framework-free code: redactor, JSON log formatter, tenant scope, CUIT, names, public IDs, country pack loader, rule pack interpreter |
 | `db/migrate/` | The only writer of the schema; `db/structure.sql` is the dump |
 | `db/grants.sql` | Privileges of `legajo_api`; Rails dumps without privileges, so they live here |
 | `spec/` | RSpec; request specs validate responses against `contracts/openapi/v1.yaml` |
