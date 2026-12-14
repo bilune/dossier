@@ -96,6 +96,17 @@ RSpec.describe "/v1/entities" do
       expect(get_json("/v1/entities/#{company}/relationships?kind=owner")["data"]).to eq([])
     end
 
+    it "keeps a holder's separate holdings of equal size" do
+      travel 1.minute
+      register = label_extraction("30799900013-registro")
+      first = register["lists"]["holders"].first
+      register["lists"]["holders"] = %w[CLASE\ A CLASE\ B].map { first.merge("percentage" => grounded(50.0), "share_class" => grounded(it)) }
+      submission = create(:submission, tenant:)
+      DocumentFacts.record!(create(:document, :extracted, submission:, document_type: "registro_acciones", extraction: register), submission)
+
+      expect(get_json("/v1/entities/#{company}/relationships?kind=owner")["data"].pluck("percentage")).to eq([ 50.0, 50.0 ])
+    end
+
     it "follows corporate owners down to the requested depth", :aggregate_failures do
       tenant_document("30799900021-registro", tax_id: "30799900021")
       tenant_document("30799900072-registro", tax_id: "30799900072")
@@ -166,10 +177,13 @@ RSpec.describe "/v1/entities" do
 
     it "accepts a date-time and rejects anything else", :aggregate_failures do
       public_fact("entity.status", "active")
-      expect(get_json("/v1/entities/#{company}/changes?since=2020-01-01T00:00:00Z")["data"])
-        .to eq([ { "field" => "entity.status", "before" => nil, "after" => "active" } ])
+      %w[2020-01-01T00:00:00Z 2020-01-01t00:00:00z 2020-01-01T03:00:00%2B03:00].each do |since|
+        expect(get_json("/v1/entities/#{company}/changes?since=#{since}")["data"])
+          .to eq([ { "field" => "entity.status", "before" => nil, "after" => "active" } ])
+      end
 
-      [ "yesterday", "sub_#{'0' * 32}", "", "2020-02-31T00:00:00Z", "300000-01-01T00:00:00Z", "2020-01-01T00:00:00" ].each do |since|
+      [ "yesterday", "sub_#{'0' * 32}", "", "2020-02-31T00:00:00Z", "300000-01-01T00:00:00Z", "2020-01-01T00:00:00",
+        "2020-01-01T24:00:00Z", "2020-01-01T12:34:00+01:75" ].each do |since|
         get "/v1/entities/#{company}/changes?since=#{since}", headers: headers
         expect(response).to have_http_status(:unprocessable_content)
       end

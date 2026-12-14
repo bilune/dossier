@@ -3,7 +3,7 @@ module Api
     # The query API over companies (c4.md §5.2). Rows come from public scope and the tenant's own:
     # row-level security enforces it, and the services filter the same way.
     class EntitiesController < BaseController
-      DATE_TIME = /\A(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})\z/
+      DATE_TIME = /\A(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,9})?(?:Z|[+-](\d{2}):(\d{2}))\z/i
       before_action :load_entity
 
       def show
@@ -60,13 +60,15 @@ module Api
         nil
       end
 
-      # RFC 3339 with an offset and a real calendar date; Time.iso8601 alone rolls 02-31 over to March
-      # and accepts years Postgres cannot store.
+      # RFC 3339 with an offset and every component in range; Time.iso8601 alone rolls 02-31 over to
+      # March, 24:00 to the next day and +01:75 to +02:15, and accepts years Postgres cannot store.
       def date_time(value)
         match = DATE_TIME.match(value) or return
-        return unless Date.valid_date?(*match.captures.map(&:to_i))
+        year, month, day, hour, minute, second, offset_hours, offset_minutes = match.captures.map { it&.to_i }
+        return unless Date.valid_date?(year, month, day) && hour < 24 && minute < 60 && second < 60
+        return if offset_hours && (offset_hours > 23 || offset_minutes > 59)
 
-        Time.iso8601(value)
+        Time.iso8601(value.upcase)
       rescue ArgumentError
         nil
       end
