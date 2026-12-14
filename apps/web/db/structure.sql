@@ -130,8 +130,33 @@ CREATE TABLE public.connector_tasks (
     check_run_id uuid,
     collected_at timestamp(6) without time zone,
     use character varying DEFAULT 'decision'::character varying NOT NULL,
+    run_generation integer DEFAULT 1 NOT NULL,
     CONSTRAINT connector_tasks_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'running'::character varying, 'done'::character varying])::text[]))),
     CONSTRAINT connector_tasks_use CHECK (((use)::text = ANY ((ARRAY['decision'::character varying, 'prefill'::character varying, 'monitoring'::character varying])::text[])))
+);
+
+
+--
+-- Name: documents; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.documents (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    submission_id uuid NOT NULL,
+    document_type character varying NOT NULL,
+    sha256 character varying NOT NULL,
+    byte_size integer NOT NULL,
+    content bytea NOT NULL,
+    status character varying DEFAULT 'pending'::character varying NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    next_attempt_at timestamp(6) without time zone,
+    extraction jsonb,
+    rejection jsonb,
+    settled_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT documents_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'extracted'::character varying, 'rejected'::character varying, 'failed'::character varying])::text[])))
 );
 
 
@@ -748,6 +773,9 @@ CREATE TABLE public.submissions (
     updated_at timestamp(6) without time zone NOT NULL,
     tax_id character varying NOT NULL,
     external_id character varying,
+    policy_id character varying,
+    pack_version character varying,
+    repaired_at timestamp(6) without time zone,
     CONSTRAINT submissions_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'processing'::character varying, 'needs_review'::character varying, 'pending_rfi'::character varying, 'approved'::character varying, 'rejected'::character varying])::text[])))
 );
 
@@ -944,6 +972,14 @@ ALTER TABLE ONLY public.connector_health
 
 ALTER TABLE ONLY public.connector_tasks
     ADD CONSTRAINT connector_tasks_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: documents documents_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.documents
+    ADD CONSTRAINT documents_pkey PRIMARY KEY (id);
 
 
 --
@@ -1147,6 +1183,13 @@ ALTER TABLE ONLY public.webhook_endpoints
 
 
 --
+-- Name: idx_on_submission_id_document_type_created_at_f36ac34cd6; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX idx_on_submission_id_document_type_created_at_f36ac34cd6 ON public.documents USING btree (submission_id, document_type, created_at);
+
+
+--
 -- Name: index_api_keys_on_tenant_id; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1158,6 +1201,13 @@ CREATE INDEX index_api_keys_on_tenant_id ON public.api_keys USING btree (tenant_
 --
 
 CREATE UNIQUE INDEX index_api_keys_on_token_digest ON public.api_keys USING btree (token_digest);
+
+
+--
+-- Name: index_check_runs_on_next_run_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_check_runs_on_next_run_at ON public.check_runs USING btree (next_run_at) WHERE (next_run_at IS NOT NULL);
 
 
 --
@@ -1196,6 +1246,13 @@ CREATE INDEX index_connector_tasks_pending ON public.connector_tasks USING btree
 
 
 --
+-- Name: index_connector_tasks_pending_deadline; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_connector_tasks_pending_deadline ON public.connector_tasks USING btree (deadline_at) WHERE ((status)::text = 'pending'::text);
+
+
+--
 -- Name: index_connector_tasks_reusable; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1207,6 +1264,13 @@ CREATE INDEX index_connector_tasks_reusable ON public.connector_tasks USING btre
 --
 
 CREATE INDEX index_connector_tasks_uncollected ON public.connector_tasks USING btree (completed_at) WHERE (((status)::text = 'done'::text) AND (collected_at IS NULL) AND (check_run_id IS NOT NULL));
+
+
+--
+-- Name: index_documents_pending; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_documents_pending ON public.documents USING btree (next_attempt_at) WHERE ((status)::text = 'pending'::text);
 
 
 --
@@ -1739,6 +1803,14 @@ ALTER TABLE ONLY public.check_runs
 
 
 --
+-- Name: documents fk_rails_f0f908876e; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.documents
+    ADD CONSTRAINT fk_rails_f0f908876e FOREIGN KEY (tenant_id, submission_id) REFERENCES public.submissions(tenant_id, id);
+
+
+--
 -- Name: connector_tasks api_inserts_pending_only; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -1756,6 +1828,12 @@ ALTER TABLE public.check_runs ENABLE ROW LEVEL SECURITY;
 --
 
 ALTER TABLE public.connector_tasks ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: documents; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.documents ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: facts; Type: ROW SECURITY; Schema: public; Owner: -
@@ -1800,6 +1878,13 @@ CREATE POLICY tenant_isolation ON public.check_runs TO legajo_api USING (((tenan
 --
 
 CREATE POLICY tenant_isolation ON public.connector_tasks TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+
+
+--
+-- Name: documents tenant_isolation; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY tenant_isolation ON public.documents TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
 
 
 --
@@ -1856,6 +1941,7 @@ ALTER TABLE public.webhook_endpoints ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261214000012'),
 ('20261214000011'),
 ('20261214000010'),
 ('20261214000009'),
