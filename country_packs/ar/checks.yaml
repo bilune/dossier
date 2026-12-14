@@ -1,0 +1,16 @@
+# Connector checks: each input is a capability asked about a subject of the submission.
+# Document checks (document_<type>) come from the policy's document types.
+checks:
+  business_existence:
+    inputs:
+      - { capability: entity.tax_status, subject: business.tax_id }
+  apocryphal_invoicer:
+    inputs:
+      - { capability: tax.apocryphal, subject: business.tax_id }
+  registry_existence:
+    inputs:
+      - { capability: entity.registration, subject: business.tax_id }
+  credit_signal:
+    inputs:
+      - { capability: credit.debts, subject: business.tax_id }
+      - { capability: credit.rejected_checks, subject: business.tax_id }
