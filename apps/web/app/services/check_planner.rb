@@ -1,13 +1,29 @@
-# Turns the pinned policy and country pack into check runs and connector tasks (c4.md §4.1).
+# Turns the pinned policy and country pack into check runs and connector tasks (c4.md §4.1). A
+# derived check reads documents, so it waits in pending until they settle and is started then.
 module CheckPlanner
-  SUBJECTS = { "business.tax_id" => ->(submission) { [ "ar.cuit", submission.tax_id ] } }.freeze
+  SUBJECTS = { "business.tax_id" => ->(submission) { [ [ "ar.cuit", submission.tax_id ] ] } }.freeze
 
   def self.plan!(submission, pack:, policy:)
     policy.checks.each do |code|
-      inputs = pack.checks.fetch(code).map { { capability: it.capability, identifiers: [ SUBJECTS.fetch(it.subject).call(submission) ] } }
-      dispatch!(create_check_run!(submission, code, inputs))
+      check = pack.checks.fetch(code)
+      if check.documents.any?
+        create_check_run!(submission, code, state: "pending")
+      else
+        dispatch!(create_check_run!(submission, code, inputs: resolve_inputs(submission, check)))
+      end
     end
     document_types(submission, policy).each { create_check_run!(submission, CheckRun.document_code(it)) }
+  end
+
+  # Starts a pending derived check once none of its document types has a pending upload; false while
+  # it still waits.
+  def self.start_when_ready!(check_run, pack)
+    check = pack.checks.fetch(check_run.check_code)
+    return false if check_run.submission.documents.pending.exists?(document_type: check.documents)
+
+    check_run.start!(inputs: resolve_inputs(check_run.submission, check))
+    dispatch!(check_run)
+    true
   end
 
   # One task per planned input, for the check's current attempt.
@@ -23,8 +39,15 @@ module CheckPlanner
     policy.required_documents + (policy.optional_documents & submission.documents.distinct.pluck(:document_type))
   end
 
-  def self.create_check_run!(submission, check_code, inputs = [])
-    CheckRun.create!(tenant_id: submission.tenant_id, submission:, check_code:, inputs:, state: "running")
+  # A subject may name several identifiers (one per person), each asked separately.
+  def self.resolve_inputs(submission, check)
+    check.inputs.flat_map do |input|
+      SUBJECTS.fetch(input.subject).call(submission).map { { capability: input.capability, identifiers: [ it ] } }
+    end
   end
-  private_class_method :create_check_run!
+
+  def self.create_check_run!(submission, check_code, inputs: [], state: "running")
+    CheckRun.create!(tenant_id: submission.tenant_id, submission:, check_code:, inputs:, state:)
+  end
+  private_class_method :resolve_inputs, :create_check_run!
 end
