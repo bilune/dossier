@@ -27,10 +27,12 @@ from legajo.connectors.system_echo import SystemEcho
 from legajo.connectors.vnd_screening.connector import VendorScreening
 from legajo.workers.connector_worker import count_from_zero, run_once
 from legajo.workers.health_metrics import HealthGauges
+from legajo.workers.mirrors import build_feeds, evidence_sinks, refresh_due
 
 log = structlog.get_logger()
 IDLE_SECONDS = 1.0
 PROBE_SECONDS = 60.0
+MIRROR_CHECK_SECONDS = 300.0
 
 
 def build_registry(http: httpx.Client) -> Registry:
@@ -76,6 +78,20 @@ def probe_forever(registry: Registry, database_url: str) -> None:
             time.sleep(PROBE_SECONDS)
 
 
+def refresh_mirrors_forever(database_url: str) -> None:
+    """Keeps the bulk mirrors inside their maximum age, on its own thread and connection."""
+    while True:
+        try:
+            with httpx.Client(timeout=10) as http, psycopg.connect(database_url, autocommit=True) as conn:
+                feeds, sinks = build_feeds(http), evidence_sinks()
+                while True:
+                    refresh_due(conn, feeds, sinks)
+                    time.sleep(MIRROR_CHECK_SECONDS)
+        except Exception:
+            log.exception("mirror_schedule_failed")
+            time.sleep(MIRROR_CHECK_SECONDS)
+
+
 def main() -> None:
     config = settings()
     logging.configure()
@@ -96,6 +112,7 @@ def main() -> None:
         telemetry.flush_metrics()
         HealthGauges(registry, lambda: psycopg.connect(config.database_url, autocommit=True))
         threading.Thread(target=probe_forever, args=(registry, config.database_url), daemon=True).start()
+        threading.Thread(target=refresh_mirrors_forever, args=(config.database_url,), daemon=True).start()
         while True:
             if not run_once(conn, registry, guard, sinks):
                 time.sleep(IDLE_SECONDS)

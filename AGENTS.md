@@ -55,7 +55,7 @@ change ports.
 | `make sim` / `make worker` / `make docpipe` | Run the source simulator, connector worker, document pipeline |
 | `make demo` | Four narrated cases end to end against the simulator, on its own database (needs `make up`) |
 | `make synth` | Regenerate the synthetic documents, labels and scenarios in `fixtures/synthetic/` |
-| `make mirrors` | Refresh the bulk-source mirrors from the simulator (`SOURCES="..."` for some) |
+| `make mirrors` | Refresh the bulk-source mirrors now (`SOURCES="..."` for some); the worker also refreshes them on a schedule |
 | `make docs-check` | Markdown lint, relative links, ADR records and index, AGENTS.md commands and layout |
 | `make spec-check` | `openspec validate --all --strict` |
 | `make spec-archive NAME=...` | Archives a finished OpenSpec change and syncs its issue |
