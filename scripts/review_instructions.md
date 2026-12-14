@@ -13,9 +13,4 @@ Focus on, in order:
 
 Report only actionable findings, most important first. Do not restate what the change does.
 
-End your answer with one JSON object between a line containing only BEGIN_FINDINGS_JSON
-and a line containing only END_FINDINGS_JSON, shaped like:
-{"summary": "one paragraph", "findings": [{"severity": "P1", "path": "relative/path.py",
-"line": 42, "title": "short title", "body": "what is wrong and how to fix it"}]}
-Severity is P1 (must fix), P2 (should fix) or P3 (nit). Use "line": null when a finding is
-not tied to one line of the diff. Use an empty findings list when there is nothing to report.
+Give each finding a priority: P1 must be fixed before merge, P2 should be fixed, P3 is a nit.

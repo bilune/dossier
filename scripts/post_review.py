@@ -2,9 +2,12 @@
 
 Usage: post_review.py --pr N --head SHA --log FILE [--dry-run]
 
-The summary carries a marker with the head commit; make merge requires one for the
-commit it merges, a reply on every inline finding, and a response comment when the
-review lists findings that are not tied to a line.
+codex review ends its output with a JSON object holding "findings" and "overall_explanation".
+A log without that object is an error: posting nothing is safer than posting "no findings".
+
+The summary carries a marker with the head commit; make merge requires one for the commit it
+merges, a reply on every inline finding, and a response comment when the review lists findings
+that are not tied to a line.
 """
 
 import argparse
@@ -13,34 +16,91 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 SCRIPTS = Path(__file__).parent
-FINDINGS = re.compile(r"^BEGIN_FINDINGS_JSON\s*$(.*?)^END_FINDINGS_JSON\s*$", re.MULTILINE | re.DOTALL)
+REPO_ROOT = SCRIPTS.parent.resolve()
 MODEL = re.compile(r"^model:\s*(\S+)", re.MULTILINE)
 EFFORT = re.compile(r"^reasoning effort:\s*(\S+)", re.MULTILINE)
 FINDING_MARKER = "<!-- codex-finding -->"
+FIELD = re.compile(r'^\s*"(title|body|absolute_file_path|start|end|overall_explanation)": ("(?:.*)"|\d+),?$')
+
+
+class UnparseableReview(ValueError):
+    pass
 
 
 def review_marker(head: str, general: int) -> str:
     return f"<!-- codex-review head={head} general={general} -->"
 
 
-def gh_api(path: str, payload: dict[str, object]) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ["gh", "api", "--method", "POST", path, "--input", "-"],
-        input=json.dumps(payload),
-        capture_output=True,
-        text=True,
-    )
+def parse(log: str) -> tuple[str, list[dict[str, Any]]]:
+    """Return the overall explanation and findings of the last review object in the log."""
+    starts = [m.start() for m in re.finditer(r"^\{$", log, re.MULTILINE)]
+    if not starts:
+        raise UnparseableReview("no review JSON object found in the log")
+    text = log[starts[-1] :]
+    try:
+        data, _ = json.JSONDecoder().raw_decode(text)
+    except json.JSONDecodeError:
+        data = parse_lines(text)
+    if not isinstance(data, dict) or not isinstance(data.get("findings"), list):
+        raise UnparseableReview("the last JSON object in the log has no findings list")
+    return str(data.get("overall_explanation", "")), data["findings"]
 
 
-def parse(log: str) -> tuple[str, list[dict[str, object]]]:
-    blocks = FINDINGS.findall(log)
-    if not blocks:
-        tail = "\n".join(log.strip().splitlines()[-60:])
-        return f"Codex did not return structured findings. Raw output tail:\n\n```\n{tail}\n```", []
-    data = json.loads(blocks[-1])
-    return str(data.get("summary", "")), list(data.get("findings", []))
+def parse_lines(text: str) -> dict[str, Any]:
+    """Read the pretty-printed review object line by line.
+
+    The model sometimes leaves a quote unescaped inside a string, which breaks strict JSON. Codex
+    prints one field per line, so each string value runs from the first quote after the key to the
+    last quote on the line.
+    """
+    findings: list[dict[str, Any]] = []
+    result: dict[str, Any] = {"findings": findings}
+    for line in text.splitlines():
+        if line == "}":
+            break
+        match = FIELD.match(line)
+        if not match:
+            continue
+        key, raw = match.groups()
+        value = unescape(raw) if raw.startswith('"') else int(raw)
+        if key == "title":
+            findings.append({"title": value, "code_location": {"line_range": {}}})
+        elif key == "overall_explanation":
+            result[key] = value
+        elif findings and key == "body":
+            findings[-1]["body"] = value
+        elif findings and key == "absolute_file_path":
+            findings[-1]["code_location"]["absolute_file_path"] = value
+        elif findings and key in ("start", "end"):
+            findings[-1]["code_location"]["line_range"][key] = value
+    return result
+
+
+def unescape(quoted: str) -> str:
+    inner = quoted[1:-1]
+    try:
+        return str(json.loads(f'"{inner}"'))
+    except json.JSONDecodeError:
+        return str(json.loads('"' + re.sub(r'(?<!\\)"', r'\\"', inner) + '"'))
+
+
+def location(finding: dict[str, Any]) -> tuple[str, int] | None:
+    loc = finding.get("code_location") or {}
+    path, lines = loc.get("absolute_file_path"), loc.get("line_range") or {}
+    if not path or not isinstance(lines.get("end"), int):
+        return None
+    try:
+        relative = Path(path).resolve().relative_to(REPO_ROOT)
+    except ValueError:
+        return None
+    return relative.as_posix(), lines["end"]
+
+
+def finding_text(finding: dict[str, Any]) -> str:
+    return f"**{finding.get('title', '')}**\n\n{finding.get('body', '')}"
 
 
 def first_group(pattern: re.Pattern[str], text: str, default: str) -> str:
@@ -48,14 +108,28 @@ def first_group(pattern: re.Pattern[str], text: str, default: str) -> str:
     return match.group(1) if match else default
 
 
-def finding_text(finding: dict[str, object]) -> str:
-    return f"**[{finding.get('severity', 'P3')}] {finding.get('title', '')}**\n\n{finding.get('body', '')}"
+def summary_body(header: str, explanation: str, general: list[dict[str, Any]], head: str) -> str:
+    parts = [header, explanation]
+    if general:
+        parts.append("Findings not tied to a diff line:")
+        parts += [f"- {finding_text(f)}".replace("\n\n", " ") for f in general]
+    parts.append(review_marker(head, len(general)))
+    return "\n\n".join(p for p in parts if p)
 
 
 def require_allowed_terms(text: str) -> None:
     checker = SCRIPTS / "check_forbidden_terms.py"
     if subprocess.run([sys.executable, str(checker), "--stdin", "review"], input=text, text=True).returncode:
-        sys.exit("review text contains a forbidden term; edit the log and post again")
+        sys.exit("review text contains a forbidden term; nothing was posted")
+
+
+def post(path: str, payload: dict[str, Any]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        ["gh", "api", "--method", "POST", path, "--input", "-"],
+        input=json.dumps(payload),
+        capture_output=True,
+        text=True,
+    )
 
 
 def main() -> int:
@@ -67,39 +141,35 @@ def main() -> int:
     args = parser.parse_args()
 
     log = args.log.read_text()
-    summary, findings = parse(log)
-    model = first_group(MODEL, log, "unknown model")
-    effort = first_group(EFFORT, log, "unknown")
-    inline = [f for f in findings if f.get("path") and isinstance(f.get("line"), int)]
-    general = [f for f in findings if f not in inline]
-
-    def body(general_findings: list[dict[str, object]]) -> str:
-        parts = [f"**Codex review ({model}, effort {effort})** of `{args.head[:12]}`", summary]
-        if general_findings:
-            parts.append("Findings not tied to a diff line:")
-            parts += [f"- {finding_text(f)}".replace("\n\n", " ") for f in general_findings]
-        if not findings:
-            parts.append("No findings.")
-        parts.append(review_marker(args.head, len(general_findings)))
-        return "\n\n".join(p for p in parts if p)
-
+    try:
+        explanation, findings = parse(log)
+    except UnparseableReview as error:
+        sys.exit(f"error: {error}; see {args.log}")
+    header = (
+        f"**Codex review ({first_group(MODEL, log, 'unknown model')}, "
+        f"effort {first_group(EFFORT, log, 'unknown')})** of `{args.head[:12]}`: {len(findings)} findings"
+    )
+    located = [(f, location(f)) for f in findings]
     comments = [
-        {"path": f["path"], "line": f["line"], "side": "RIGHT", "body": f"{finding_text(f)}\n\n{FINDING_MARKER}"}
-        for f in inline
+        {"path": loc[0], "line": loc[1], "side": "RIGHT", "body": f"{finding_text(f)}\n\n{FINDING_MARKER}"}
+        for f, loc in located
+        if loc
     ]
-    require_allowed_terms(body(general) + "".join(c["body"] for c in comments))
+    general = [f for f, loc in located if not loc]
+    body = summary_body(header, explanation, general, args.head)
+    require_allowed_terms(body + "".join(c["body"] for c in comments))
     if args.dry_run:
-        print(body(general))
+        print(body)
         print(json.dumps(comments, indent=2))
         return 0
 
-    repo = json.loads(subprocess.run(["gh", "repo", "view", "--json", "nameWithOwner"], capture_output=True, text=True, check=True).stdout)["nameWithOwner"]
-    path = f"repos/{repo}/pulls/{args.pr}/reviews"
-    payload = {"commit_id": args.head, "event": "COMMENT", "body": body(general), "comments": comments}
-    result = gh_api(path, payload)
+    path = f"repos/{{owner}}/{{repo}}/pulls/{args.pr}/reviews"
+    result = post(path, {"commit_id": args.head, "event": "COMMENT", "body": body, "comments": comments})
     if result.returncode and comments:
         # GitHub rejects the whole review when any comment points outside the diff.
-        result = gh_api(path, {"commit_id": args.head, "event": "COMMENT", "body": body(findings)})
+        fallback = summary_body(header, explanation, findings, args.head)
+        result = post(path, {"commit_id": args.head, "event": "COMMENT", "body": fallback})
+        comments = []
     if result.returncode:
         sys.exit(result.stderr or result.stdout)
     print(f"posted Codex review on PR #{args.pr}: {len(findings)} findings ({len(comments)} inline)")
