@@ -1,6 +1,8 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from legajo.connector_sdk.contract import (
     Authority,
     EvidenceUnavailableError,
@@ -97,6 +99,22 @@ def test_waiting_for_a_token_does_not_spend_the_retry_budget() -> None:
     subject = stepping_guard(clock)
     assert subject.call(connector, request(), MemorySink("1")).outcome is Outcome.OK
     assert connector.calls == 2
+
+
+def test_a_retry_backs_off_once_even_when_it_also_waits_for_a_token() -> None:
+    connector = Scripted("a", [Outcome.UNAVAILABLE], Limits(tenant_rate_per_sec=1, max_attempts=2))
+    clock = SteppingClock()
+    subject = stepping_guard(clock)
+    # 0.1 s retry backoff plus a 1 s token wait fit in 1.15 s; a second backoff would not.
+    result = subject.call(connector, request(deadline=timedelta(seconds=1.15)), MemorySink("1"))
+    assert (result.outcome, connector.calls) == (Outcome.OK, 2)
+    assert clock.slept == pytest.approx(1.1)
+
+
+@pytest.mark.parametrize(("rate", "tenant_rate"), [(0.0, 5.0), (10.0, -1.0)])
+def test_token_rates_must_be_positive(rate: float, tenant_rate: float) -> None:
+    with pytest.raises(ValueError, match="positive"):
+        Limits(rate_per_sec=rate, tenant_rate_per_sec=tenant_rate)
 
 
 def test_an_empty_bucket_until_the_deadline_limits_locally_without_calling_the_source() -> None:

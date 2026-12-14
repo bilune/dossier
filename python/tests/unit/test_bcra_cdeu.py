@@ -197,7 +197,9 @@ def test_one_tenant_cannot_drain_the_connector_budget(bcra: BcraCentralDeudores)
         request = Request(DEBTS, [("ar.cuit", "30799900013")], tenant, clock[0] + timedelta(seconds=5), "k")
         return guard.call(bcra, request, MemorySink("t")).outcome
 
-    assert [call() for _ in range(4)] == [Outcome.OK] * 4
+    assert [call() for _ in range(3)] == [Outcome.OK] * 3
+    assert waited == []
+    assert call() is Outcome.OK
     assert waited
     assert set(waited) == {"a"}
     tenant, waits_so_far = "b", len(waited)

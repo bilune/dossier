@@ -176,10 +176,6 @@ class Guard:
         result = Result(Outcome.UNAVAILABLE, error_detail=DEADLINE_EXCEEDED)
         attempt = 0
         while attempt < limits.max_attempts:
-            if attempt:
-                cap = min(MAX_BACKOFF_SECONDS, BASE_BACKOFF_SECONDS * 2 ** (attempt - 1))
-                if not self._sleep_before(self._rng() * cap, request):
-                    break
             result = self._attempt(connector, request, sink)
             if result.error_detail == LOCAL_RATE_LIMIT:
                 # Our own bucket is empty, which says nothing about the source: wait for the next
@@ -190,6 +186,10 @@ class Guard:
             attempt += 1
             if result.outcome not in RETRYABLE or result.error_detail in NEVER_RETRIED:
                 break
+            if attempt < limits.max_attempts:
+                cap = min(MAX_BACKOFF_SECONDS, BASE_BACKOFF_SECONDS * 2 ** (attempt - 1))
+                if not self._sleep_before(self._rng() * cap, request):
+                    break
         return result
 
     def _sleep_before(self, seconds: float, request: Request) -> bool:
