@@ -6,6 +6,12 @@ MAKEFLAGS += --no-builtin-rules --no-print-directory
 # Tools pinned in mise.toml take precedence over anything else on PATH.
 export PATH := $(shell mise bin-paths 2>/dev/null | paste -sd: -):$(PATH)
 
+# TITLE and BODY are free text. They never reach the environment or nested makes (git hooks run
+# make), where Make would expand them; recipes read them raw through `arg`, single-quoted for the shell.
+unexport TITLE BODY
+MAKEOVERRIDES =
+arg = '$(subst ','\'',$(value $(1)))'
+
 ##@ Setup
 
 .PHONY: bootstrap
@@ -54,10 +60,9 @@ docs-check: ## Lint Markdown, check links, ADR records and index, and what AGENT
 ##@ Decisions
 
 .PHONY: adr-new
-adr-new: export ADR_TITLE = $(value TITLE)
 adr-new: ## Create the next ADR: make adr-new TITLE="Use X for Y"
-	@test -n "$$ADR_TITLE" || { echo 'usage: make adr-new TITLE="Use X for Y"' >&2; exit 2; }
-	python3 scripts/adr.py new "$$ADR_TITLE"
+	@test -n $(call arg,TITLE) || { echo 'usage: make adr-new TITLE="Use X for Y"' >&2; exit 2; }
+	python3 scripts/adr.py new $(call arg,TITLE)
 
 .PHONY: adr-index
 adr-index: ## Regenerate docs/adr/index.md
@@ -70,9 +75,8 @@ review: ## Run a Codex review of this branch and post it on its PR
 	scripts/review.sh
 
 .PHONY: pr
-pr: export PR_TITLE = $(value TITLE)
 pr: ## Open a PR after the gates pass: make pr TITLE="type(scope): subject" BODY=tmp/pr-body.md
-	scripts/pr.sh "$$PR_TITLE" "$$BODY"
+	scripts/pr.sh $(call arg,TITLE) $(call arg,BODY)
 
 .PHONY: merge
 merge: ## Re-check every gate and rebase-merge this branch's PR
