@@ -10,6 +10,12 @@ export PATH := $(shell mise bin-paths 2>/dev/null | paste -sd: -):$(shell brew -
 # TITLE and BODY are free text. They never reach the environment or nested makes (git hooks run
 # make), where Make would expand them; recipes read them raw through `arg`, single-quoted for the shell.
 unexport TITLE BODY
+
+# Rails reads the same connection settings Docker Compose takes from .env.
+ifneq ($(wildcard .env),)
+include .env
+export $(shell sed -n 's/^\(PG[A-Z]*\)=.*/\1/p' .env)
+endif
 MAKEOVERRIDES =
 arg = '$(subst ','\'',$(value $(1)))'
 
@@ -89,8 +95,14 @@ db-roles: ## Re-apply the cluster-wide roles on an existing database volume
 ##@ Rails
 
 .PHONY: test-ruby
-test-ruby: ## Run the Rails specs (needs make up)
-	cd apps/web && bin/rails db:prepare && bundle exec rspec
+test-ruby: ## Rebuild the test database from migrations, check the committed dump, run the Rails specs (needs make up)
+	@# SCHEMA points away from the committed dump so db:migrate runs every migration instead of loading it.
+	rm -f tmp/structure-from-migrations.sql
+	cd apps/web && RAILS_ENV=test SCHEMA=$(CURDIR)/tmp/structure-from-migrations.sql \
+	  bin/rails db:drop db:create db:migrate db:schema:dump
+	diff -u apps/web/db/structure.sql tmp/structure-from-migrations.sql || \
+	  { echo "apps/web/db/structure.sql is stale: run the migrations and commit the dump"; exit 1; }
+	cd apps/web && bundle exec rspec
 
 .PHONY: lint-ruby
 lint-ruby: ## RuboCop, Brakeman and bundler-audit for apps/web

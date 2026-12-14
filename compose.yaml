@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: legajo
       POSTGRES_DB: legajo
     ports:
-      - "${PGPORT:-5433}:5432"
+      - "127.0.0.1:${PGPORT:-5433}:5432"
     volumes:
       - db-data:/var/lib/postgresql
       - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
@@ -25,8 +25,8 @@ services:
       RUSTFS_SECRET_KEY: legajo-dev-only
       RUSTFS_CONSOLE_ENABLE: "true"
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     volumes:
       - s3-data:/data
 
@@ -48,15 +48,15 @@ services:
     volumes:
       - ./infra/otel-collector.yaml:/etc/otelcol/config.yaml:ro
     ports:
-      - "4317:4317"
-      - "4318:4318"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
     depends_on:
       - lgtm
 
   lgtm:
     image: grafana/otel-lgtm:0.43.0
     ports:
-      - "3001:3000"
+      - "127.0.0.1:3001:3000"
 
 volumes:
   db-data:

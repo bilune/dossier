@@ -26,4 +26,16 @@ RSpec.describe Legajo::TenantScope do
 
     expect(Submission.count).to eq(2)
   end
+
+  it "refuses to nest, which would drop the enclosing scope" do
+    expect do
+      described_class.within(tenant.id) { described_class.within(tenant.id) { nil } }
+    end.to raise_error(described_class::NestedScopeError)
+  end
+
+  it "keeps tenants and API keys out of reach of the API role" do
+    expect do
+      described_class.within(tenant.id) { Tenant.count }
+    end.to raise_error(ActiveRecord::StatementInvalid, /permission denied/)
+  end
 end
