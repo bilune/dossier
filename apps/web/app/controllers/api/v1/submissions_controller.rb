@@ -9,7 +9,7 @@ module Api
         body, contract_errors = contract_body("SubmissionCreate")
         return if performed?
 
-        submission = current_tenant.submissions.new(body.slice("country_code", "tax_id", "external_id"))
+        submission = current_tenant.submissions.new(body.slice("country_code", "tax_id", "external_id", "declared_beneficial_owners"))
         return render_invalid(submission, contract_errors) if contract_errors.any? || !submission.save
 
         render json: SubmissionSerializer.call(submission), status: :created

@@ -6,6 +6,7 @@ module SubmissionSerializer
       country_code: submission.country_code,
       tax_id: submission.tax_id,
       external_id: submission.external_id,
+      declared_beneficial_owners: submission.declared_beneficial_owners,
       rfi: (rfi(submission.rfis.open.first) if submission.status == "pending_rfi"),
       created_at: submission.created_at.iso8601(6),
       updated_at: submission.updated_at.iso8601(6)
