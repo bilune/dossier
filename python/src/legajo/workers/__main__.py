@@ -12,9 +12,10 @@ from legajo.connector_sdk.evidence import S3Sink, s3_client
 from legajo.connector_sdk.pg_state import PostgresState
 from legajo.connector_sdk.registry import Registry
 from legajo.connector_sdk.resilience import Guard
+from legajo.connectors.ar_arca.credentials import Credentials
+from legajo.connectors.ar_arca.wsaa import WsaaClient
+from legajo.connectors.ar_arca_a13.connector import ArcaPadronA13
 from legajo.connectors.ar_arca_ci.connector import ArcaConstancia
-from legajo.connectors.ar_arca_ci.credentials import Credentials
-from legajo.connectors.ar_arca_ci.wsaa import WsaaClient
 from legajo.connectors.system_echo import SystemEcho
 from legajo.workers.connector_worker import run_once
 
@@ -26,8 +27,14 @@ PROBE_SECONDS = 60.0
 def build_registry(http: httpx.Client) -> Registry:
     config = settings()
     wsaa = WsaaClient(http, f"{config.sim_url}/arca/wsaa", Credentials.load(config.arca_credentials_dir))
-    arca = ArcaConstancia(http, f"{config.sim_url}/arca/constancia", wsaa, config.arca_represented_cuit)
-    return Registry([SystemEcho(), arca])
+    represented = config.arca_represented_cuit
+    return Registry(
+        [
+            SystemEcho(),
+            ArcaConstancia(http, f"{config.sim_url}/arca/constancia", wsaa, represented),
+            ArcaPadronA13(http, f"{config.sim_url}/arca/a13", wsaa, represented),
+        ]
+    )
 
 
 def probe_forever(registry: Registry, database_url: str) -> None:

@@ -8,7 +8,7 @@ pipeline, in one `legajo` package. Root conventions in [../AGENTS.md](../AGENTS.
 | Path | Contents |
 |---|---|
 | `src/legajo/connector_sdk/` | Connector contract, registry, resilience guard and its Postgres state, evidence and memory sinks, contract suite |
-| `src/legajo/connectors/` | One module or package per source (`system_echo`, `ar_arca_ci`) |
+| `src/legajo/connectors/` | One module or package per source (`ar_arca_ci`, `ar_arca_a13`, ...); `ar_arca` holds the shared WSAA and SOAP plumbing |
 | `src/legajo/sim/` | Source simulator (FastAPI) and its synthetic dataset; never imported by production code |
 | `src/legajo/workers/` | Connector worker claiming `connector_tasks` |
 | `src/legajo/llm/` | Provider protocol, fake and replay providers |

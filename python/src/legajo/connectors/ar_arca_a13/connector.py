@@ -1,0 +1,152 @@
+import re
+from collections.abc import Sequence
+from datetime import UTC, datetime, timedelta
+
+import httpx
+from lxml import etree
+
+from legajo.common.cuit import normalize
+from legajo.connector_sdk.contract import (
+    Authority,
+    Fact,
+    Health,
+    Manifest,
+    Outcome,
+    RawSink,
+    Request,
+    Result,
+    ResultScope,
+)
+from legajo.connector_sdk.deadline import DeadlineExceededError, budget
+from legajo.connectors.ar_arca.soap import (
+    RateLimitedError,
+    SoapError,
+    SoapFault,
+    TransportError,
+    call,
+    dummy_health,
+)
+from legajo.connectors.ar_arca.wsaa import WsaaClient
+
+SERVICE = "ws_sr_padron_a13"
+NAMESPACE = "http://a13.soap.ws.server.puc.sr/"
+TAX_IDS = "person.tax_ids"
+IDENTITY = "person.identity"
+STATUS = {"ACTIVO": "active", "INACTIVO": "inactive"}
+NOT_FOUND_FAULT = "No existe persona"
+TICKET_REJECTED = "Token invalido"
+CALL_TIMEOUT_SECONDS = 10.0
+DNI = re.compile(r"^\d{7,8}$")
+
+
+class ArcaPadronA13:
+    manifest = Manifest(
+        name="ar_arca_a13",
+        version="0.1.0",
+        country="ar",
+        capabilities=frozenset({TAX_IDS, IDENTITY}),
+        input_schemes=frozenset({"ar.dni", "ar.cuil", "ar.cuit"}),
+        authority=Authority.AUTHORITATIVE,
+        result_scope=ResultScope.PUBLIC,
+        freshness={"decision": timedelta(hours=24), "prefill": timedelta(days=7)},
+    )
+
+    def __init__(self, http: httpx.Client, url: str, wsaa: WsaaClient, represented_cuit: str) -> None:
+        self._http, self._url, self._wsaa, self._represented = http, url, wsaa, represented_cuit
+
+    def fetch(self, req: Request, raw_sink: RawSink) -> Result:
+        scheme, value = req.identifiers[0] if req.identifiers else ("", "")
+        if req.capability == TAX_IDS and scheme == "ar.dni" and DNI.match(value):
+            operation, argument = "getIdPersonaListByDocumento", f"<documento>{value}</documento>"
+        elif req.capability == IDENTITY and scheme in ("ar.cuil", "ar.cuit") and normalize(value):
+            value = normalize(value) or value
+            operation, argument = "getPersona", f"<idPersona>{value}</idPersona>"
+        else:
+            return Result(Outcome.INVALID_INPUT, error_detail="identifier does not fit the capability")
+        try:
+            ticket = self._wsaa.ticket(SERVICE, timeout=budget(req.deadline, CALL_TIMEOUT_SECONDS))
+            body = (
+                f'<a13:{operation} xmlns:a13="{NAMESPACE}"><token>{ticket.token}</token>'
+                f"<sign>{ticket.sign}</sign><cuitRepresentada>{self._represented}</cuitRepresentada>"
+                f"{argument}</a13:{operation}>"
+            )
+            response = call(self._http, self._url, body, timeout=budget(req.deadline, CALL_TIMEOUT_SECONDS))
+        except DeadlineExceededError:
+            return Result(Outcome.UNAVAILABLE, error_detail="deadline_exceeded")
+        except RateLimitedError:
+            return Result(Outcome.RATE_LIMITED, error_detail="HTTP 429")
+        except SoapFault as fault:
+            if NOT_FOUND_FAULT in str(fault):
+                return Result(
+                    Outcome.NOT_FOUND, snapshots=[raw_sink.put(fault.content, operation, "text/xml")]
+                )
+            if TICKET_REJECTED in str(fault):
+                self._wsaa.invalidate(SERVICE)
+            return Result(Outcome.UNAVAILABLE, error_detail="SoapFault")
+        except TransportError as error:
+            return Result(Outcome.UNAVAILABLE, error_detail=type(error).__name__)
+        except SoapError:
+            return Result(Outcome.PARSE_ERROR, error_detail="unreadable SOAP response")
+        snapshot = raw_sink.put(response.content, operation, "text/xml")
+        subject = (scheme, value)
+        if operation == "getIdPersonaListByDocumento":
+            facts = _tax_ids(response.root, subject, snapshot.sha256)
+        else:
+            facts = _identity(response.root, subject, snapshot.sha256)
+        if facts is None:
+            return Result(Outcome.PARSE_ERROR, snapshots=[snapshot], error_detail="inconsistent persona")
+        return Result(Outcome.OK, facts=facts, snapshots=[snapshot])
+
+    def probe(self) -> Health:
+        return dummy_health(self._http, self._url, NAMESPACE)
+
+    def golden_records(self) -> Sequence[tuple[Request, Sequence[Fact]]]:
+        deadline = datetime.now(UTC) + timedelta(seconds=10)
+        dni, cuil = ("ar.dni", "90000001"), ("ar.cuil", "20900000015")
+        return [
+            (
+                Request(TAX_IDS, [dni], "golden", deadline, "golden"),
+                [Fact(dni, "person.tax_id", "20900000015", None)],
+            ),
+            (
+                Request(IDENTITY, [cuil], "golden", deadline, "golden"),
+                [
+                    Fact(cuil, "person.last_name", "PEREYRA", None),
+                    Fact(cuil, "person.first_name", "JUAN CARLOS", None),
+                    Fact(cuil, "person.dni", "90000001", None),
+                    Fact(cuil, "person.status", "active", None, {"ar.estado_clave": "ACTIVO"}),
+                    Fact(cuil, "person.deceased", False, None),
+                ],
+            ),
+        ]
+
+
+def _tax_ids(root: etree._Element, subject: tuple[str, str], sha256: str) -> list[Fact] | None:
+    keys = [normalize(k.text or "") for k in root.iterfind(".//idPersona")]
+    if not keys or None in keys:
+        return None
+    return [Fact(subject, "person.tax_id", key, sha256) for key in dict.fromkeys(keys) if key]
+
+
+def _identity(root: etree._Element, subject: tuple[str, str], sha256: str) -> list[Fact] | None:
+    persona = root.find(".//persona")
+    if persona is None or persona.findtext("idPersona") != subject[1]:
+        return None
+    estado = persona.findtext("estadoClave") or ""
+    deceased_on = persona.findtext("fechaFallecimiento")
+    last_name, first_name = persona.findtext("apellido"), persona.findtext("nombre")
+    if not last_name or not first_name or not estado:
+        return None
+    facts = [
+        Fact(subject, "person.last_name", last_name, sha256),
+        Fact(subject, "person.first_name", first_name, sha256),
+        Fact(subject, "person.status", STATUS.get(estado, "unknown"), sha256, {"ar.estado_clave": estado}),
+        Fact(subject, "person.deceased", deceased_on is not None, sha256),
+    ]
+    if document := persona.findtext("numeroDocumento"):
+        facts.append(Fact(subject, "person.dni", document, sha256))
+    if birth_date := persona.findtext("fechaNacimiento"):
+        facts.append(Fact(subject, "person.birth_date", birth_date, sha256))
+    if deceased_on:
+        facts.append(Fact(subject, "person.deceased_on", deceased_on, sha256))
+    return facts

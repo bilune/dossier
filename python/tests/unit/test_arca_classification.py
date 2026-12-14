@@ -11,10 +11,10 @@ from fastapi.testclient import TestClient
 from legajo.connector_sdk import contract_suite
 from legajo.connector_sdk.contract import Fact, Outcome, RawSink, Request, Result
 from legajo.connector_sdk.memory_sink import MemorySink
+from legajo.connectors.ar_arca.credentials import Credentials
+from legajo.connectors.ar_arca.soap import SoapError
+from legajo.connectors.ar_arca.wsaa import WsaaClient
 from legajo.connectors.ar_arca_ci.connector import ArcaConstancia
-from legajo.connectors.ar_arca_ci.credentials import Credentials
-from legajo.connectors.ar_arca_ci.soap import SoapError
-from legajo.connectors.ar_arca_ci.wsaa import WsaaClient
 from legajo.connectors.system_echo import SystemEcho
 from legajo.sim.app import create_app
 from legajo.sim.wsaa import fingerprint
