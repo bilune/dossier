@@ -1,13 +1,15 @@
 # apps/web
 
-Rails 8.1 control plane: public API, orchestration jobs (Solid Queue in the primary database) and,
-later, the review console. Root conventions in [../../AGENTS.md](../../AGENTS.md) apply.
+Rails 8.1 control plane: public API, orchestration jobs (Solid Queue in the primary database) and
+the review console. Root conventions in [../../AGENTS.md](../../AGENTS.md) apply.
 
 ## Layout
 
 | Path | Contents |
 |---|---|
 | `app/controllers/api/v1/` | Public API; every controller inherits `Api::V1::BaseController` (API key and tenant scope) |
+| `app/controllers/console/` | Review console (`/console`): server-rendered pages a reviewer signs into with a tenant API key; every page runs in the tenant scope |
+| `app/views/console/`, `app/helpers/`, `app/assets/stylesheets/` | Console views, view helpers and stylesheet (plain CSS, no build step) |
 | `app/jobs/` | Owner-run jobs; recurring ones are scheduled in `config/recurring.yml` |
 | `app/services/` | Plain objects for work that is neither a model nor a job (webhook sender, check planner and evaluator, case decider, document facts, entity resolver and profile, derivations of derived checks, the people of a case, the relationship graph) |
 | `app/serializers/` | JSON representations of API resources, matching `contracts/openapi/v1.yaml` |
