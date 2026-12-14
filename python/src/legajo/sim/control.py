@@ -53,6 +53,19 @@ class Control:
             injection.remaining -= 1
         return injection.failure
 
+    def http_response(self, service: str) -> Response | None:
+        """The injected failure's answer for the next plain HTTP call to `service`, if one is due."""
+        failure = self.take(service)
+        if failure is Failure.UNAVAILABLE:
+            return Response(status_code=503)
+        if failure is Failure.RATE_LIMITED:
+            return Response(status_code=429)
+        if failure is Failure.SOAP_FAULT:
+            return Response(status_code=500)
+        if failure is Failure.MALFORMED:
+            return Response(b"\x00garbage", media_type="application/octet-stream")
+        return None
+
     def response(self, service: str) -> Response | None:
         """The injected failure's SOAP-over-HTTP answer for the next call to `service`, if one is due."""
         failure = self.take(service)
