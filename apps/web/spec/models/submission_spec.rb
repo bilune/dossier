@@ -14,4 +14,41 @@ RSpec.describe Submission do
     expect(submission.public_id).to match(/\Asub_\h{32}\z/)
     expect(described_class.find_by_public_id!(submission.public_id)).to eq(submission)
   end
+
+  describe "outbox events" do
+    let!(:submission) { create(:submission) }
+
+    it "records submission.created with the submission" do
+      event = OutboxEvent.sole
+
+      expect(event).to have_attributes(event_type: "submission.created", subject_id: submission.id, tenant_id: submission.tenant_id)
+      expect(event.payload).to include("id" => event.public_id, "type" => "submission.created")
+    end
+
+    it "commits a status change together with its event" do
+      submission.transition_to!("processing")
+
+      event = OutboxEvent.where(event_type: "submission.status_updated").sole
+      expect(event.payload["data"]).to include("previous_status" => "pending")
+      expect(event.payload.dig("data", "submission", "status")).to eq("processing")
+    end
+
+    it "rolls back the event with the status change" do
+      submission
+      expect do
+        described_class.transaction do
+          submission.transition_to!("processing")
+          raise ActiveRecord::Rollback
+        end
+      end.not_to change(OutboxEvent, :count)
+      expect(submission.reload.status).to eq("pending")
+    end
+
+    it "writes the event under the API role's row-level security" do
+      tenant = create(:tenant)
+      Legajo::TenantScope.within(tenant.id) { create(:submission, tenant:).transition_to!("processing") }
+
+      expect(OutboxEvent.where(tenant:).pluck(:event_type)).to contain_exactly("submission.created", "submission.status_updated")
+    end
+  end
 end

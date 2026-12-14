@@ -1,7 +1,10 @@
 class Submission < ApplicationRecord
+  include PublicIdentifiable
+
   STATUSES = %w[pending processing needs_review pending_rfi approved rejected].freeze
   COUNTRY_CODES = %w[ar].freeze
-  PUBLIC_ID_PREFIX = "sub".freeze
+
+  self.public_id_prefix = "sub"
 
   belongs_to :tenant
 
@@ -12,11 +15,17 @@ class Submission < ApplicationRecord
 
   normalizes :tax_id, with: ->(value) { Legajo::Cuit.normalize(value) }
 
-  def self.find_by_public_id!(public_id)
-    find(Legajo::PublicId.parse(PUBLIC_ID_PREFIX, public_id) || raise(ActiveRecord::RecordNotFound))
-  end
+  after_create { OutboxEvent.record!(self, "submission.created") }
 
-  def public_id = Legajo::PublicId.generate(PUBLIC_ID_PREFIX, id)
+  # Changes the status and records the event in the caller's transaction, so neither commits
+  # without the other.
+  def transition_to!(new_status)
+    transaction do
+      previous_status = status
+      update!(status: new_status)
+      OutboxEvent.record!(self, "submission.status_updated", previous_status:)
+    end
+  end
 
   private
 
