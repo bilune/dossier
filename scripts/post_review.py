@@ -98,7 +98,7 @@ def parse_prose(response: str) -> tuple[str, list[dict[str, Any]]]:
     bullets = list(PROSE_FINDING.finditer(response))
     if len(bullets) != len(PROSE_BULLET.findall(response)):
         raise UnparseableReview("a finding bullet does not have the '— /path:line' form")
-    if not bullets and response.splitlines()[-1] == NO_FINDINGS:
+    if not bullets and response.rstrip().endswith(NO_FINDINGS):
         return response, []
     if not bullets:
         raise UnparseableReview(f"the prose response lists no findings and does not end with '{NO_FINDINGS}'")
