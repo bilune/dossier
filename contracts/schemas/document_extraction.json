@@ -48,7 +48,15 @@
       "required": ["code", "field", "message"],
       "properties": {
         "code": {
-          "enum": ["barcode_unreadable", "barcode_mismatch", "mandate_order", "mandate_expired", "capital_mismatch"]
+          "enum": [
+            "barcode_unreadable",
+            "barcode_mismatch",
+            "mandate_order",
+            "mandate_expired",
+            "capital_mismatch",
+            "shareholding_gap",
+            "poder_expired"
+          ]
         },
         "field": { "type": ["string", "null"] },
         "message": { "type": "string", "minLength": 1 }
