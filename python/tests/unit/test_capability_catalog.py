@@ -1,9 +1,7 @@
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, cast
 
 import httpx
-import psycopg
 import pytest
 
 from legajo.common.settings import settings
@@ -23,8 +21,7 @@ def registered(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[list
     generate_development(tmp_path)
     monkeypatch.setattr(settings(), "arca_credentials_dir", tmp_path)
     with httpx.Client() as http:
-        # Never connected: building the registry and reading manifests touches no database.
-        yield build_registry(http, cast("psycopg.Connection[Any]", None)).all()
+        yield build_registry(http).all()
 
 
 def test_every_registered_capability_is_in_the_catalog_with_schemes_it_accepts(

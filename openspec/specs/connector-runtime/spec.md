@@ -252,7 +252,9 @@ carry and its routing, and SHALL validate against `contracts/schemas/capability_
 A mirror refresh SHALL store the downloaded file in the evidence store, load its records under a new
 load and move the source's current-load pointer to it in one transaction. A refresh that fails at
 any step SHALL record the load as failed and leave the current load and its records untouched.
-Lookups SHALL read only the current load.
+A list with no records, or with fewer than half the records of the current load, SHALL be refused
+as a failed refresh. Refreshes of one source SHALL not overlap. Lookups SHALL read only the current
+load, within the task deadline, and SHALL NOT be reused from earlier task results.
 
 #### Scenario: Failed refresh
 

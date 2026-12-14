@@ -44,7 +44,9 @@ class ApocFeed:
         result = root.find(f".//{{{NAMESPACE}}}GetAllResponse/GetAllResult")
         if result is None:
             raise MalformedListError("no GetAllResult")
-        for entry in result.iterfind("apocrifo"):
+        for entry in result:
+            if entry.tag != "apocrifo":
+                raise MalformedListError(f"unexpected {entry.tag} in GetAllResult")
             cuit = normalize(entry.findtext("cuit") or "")
             published_on = _date(entry.findtext("fechaPublicacion"))
             if cuit is None or published_on is None:

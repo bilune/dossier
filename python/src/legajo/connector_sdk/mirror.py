@@ -3,20 +3,38 @@ evidence, loads its records under a new load and swaps the source's current-load
 transaction. Lookups join through the pointer in one statement, so they see one load or the other,
 never a mix."""
 
+import threading
+import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
 
 import psycopg
+from psycopg import errors
 from psycopg.types.json import Jsonb
 
-from legajo.connector_sdk.contract import Fact, Health, Outcome, RawSink, Result, Snapshot
+from legajo.connector_sdk.contract import Fact, Health, Outcome, RawSink, Request, Result, Snapshot
+from legajo.connector_sdk.deadline import DeadlineExceededError, budget
 
 MIRROR_EMPTY = "mirror_empty"
 MIRROR_STALE = "mirror_stale"
+MIRROR_READ_FAILED = "mirror_read_failed"
+DEADLINE_EXCEEDED = "deadline_exceeded"
+READ_TIMEOUT_SECONDS = 2.0
 # Superseded loads kept after a swap, for investigating what an older answer saw.
 KEEP_PREVIOUS = 1
+# A new list smaller than this share of the current one is more likely a broken download than a
+# real change, so it is refused instead of clearing everyone it dropped.
+MIN_RETAINED_SHARE = 0.5
+
+
+class RefreshInProgressError(Exception):
+    pass
+
+
+class SuspiciousListError(Exception):
+    pass
 
 
 @dataclass(frozen=True)
@@ -52,6 +70,11 @@ class Load:
     finished_at: datetime
 
 
+LOCK = "SELECT pg_try_advisory_lock(hashtext('mirror:' || %s))"
+UNLOCK = "SELECT pg_advisory_unlock(hashtext('mirror:' || %s))"
+CURRENT_COUNT = """
+SELECT l.record_count FROM mirror_current c JOIN mirror_loads l ON l.id = c.load_id WHERE c.source = %s
+"""
 START = "INSERT INTO mirror_loads (source, started_at) VALUES (%s, now()) RETURNING id"
 FAIL = "UPDATE mirror_loads SET status = 'failed', error = %s, finished_at = now() WHERE id = %s"
 INSERT_RECORD = "INSERT INTO mirror_records (load_id, kind, key, data) VALUES (%s, %s, %s, %s)"
@@ -93,12 +116,23 @@ WHERE c.source = %s
 
 def refresh(conn: psycopg.Connection[Any], feed: Feed, sink: RawSink) -> int:
     """Loads a new copy of the feed's list and makes it current; returns the load id. On any failure
-    the load is recorded as failed, the current load stays, and the error propagates."""
-    with conn.transaction():
-        load_id: int = _one(conn.execute(START, (feed.source,)))[0]
+    the load is recorded as failed, the current load stays, and the error propagates. `conn` must be
+    in autocommit mode. Refreshes of one source are serialized, so an older download can never be
+    published over a newer one."""
+    if not _one(conn.execute(LOCK, (feed.source,)))[0]:
+        raise RefreshInProgressError(feed.source)
+    try:
+        return _refresh(conn, feed, sink)
+    finally:
+        conn.execute(UNLOCK, (feed.source,))
+
+
+def _refresh(conn: psycopg.Connection[Any], feed: Feed, sink: RawSink) -> int:
+    load_id: int = _one(conn.execute(START, (feed.source,)))[0]
     try:
         download = feed.download()
         records = list(feed.parse(download))
+        _check_size(conn, feed.source, len(records))
         snapshot = sink.put(download.payload, download.operation, download.content_type)
         with conn.transaction():
             with conn.cursor() as cursor:
@@ -120,10 +154,16 @@ def refresh(conn: psycopg.Connection[Any], feed: Feed, sink: RawSink) -> int:
             conn.execute(SWAP, {"source": feed.source, "id": load_id})
             conn.execute(PRUNE, {"source": feed.source, "id": load_id, "keep": KEEP_PREVIOUS})
     except Exception as error:
-        with conn.transaction():
-            conn.execute(FAIL, (f"{type(error).__name__}: {error}"[:500], load_id))
+        conn.execute(FAIL, (f"{type(error).__name__}: {error}"[:500], load_id))
         raise
     return load_id
+
+
+def _check_size(conn: psycopg.Connection[Any], source: str, count: int) -> None:
+    row = conn.execute(CURRENT_COUNT, (source,)).fetchone()
+    previous = row[0] if row else 0
+    if count == 0 or count < previous * MIN_RETAINED_SHARE:
+        raise SuspiciousListError(f"{count} records where the current load has {previous}")
 
 
 def current(conn: psycopg.Connection[Any], source: str) -> Load | None:
@@ -142,15 +182,31 @@ def find(
 
 
 class Mirror:
-    """Lookup side of a mirror for connectors: refuses empty or stale mirrors, cites the list file."""
+    """Lookup side of a mirror for connectors: refuses empty or stale mirrors, cites the list file.
+    Reads go through its own autocommit connection, reopened after a failure; the worker's lookups and
+    the health probe thread share it under a lock."""
 
-    def __init__(self, conn: psycopg.Connection[Any], source: str, max_age: timedelta) -> None:
-        self._conn, self.source, self._max_age = conn, source, max_age
+    def __init__(
+        self, connect: Callable[[], psycopg.Connection[Any]], source: str, max_age: timedelta
+    ) -> None:
+        self._connect, self.source, self._max_age = connect, source, max_age
+        self._conn: psycopg.Connection[Any] | None = None
+        self._lock = threading.Lock()
 
     def lookup(
-        self, kind: str, keys: Sequence[str], answer: Callable[[Load, list[dict[str, Any]]], Sequence[Fact]]
+        self,
+        req: Request,
+        kind: str,
+        keys: Sequence[str],
+        answer: Callable[[Load, list[dict[str, Any]]], Sequence[Fact]],
     ) -> Result:
-        load, records = find(self._conn, self.source, kind, keys)
+        try:
+            timeout = budget(req.deadline, READ_TIMEOUT_SECONDS)
+            load, records = self._read(timeout, lambda conn: find(conn, self.source, kind, keys))
+        except DeadlineExceededError, errors.QueryCanceled:
+            return Result(Outcome.UNAVAILABLE, error_detail=DEADLINE_EXCEEDED)
+        except psycopg.Error:
+            return Result(Outcome.UNAVAILABLE, error_detail=MIRROR_READ_FAILED)
         if refusal := self._refusal(load):
             return refusal
         assert load is not None
@@ -158,10 +214,24 @@ class Mirror:
         return Result(Outcome.OK, facts=facts, snapshots=[load.snapshot])
 
     def probe(self) -> Health:
-        load = current(self._conn, self.source)
+        started = time.monotonic()
+        try:
+            load = self._read(READ_TIMEOUT_SECONDS, lambda conn: current(conn, self.source))
+        except psycopg.Error as error:
+            return Health(False, _elapsed_ms(started), type(error).__name__)
         refusal = self._refusal(load)
         detail = refusal.error_detail if refusal else f"load {load.id if load else '-'}"
-        return Health(refusal is None, 0, detail or "")
+        return Health(refusal is None, _elapsed_ms(started), detail or "")
+
+    def _read[T](self, timeout: float, query: Callable[[psycopg.Connection[Any]], T]) -> T:
+        with self._lock:
+            if self._conn is None or self._conn.closed or self._conn.broken:
+                self._conn = self._connect()
+            with self._conn.transaction():
+                self._conn.execute(
+                    "SELECT set_config('statement_timeout', %s, true)", (f"{int(timeout * 1000)}ms",)
+                )
+                return query(self._conn)
 
     def _refusal(self, load: Load | None) -> Result | None:
         if load is None:
@@ -169,6 +239,10 @@ class Mirror:
         if datetime.now(UTC) - load.finished_at > self._max_age:
             return Result(Outcome.UNAVAILABLE, error_detail=MIRROR_STALE)
         return None
+
+
+def _elapsed_ms(started: float) -> int:
+    return int((time.monotonic() - started) * 1000)
 
 
 def _cite(fact: Fact, load: Load) -> Fact:
