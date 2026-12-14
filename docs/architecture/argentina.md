@@ -183,7 +183,7 @@ Every source implements the connector contract in [c4.md](c4.md) §6.4, whatever
 Cross-cutting behaviour, implemented once in the framework:
 
 - **Snapshots as evidence.** Every raw response (XML, JSON, HTML, PDF) is stored with SHA-256, URL/operation, timestamp and connector version. Parsed facts reference the snapshot. These snapshots make a regulator-ready report possible.
-- **Cache with per-field freshness.** ARCA status: 24 h. Activities/address: 7 days. Boletín Oficial notices: immutable once published. BCRA: monthly (source updates monthly). Lists: on every list diff.
+- **Cache with per-field freshness.** ARCA status: 24 h. Activities/address: 7 days. Boletín Oficial notices: immutable once published. BCRA debts: monthly (source updates monthly); BCRA rejected checks: 24 h (reported daily). Lists: on every list diff.
 - **Circuit breaker per source** (open after N consecutive `unavailable` within a window; half-open probes from `probe()`). When open, the workflow does not wait: the check becomes `unverified` with reason `source_unavailable` and a re-check job is scheduled.
 - **Rate limits and fairness.** Token bucket per source and per tenant, so one customer's backfill of 20,000 merchants cannot starve live onboarding. Backfills go to a low-priority queue.
 - **Retries** with exponential backoff and jitter on transient errors only; task idempotency key = `(submission, check, capability, inputs_hash, run_generation)` as in the C4 dispatcher. Freshness caching is separate, keyed by connector, identifier and result scope: public results are shared, tenant-scoped results (vendor lookups under a tenant's contract) are never served to another tenant.
@@ -215,7 +215,7 @@ Cross-cutting behaviour, implemented once in the framework:
 
 **Provincial registries (`AR-PROV-REG`, Tier 3).**
 
-- 23 bodies (DPPJ Buenos Aires, IPJ Córdoba, IGPJ Santa Fe, DPJ Mendoza...), mostly manual or TAD-like portals; Córdoba has a public-data service spec with unknown eligibility. MVP treats them as **document-only** (the estatuto carries the inscription stamp: número, libro, tomo, folio, date) plus the RNS record, and the check returns `warn: registry_not_online` instead of failing. Integrations are added province by province, in demand order.
+- 23 bodies (DPPJ Buenos Aires, IPJ Córdoba, IGPJ Santa Fe, DPJ Mendoza...), mostly manual or TAD-like portals; Córdoba has a public-data service spec with unknown eligibility. MVP treats them as **document-only** (the estatuto carries the inscription stamp: número, libro, tomo, folio, date) plus the RNS record. With an RNS record and matching inscription data the check passes, as in §1.2; with document evidence only it returns `warn: registry_not_online` instead of failing. Integrations are added province by province, in demand order.
 
 ### 2.3 Document pipeline (Argentine schemas)
 

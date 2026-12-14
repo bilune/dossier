@@ -26,6 +26,7 @@ The platform behind this API is described in [c4.md](c4.md); the Argentine speci
 | `GET /v1/submissions/{id}` | Submission with status, `business` (owners, legal representatives) and links |
 | `POST /v1/submissions/{id}/documents` | Upload a document with a `document_type`; instant validation runs synchronously (type, legibility, tax ID and name match) |
 | `POST /v1/submissions/{id}/run` | Start verification; status moves to `processing` |
+| `POST /v1/submissions/{id}/rfi_responses` | Answer a pending RFI with corrected `business` or `applicant` fields and document IDs uploaded through `/documents`; only valid in `pending_rfi`; affected checks are re-planned and the status returns to `processing` |
 | `GET /v1/submissions/{id}/checks` | Check results for the submission |
 | `PUT /v1/submissions/{id}/status` | The customer records its own final decision on a processed submission |
 | `GET /v1/submissions/{id}/report` | Downloadable report of verified facts with sources |
