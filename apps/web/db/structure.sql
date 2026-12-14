@@ -82,6 +82,22 @@ CREATE TABLE public.connector_tasks (
 
 
 --
+-- Name: idempotency_keys; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.idempotency_keys (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    key character varying NOT NULL,
+    request_digest character varying NOT NULL,
+    response_status integer,
+    response_body text,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
 -- Name: schema_migrations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -543,7 +559,10 @@ CREATE TABLE public.submissions (
     country_code character varying NOT NULL,
     status character varying DEFAULT 'pending'::character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    tax_id character varying NOT NULL,
+    external_id character varying,
+    CONSTRAINT submissions_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'processing'::character varying, 'needs_review'::character varying, 'pending_rfi'::character varying, 'approved'::character varying, 'rejected'::character varying])::text[])))
 );
 
 
@@ -672,6 +691,14 @@ ALTER TABLE ONLY public.ar_internal_metadata
 
 ALTER TABLE ONLY public.connector_tasks
     ADD CONSTRAINT connector_tasks_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: idempotency_keys idempotency_keys_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.idempotency_keys
+    ADD CONSTRAINT idempotency_keys_pkey PRIMARY KEY (id);
 
 
 --
@@ -835,6 +862,13 @@ CREATE INDEX index_connector_tasks_on_tenant_id ON public.connector_tasks USING 
 --
 
 CREATE INDEX index_connector_tasks_pending ON public.connector_tasks USING btree (created_at) WHERE ((status)::text = 'pending'::text);
+
+
+--
+-- Name: index_idempotency_keys_on_tenant_id_and_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_idempotency_keys_on_tenant_id_and_key ON public.idempotency_keys USING btree (tenant_id, key);
 
 
 --
@@ -1141,6 +1175,14 @@ ALTER TABLE ONLY public.solid_queue_claimed_executions
 
 
 --
+-- Name: idempotency_keys fk_rails_ba07281dde; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.idempotency_keys
+    ADD CONSTRAINT fk_rails_ba07281dde FOREIGN KEY (tenant_id) REFERENCES public.tenants(id);
+
+
+--
 -- Name: solid_queue_batch_executions fk_rails_bc9f981155; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1163,6 +1205,12 @@ ALTER TABLE ONLY public.solid_queue_scheduled_executions
 ALTER TABLE public.connector_tasks ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: idempotency_keys; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.idempotency_keys ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: submissions; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -1173,6 +1221,13 @@ ALTER TABLE public.submissions ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY tenant_isolation ON public.connector_tasks TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+
+
+--
+-- Name: idempotency_keys tenant_isolation; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY tenant_isolation ON public.idempotency_keys TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
 
 
 --
@@ -1189,6 +1244,8 @@ CREATE POLICY tenant_isolation ON public.submissions TO legajo_api USING (((tena
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261214000005'),
+('20261214000004'),
 ('20261214000003'),
 ('20261214000002'),
 ('20261214000001'),

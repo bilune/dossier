@@ -5,8 +5,8 @@ RSpec.describe Legajo::TenantScope do
   let(:other_tenant) { create(:tenant) }
 
   before do
-    Submission.create!(tenant:, country_code: "ar")
-    Submission.create!(tenant: other_tenant, country_code: "ar")
+    Submission.create!(tenant:, country_code: "ar", tax_id: "30799900013")
+    Submission.create!(tenant: other_tenant, country_code: "ar", tax_id: "30799900013")
   end
 
   it "shows only the scoped tenant's rows" do
@@ -17,7 +17,7 @@ RSpec.describe Legajo::TenantScope do
 
   it "refuses to write a row for another tenant" do
     expect do
-      described_class.within(tenant.id) { Submission.create!(tenant: other_tenant, country_code: "ar") }
+      described_class.within(tenant.id) { Submission.create!(tenant: other_tenant, country_code: "ar", tax_id: "30799900013") }
     end.to raise_error(ActiveRecord::StatementInvalid, /row-level security/)
   end
 
