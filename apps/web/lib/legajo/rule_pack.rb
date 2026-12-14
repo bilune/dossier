@@ -145,7 +145,7 @@ module Legajo
     # evaluation time and above the confidence threshold. The evaluation time is kept to the second,
     # so observations within that second still count.
     def authoritative?(checks, rule, evaluated_at)
-      window = (evaluated_at - (rule.fetch("max_age_hours") * 3600))..(evaluated_at + 1)
+      window = (evaluated_at - (rule.fetch("max_age_hours") * 3600))...(evaluated_at + 1)
       facts(checks, rule.fetch("check"), rule.fetch("field")).any? do |fact|
         rule.fetch("sources").include?(fact["source"]) && fact.fetch("confidence").to_f >= rule.fetch("min_confidence") &&
           window.cover?(Time.iso8601(fact.fetch("observed_at")))
