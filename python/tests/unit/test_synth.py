@@ -92,9 +92,59 @@ def test_unreadable_scan_has_no_text_layer(generated: Path) -> None:
     assert reader.pages[0].extract_text().strip() == ""
 
 
-def test_a_scenario_citing_an_unknown_document_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+SCENARIO = """scenarios:
+  - name: broken
+    description: a scenario under test
+    company: "{company}"
+    applicant_dni: "{dni}"
+    documents: [{document}]
+    inject: []
+    findings: []
+"""
+
+
+@pytest.mark.parametrize(
+    ("fields", "error"),
+    [
+        ({"document": "missing-doc"}, "broken cites unknown document missing-doc"),
+        ({"company": "30712345671"}, "broken names unknown company 30712345671"),
+        ({"dni": "28123456"}, "broken has a non-synthetic DNI 28123456"),
+    ],
+)
+def test_an_inconsistent_scenario_fails(
+    fields: dict[str, str], error: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    values = {"company": "30799900013", "dni": "90000001", "document": "dni-90000001"} | fields
     scenarios = tmp_path / "scenarios.yaml"
-    scenarios.write_text('as_of: "2026-12-01"\nscenarios:\n  - name: broken\n    documents: [missing-doc]\n')
+    scenarios.write_text(SCENARIO.format(**values))
     monkeypatch.setattr(synth, "SCENARIOS", scenarios)
-    with pytest.raises(synth.UnknownDocument, match="broken cites unknown document missing-doc"):
+    with pytest.raises(synth.InvalidScenario, match=error):
         synth.generate(tmp_path / "out")
+
+
+def test_a_scenario_missing_a_field_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    scenarios = tmp_path / "scenarios.yaml"
+    scenarios.write_text("scenarios:\n  - name: broken\n    documents: [dni-90000001]\n")
+    monkeypatch.setattr(synth, "SCENARIOS", scenarios)
+    with pytest.raises(synth.InvalidScenario, match="applicant_dni"):
+        synth.generate(tmp_path / "out")
+
+
+def test_generation_refuses_a_directory_that_is_not_a_dataset(tmp_path: Path) -> None:
+    (tmp_path / "notes.txt").write_text("keep me")
+    with pytest.raises(synth.UnsafeOutput):
+        synth.generate(tmp_path)
+    assert (tmp_path / "notes.txt").read_text() == "keep me"
+
+
+def test_committed_files_match_the_committed_manifest() -> None:
+    manifest = json.loads((COMMITTED / "manifest.json").read_text())
+    expected = {f"documents/{e['id']}.pdf": e["pdf_sha256"] for e in manifest["documents"]} | {
+        f"labels/{e['id']}.json": e["label_sha256"] for e in manifest["documents"]
+    }
+    committed = {
+        str(path.relative_to(COMMITTED)): synth.sha256(path.read_bytes())
+        for path in COMMITTED.glob("*/*")
+        if path.is_file()
+    }
+    assert committed == expected
