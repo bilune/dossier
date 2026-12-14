@@ -203,6 +203,150 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/submissions/{id}/history:
+    get:
+      operationId: getSubmissionHistory
+      summary: Get the timeline of a submission
+      parameters:
+        - $ref: "#/components/parameters/SubmissionId"
+      responses:
+        "200":
+          description: Status changes, decisions and RFIs in time order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubmissionHistory"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/entities/{identifier}:
+    get:
+      operationId: getEntity
+      summary: Get what the tenant knows about a company
+      parameters:
+        - $ref: "#/components/parameters/NodeIdentifier"
+      responses:
+        "200":
+          description: The company's identifiers and fields, each with its sources
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NodeProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/entities/{identifier}/relationships:
+    get:
+      operationId: listEntityRelationships
+      summary: List a company's officers, owners and attorneys
+      parameters:
+        - $ref: "#/components/parameters/NodeIdentifier"
+        - name: kind
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [officer, owner, attorney]
+        - name: depth
+          in: query
+          required: false
+          description: How many levels of corporate owners to follow; 1 lists direct relationships only.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 8
+            default: 1
+      responses:
+        "200":
+          description: The current listing of each source; owners of corporate owners down to depth
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RelationshipList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /v1/entities/{identifier}/facts:
+    get:
+      operationId: listEntityFacts
+      summary: List the evidence about a company
+      parameters:
+        - $ref: "#/components/parameters/NodeIdentifier"
+      responses:
+        "200":
+          description: Every fact the tenant can see about the company, with its provenance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FactList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/entities/{identifier}/changes:
+    get:
+      operationId: listEntityChanges
+      summary: List what changed about a company since a moment
+      parameters:
+        - $ref: "#/components/parameters/NodeIdentifier"
+        - name: since
+          in: query
+          required: true
+          description: A date-time, or a submission ID standing for its latest decision.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Fields whose current value differs from the value known then
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChangeList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /v1/persons/{identifier}:
+    get:
+      operationId: getPerson
+      summary: Get what the tenant knows about a person
+      parameters:
+        - $ref: "#/components/parameters/NodeIdentifier"
+      responses:
+        "200":
+          description: The person's identifiers and fields, each with its sources
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NodeProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/persons/{identifier}/roles:
+    get:
+      operationId: listPersonRoles
+      summary: List the companies where a person holds a role, a share or a power
+      parameters:
+        - $ref: "#/components/parameters/NodeIdentifier"
+      responses:
+        "200":
+          description: The person's relationships in each company's current listings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RoleList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/webhook_endpoints:
     post:
       operationId: createWebhookEndpoint
@@ -336,6 +480,14 @@ components:
       schema:
         type: string
         pattern: "^sub_[0-9a-f]{32}$"
+    NodeIdentifier:
+      name: identifier
+      in: path
+      required: true
+      description: "<scheme>:<value>, such as ar.cuit:30799900013 or ar.dni:90000001; a person's CUIT or CUIL names the person."
+      schema:
+        type: string
+        pattern: "^[a-z][a-z0-9_.]*:[^/]+$"
   responses:
     Unauthorized:
       description: Missing or invalid API key
@@ -367,6 +519,295 @@ components:
       in: header
       name: apiKey
   schemas:
+    NodeProfile:
+      type: object
+      additionalProperties: false
+      required: [id, type, identifiers, fields]
+      properties:
+        id:
+          type: string
+          description: The node's key, such as ar.cuit:30799900013 or ar.dni:90000001.
+        type:
+          type: string
+          enum: [entity, person]
+        identifiers:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [scheme, value]
+            properties:
+              scheme:
+                type: string
+              value:
+                type: string
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProfileField"
+    ProfileField:
+      type: object
+      additionalProperties: false
+      required: [field, value, conflict, values]
+      description: >-
+        The latest value of each source (each document type counts as its own source); conflict
+        when sources disagree. value is the most recently observed one.
+      properties:
+        field:
+          type: string
+        value: {}
+        conflict:
+          type: boolean
+        values:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [value, sources]
+            properties:
+              value: {}
+              sources:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [source, observed_at, fact_id]
+                  properties:
+                    source:
+                      type: string
+                    observed_at:
+                      type: string
+                      format: date-time
+                    fact_id:
+                      type: string
+                      format: uuid
+    RelationshipList:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Relationship"
+    Relationship:
+      type: object
+      additionalProperties: false
+      required: [kind, holder, role, percentage, indirect_percentage, depth, path, powers, valid_from, valid_to, source, fact_id, observed_at]
+      properties:
+        kind:
+          type: string
+          enum: [officer, owner, attorney]
+        holder:
+          type: object
+          additionalProperties: false
+          required: [type, id, name]
+          properties:
+            type:
+              type: string
+              enum: [entity, person]
+            id:
+              type: string
+            name:
+              type: [string, "null"]
+        role:
+          type: [string, "null"]
+        percentage:
+          type: [number, "null"]
+          description: The holder's share in the company it is listed in.
+        indirect_percentage:
+          type: [number, "null"]
+          description: For owners, the share in the requested company along path; null when a share on the way is unknown.
+        depth:
+          type: integer
+          minimum: 1
+        path:
+          type: array
+          description: The companies from the requested one down to the one the holder is listed in.
+          items:
+            type: string
+        powers:
+          type: array
+          items:
+            type: string
+        valid_from:
+          type: [string, "null"]
+          format: date
+        valid_to:
+          type: [string, "null"]
+          format: date
+        source:
+          type: string
+        fact_id:
+          type: string
+          format: uuid
+        observed_at:
+          type: string
+          format: date-time
+    RoleList:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [kind, company, role, percentage, powers, valid_from, valid_to, source, fact_id, observed_at]
+            properties:
+              kind:
+                type: string
+                enum: [officer, owner, attorney]
+              company:
+                type: object
+                additionalProperties: false
+                required: [id, name]
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: [string, "null"]
+              role:
+                type: [string, "null"]
+              percentage:
+                type: [number, "null"]
+              powers:
+                type: array
+                items:
+                  type: string
+              valid_from:
+                type: [string, "null"]
+                format: date
+              valid_to:
+                type: [string, "null"]
+                format: date
+              source:
+                type: string
+              fact_id:
+                type: string
+                format: uuid
+              observed_at:
+                type: string
+                format: date-time
+    FactList:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, subject, field, value, scope, source, confidence, observed_at, recorded_at, snapshot_sha256, document]
+            properties:
+              id:
+                type: string
+                format: uuid
+              subject:
+                type: string
+              field:
+                type: string
+              value: {}
+              scope:
+                type: string
+                enum: [public, tenant]
+              source:
+                type: string
+              confidence:
+                type: number
+              observed_at:
+                type: string
+                format: date-time
+              recorded_at:
+                type: string
+                format: date-time
+              snapshot_sha256:
+                type: [string, "null"]
+              document:
+                description: The document a tenant fact was read from, with the span it was grounded in.
+                oneOf:
+                  - type: "null"
+                  - type: object
+                    additionalProperties: false
+                    required: [id, document_type, span]
+                    properties:
+                      id:
+                        type: string
+                        pattern: "^doc_[0-9a-f]{32}$"
+                      document_type:
+                        type: string
+                      span: {}
+    ChangeList:
+      type: object
+      additionalProperties: false
+      required: [since, data]
+      properties:
+        since:
+          type: string
+          format: date-time
+        data:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [field, before, after]
+            properties:
+              field:
+                type: string
+              before: {}
+              after: {}
+    SubmissionHistory:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [type, at]
+            properties:
+              type:
+                type: string
+                enum: [status_changed, decision, rfi_opened, rfi_answered, rfi_expired]
+              at:
+                type: string
+                format: date-time
+              status:
+                $ref: "#/components/schemas/SubmissionStatus"
+              outcome:
+                type: string
+              rule_pack:
+                type: string
+              policy_id:
+                type: string
+              policy_version:
+                type: integer
+              auto_approve:
+                type: boolean
+              blockers:
+                type: array
+                items:
+                  type: string
+              checks:
+                type: object
+                additionalProperties:
+                  type: object
+              rfi_id:
+                type: string
+                pattern: "^rfi_[0-9a-f]{32}$"
+              opened_by:
+                type: string
+              items:
+                type: array
+                items:
+                  type: string
+              document_ids:
+                type: array
+                items:
+                  type: string
     WebhookEndpointCreate:
       type: object
       required: [url]
