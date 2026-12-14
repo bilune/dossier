@@ -1,32 +1,43 @@
+from collections.abc import Iterator
 from pathlib import Path
 
+import httpx
+import pytest
+
+from legajo.common.settings import settings
 from legajo.connector_sdk.contract import Connector
-from legajo.connectors.ar_arca_a13.connector import ArcaPadronA13
-from legajo.connectors.ar_arca_ci.connector import ArcaConstancia
-from legajo.connectors.system_echo import SystemEcho
+from legajo.connectors.ar_arca.credentials import generate_development
 from legajo.contracts.capability_catalog import CapabilityCatalog
+from legajo.workers.__main__ import build_registry
 
 CATALOG = CapabilityCatalog.model_validate_json(
     (Path(__file__).parents[3] / "contracts" / "capabilities.json").read_text()
 ).capabilities
 
 
-def test_every_connector_capability_is_in_the_catalog_with_schemes_it_accepts(
-    arca: ArcaConstancia, a13: ArcaPadronA13
+@pytest.fixture
+def registered(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[list[Connector]]:
+    """The worker's own registry, so a connector registered there cannot skip the catalog."""
+    generate_development(tmp_path)
+    monkeypatch.setattr(settings(), "arca_credentials_dir", tmp_path)
+    with httpx.Client() as http:
+        yield build_registry(http).all()
+
+
+def test_every_registered_capability_is_in_the_catalog_with_schemes_it_accepts(
+    registered: list[Connector],
 ) -> None:
-    connectors: list[Connector] = [SystemEcho(), arca, a13]
-    for connector in connectors:
+    for connector in registered:
         for capability in connector.manifest.capabilities:
             assert capability in CATALOG, capability
             entry = CATALOG[capability]
             accepted = connector.manifest.input_schemes
-            assert set(entry.subject_schemes) & accepted, (connector.manifest.name, capability)
+            assert set(entry.subject_schemes) <= accepted, (connector.manifest.name, capability)
             assert set(entry.extra_schemes) <= accepted, (connector.manifest.name, capability)
 
 
-def test_golden_records_ask_and_answer_within_the_catalog(arca: ArcaConstancia, a13: ArcaPadronA13) -> None:
-    connectors: list[Connector] = [SystemEcho(), arca, a13]
-    for connector in connectors:
+def test_golden_records_ask_and_answer_within_the_catalog(registered: list[Connector]) -> None:
+    for connector in registered:
         for request, facts in connector.golden_records():
             entry = CATALOG[request.capability]
             assert request.identifiers[0][0] in entry.subject_schemes

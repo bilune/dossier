@@ -23,10 +23,6 @@ class Person:
     birth_date: str
     deceased_on: str | None = None
 
-    @property
-    def full_name(self) -> str:
-        return f"{self.last_name} {self.first_name}"
-
 
 TAXPAYERS = {
     t.cuit: t
@@ -51,5 +47,8 @@ PEOPLE = {
         Person("20900000058", "90000005", "HECTOR DANIEL", "SOSA", "ACTIVO", "1972-04-17"),
         Person("27900000060", "90000006", "ANA BELEN", "QUIROGA", "ACTIVO", "1985-09-30"),
         Person("20900000074", "90000007", "PABLO MARTIN", "ROLDAN", "ACTIVO", "1979-12-05"),
+        # One DNI, two keys: a CUIL and the CUIT issued later for the same person.
+        Person("20900000082", "90000008", "SERGIO ANDRES", "VILLALBA", "INACTIVO", "1966-02-11"),
+        Person("23900000081", "90000008", "SERGIO ANDRES", "VILLALBA", "ACTIVO", "1966-02-11"),
     )
 }

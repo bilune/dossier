@@ -44,7 +44,7 @@ def router(control: Control, trusted_certificates: set[bytes], clock: Callable[[
 
     @api.post("/arca/wsaa")
     async def wsaa(request: Request) -> Response:
-        if failure := control.response("wsaa", soap=True):
+        if failure := control.response("wsaa"):
             return failure
         call = soap.body_element(await request.body())
         try:
@@ -62,7 +62,7 @@ def router(control: Control, trusted_certificates: set[bytes], clock: Callable[[
 
     @api.post("/arca/constancia")
     async def constancia(request: Request) -> Response:
-        if failure := control.response("constancia", soap=True):
+        if failure := control.response("constancia"):
             return failure
         call = soap.body_element(await request.body())
         if soap.local_name(call.tag) == "dummy":
@@ -85,7 +85,7 @@ def router(control: Control, trusted_certificates: set[bytes], clock: Callable[[
 
     @api.post("/arca/a13")
     async def a13(request: Request) -> Response:
-        if failure := control.response("a13", soap=True):
+        if failure := control.response("a13"):
             return failure
         call = soap.body_element(await request.body())
         operation = soap.local_name(call.tag)
@@ -101,13 +101,15 @@ def router(control: Control, trusted_certificates: set[bytes], clock: Callable[[
                 )
             listed = "".join(f"<idPersona>{i}</idPersona>" for i in ids)
             body = f"<idPersonaListReturn><metadata/>{listed}</idPersonaListReturn>"
-        else:
+        elif operation == "getPersona":
             person = PEOPLE.get(soap.local_text(call, "idPersona"))
             if person is None:
                 return Response(
                     soap.fault("soap:Server", "No existe persona con ese Id"), 500, media_type=XML
                 )
             body = f"<personaReturn><metadata/>{_a13_persona(person)}</personaReturn>"
+        else:
+            return Response(soap.fault("soap:Client", f"Unknown operation {operation}"), 500, media_type=XML)
         response = f'<ns2:{operation}Response xmlns:ns2="{A13_NS}">{body}</ns2:{operation}Response>'
         return Response(soap.envelope(response), media_type=XML)
 
