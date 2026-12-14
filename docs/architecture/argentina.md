@@ -186,7 +186,7 @@ Cross-cutting behaviour, implemented once in the framework:
 - **Cache with per-field freshness.** ARCA status: 24 h. Activities/address: 7 days. Boletín Oficial notices: immutable once published. BCRA: monthly (source updates monthly). Lists: on every list diff.
 - **Circuit breaker per source** (open after N consecutive `unavailable` within a window; half-open probes from `probe()`). When open, the workflow does not wait: the check becomes `unverified` with reason `source_unavailable` and a re-check job is scheduled.
 - **Rate limits and fairness.** Token bucket per source and per tenant, so one customer's backfill of 20,000 merchants cannot starve live onboarding. Backfills go to a low-priority queue.
-- **Retries** with exponential backoff and jitter on transient errors only; idempotency key = (connector, identifier, day).
+- **Retries** with exponential backoff and jitter on transient errors only; task idempotency key = `(submission, check, capability, inputs_hash, run_generation)` as in the C4 dispatcher. Freshness caching is separate and keyed by connector and identifier.
 - **Contract tests with golden records.** Each scraper has fixtures of known entities; a nightly job runs them against production and alerts on parse drift (HTML change) before customers see it.
 
 **ARCA specifics.**
@@ -246,7 +246,7 @@ The shared pipeline (upload with instant validation → classification → extra
 - Indirect ownership: multiply along paths, sum across paths, cycle detection. Flag any natural person at **≥ 10%** (Res. UIF 112/2021; RG 5529/2024 for the ARCA register created by Ley 27.739). Customers in some sectors may want a different threshold, so it is a policy parameter.
 - Control by other means: from estatuto clauses (voting agreements, appointment rights) when extractable; otherwise rely on the declaration.
 - If no person crosses the threshold: senior managing official = presidente of the directorio or gerente(s).
-- **Derived vs declared reconciliation** is the core check: if the declaration says "no BO above 10%" and documents show a 50/50 SRL, that is a `fail` (or `pending_rfi` asking for the updated nómina de socios).
+- **Derived vs declared reconciliation** is the core check: if the declaration says "no BO above 10%" and documents show a 50/50 SRL, the `ownership` check is `warn` (§1.2); the default policy maps it to `pending_rfi` asking for the updated nómina de socios.
 - Foreign corporate owner in the chain → `warn` and stop there in MVP (cross-border resolution, e.g. a Delaware or Uruguayan holding, is a later phase).
 
 ### 2.6 Screening
