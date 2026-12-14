@@ -25,6 +25,7 @@ RSpec.describe "POST /v1/submissions/{id}/run" do
   end
 
   it "pins the policy requested at intake" do
+    tenant.update!(auto_approve_enabled: true)
     submission.update!(policy_id: "pol_ar_auto_approve")
     run_submission
 
@@ -36,6 +37,16 @@ RSpec.describe "POST /v1/submissions/{id}/run" do
     run_submission
 
     expect(submission.reload.reference_date).to eq(Date.new(2026, 12, 1))
+  end
+
+  it "refuses an auto-approve policy once the tenant is no longer enabled, and plans nothing", :aggregate_failures do
+    submission.update!(policy_id: "pol_ar_auto_approve")
+    run_submission
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body.dig("error", "fields", 0)).to include("field" => "policy_id", "code" => "auto_approve_not_enabled")
+    expect(submission.reload.status).to eq("pending")
+    expect(CheckRun.count + ConnectorTask.count).to eq(0)
   end
 
   it "refuses a policy removed from the pack since intake and plans nothing", :aggregate_failures do

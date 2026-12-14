@@ -3,7 +3,17 @@
 # its check runs second, so concurrent jobs cannot deadlock.
 module SubmissionRun
   class InvalidStatus < StandardError; end
-  class UnknownPolicy < StandardError; end
+
+  # The submission's policy cannot run: it left the pack, or it auto-approves and the tenant is not
+  # (or no longer) enabled for that (ADR 0007).
+  class InvalidPolicy < StandardError
+    attr_reader :code
+
+    def initialize(message, code:)
+      super(message)
+      @code = code
+    end
+  end
 
   DECIDABLE = %w[processing needs_review].freeze
 
@@ -16,17 +26,15 @@ module SubmissionRun
     end
   end
 
-  def self.start!(submission)
+  # The tenant's auto-approve flag comes from the caller, which authenticated the tenant: the API
+  # role cannot read tenants.
+  def self.start!(submission, auto_approve_enabled: false)
     submission.with_lock do
       raise InvalidStatus, "only a pending submission can run" unless submission.status == "pending"
 
       Legajo::Tracing.tracer.in_span("verification.run", attributes: span_attributes(submission)) do
         pack = Legajo::CountryPack.for(submission.country_code)
-        policy = begin
-          pack.policy(submission.policy_id || pack.default_policy_id)
-        rescue Legajo::CountryPack::UnknownPolicy
-          raise UnknownPolicy, "policy #{submission.policy_id} is no longer in the #{submission.country_code} pack"
-        end
+        policy = runnable_policy(submission, pack, auto_approve_enabled)
         submission.update!(policy_id: policy.id, pack_version: pack.version, reference_date: Rails.configuration.x.reference_date || Date.current,
                            trace_context: Legajo::Tracing.carrier)
         submission.transition_to!("processing")
@@ -34,6 +42,17 @@ module SubmissionRun
         advance!(submission)
       end
     end
+  end
+
+  def self.runnable_policy(submission, pack, auto_approve_enabled)
+    policy = pack.policy(submission.policy_id || pack.default_policy_id)
+    if policy.auto_approve && !auto_approve_enabled
+      raise InvalidPolicy.new("policy #{policy.id} auto-approves, which is not enabled for this account", code: "auto_approve_not_enabled")
+    end
+
+    policy
+  rescue Legajo::CountryPack::UnknownPolicy
+    raise InvalidPolicy.new("policy #{submission.policy_id} is no longer in the #{submission.country_code} pack", code: "unknown_policy")
   end
 
   # Starts the derived checks whose documents settled, evaluates every running check whose inputs are

@@ -111,7 +111,8 @@ store them and return them on the submission.
 A submission MAY name a policy of its country's pack in `policy_id` when it is created; running it
 SHALL pin that policy instead of the country's default. A policy the deployed pack does not have,
 or one that auto-approves when the tenant is not enabled for auto-approve, SHALL answer `422` naming
-the `policy_id` field; so SHALL a run whose policy left the pack after intake, planning nothing.
+the `policy_id` field; so SHALL a run whose policy left the pack after intake, or auto-approves for
+a tenant no longer enabled, planning nothing.
 
 #### Scenario: Auto-approve policy requested
 

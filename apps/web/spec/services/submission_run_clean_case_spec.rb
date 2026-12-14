@@ -26,7 +26,7 @@ RSpec.describe SubmissionRun do
   def run(auto_approve:, except: [])
     policy = Legajo::CountryPack.for("ar").policy.with(auto_approve:)
     allow(Legajo::CountryPack.for("ar")).to receive(:policy).and_return(policy)
-    described_class.start!(submission)
+    described_class.start!(submission, auto_approve_enabled: true)
     complete_task(tax_status_task(submission), outcome: "ok", status: "active")
     registration = ConnectorTask.find_by!(capability: "entity.registration", status: "pending")
     complete_task(registration, outcome: "ok", facts: { "entity.legal_name" => "PAMPA SUR LOGISTICA S.R.L.", "entity.type" => "SOCIEDAD DE RESPONSABILIDAD LIMITADA" })
