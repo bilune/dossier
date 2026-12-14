@@ -11,12 +11,24 @@ class EntityProfile
 
   attr_reader :node, :facts
 
-  def self.for(node, tenant_id:) = new(node, tenant_id)
+  # `as_of` limits it to what was recorded by then.
+  def self.for(node, tenant_id:, as_of: nil) = new(node, tenant_id, as_of)
 
-  def initialize(node, tenant_id)
+  def initialize(node, tenant_id, as_of = nil)
     @node = node
     @tenant_id = tenant_id
-    @facts = Fact.visible_to(tenant_id).where(subject: subjects).order(:observed_at, :recorded_at, :id).to_a
+    scope = Fact.visible_to(tenant_id).where(subject: subjects)
+    scope = scope.where(recorded_at: ..as_of) if as_of
+    @facts = scope.order(:observed_at, :recorded_at, :id).to_a
+  end
+
+  # A node by `<scheme>:<value>`, never created; nil when the identifier names nothing of that type
+  # the tenant can see.
+  def self.find(identifier, type:, tenant_id:)
+    scheme, value = identifier.to_s.split(":", 2)
+    key = EntityResolver.primary_key(scheme, value.to_s) or return
+    node = (type == "entity" ? Entity : Person).find_by(primary_identifier: key) or return
+    node if self.for(node, tenant_id:).visible?
   end
 
   # A person's CUIT names the same person as its CUIL.
