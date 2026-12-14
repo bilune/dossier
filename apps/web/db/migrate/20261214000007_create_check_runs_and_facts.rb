@@ -59,6 +59,10 @@ class CreateCheckRunsAndFacts < ActiveRecord::Migration[8.1]
           CREATE POLICY tenant_isolation ON check_runs TO legajo_api
             USING (tenant_id::text = current_setting('app.tenant_id', true))
             WITH CHECK (tenant_id::text = current_setting('app.tenant_id', true));
+          CREATE POLICY api_inserts_pending_only ON connector_tasks AS RESTRICTIVE FOR INSERT TO legajo_api
+            WITH CHECK (status = 'pending' AND attempts = 0 AND outcome IS NULL AND result IS NULL
+                        AND connector IS NULL AND claimed_at IS NULL AND completed_at IS NULL
+                        AND collected_at IS NULL);
           ALTER TABLE facts ENABLE ROW LEVEL SECURITY;
           CREATE POLICY public_or_own_tenant ON facts FOR SELECT TO legajo_api
             USING (scope = 'public' OR tenant_id::text = current_setting('app.tenant_id', true));
@@ -67,6 +71,7 @@ class CreateCheckRunsAndFacts < ActiveRecord::Migration[8.1]
       direction.down do
         execute <<~SQL
           DROP POLICY public_or_own_tenant ON facts;
+          DROP POLICY api_inserts_pending_only ON connector_tasks;
           DROP POLICY tenant_isolation ON check_runs;
         SQL
       end

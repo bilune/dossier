@@ -115,7 +115,7 @@ lint-ruby: ## RuboCop, Brakeman and bundler-audit for apps/web
 CODEGEN = datamodel-codegen --input ../contracts/schemas --input-file-type jsonschema \
   --output-model-type pydantic_v2.BaseModel --target-python-version 3.14 --use-annotated \
   --field-constraints --use-standard-collections --use-union-operator --use-title-as-name \
-  --enum-field-as-literal all --disable-timestamp --no-formatters
+  --enum-field-as-literal all --strict-types str int float bool datetime --disable-timestamp --no-formatters
 
 .PHONY: contracts
 contracts: ## Regenerate the Python models from contracts/schemas

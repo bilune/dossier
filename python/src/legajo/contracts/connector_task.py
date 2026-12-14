@@ -3,11 +3,11 @@
 
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, RootModel
+from pydantic import BaseModel, ConfigDict, Field, RootModel, StrictStr
 
 
-class IdentifierItem(RootModel[str]):
-    root: Annotated[str, Field(min_length=1)]
+class IdentifierItem(RootModel[StrictStr]):
+    root: Annotated[StrictStr, Field(min_length=1)]
 
 
 class Identifier(RootModel[list[IdentifierItem]]):
@@ -25,9 +25,9 @@ class ConnectorTask(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    capability: Annotated[str, Field(examples=["entity.tax_status"], pattern="^[a-z_]+\\.[a-z_]+$")]
-    country: Annotated[str, Field(pattern="^[a-z]{2}$")]
+    capability: Annotated[StrictStr, Field(examples=["entity.tax_status"], pattern="^[a-z_]+\\.[a-z_]+$")]
+    country: Annotated[StrictStr, Field(pattern="^[a-z]{2}$")]
     identifiers: Annotated[list[Identifier], Field(min_length=1)]
     trace_context: Annotated[
-        dict[str, str], Field(description="W3C trace context carrier (traceparent, tracestate).")
+        dict[str, StrictStr], Field(description="W3C trace context carrier (traceparent, tracestate).")
     ]

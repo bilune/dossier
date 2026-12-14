@@ -3,11 +3,11 @@
 
 from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, RootModel
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, RootModel, Strict, StrictFloat, StrictStr
 
 
-class SubjectItem(RootModel[str]):
-    root: Annotated[str, Field(min_length=1)]
+class SubjectItem(RootModel[StrictStr]):
+    root: Annotated[StrictStr, Field(min_length=1)]
 
 
 class Fact(BaseModel):
@@ -15,22 +15,22 @@ class Fact(BaseModel):
         extra="forbid",
     )
     subject: Annotated[list[SubjectItem], Field(max_length=2, min_length=2)]
-    field: Annotated[str, Field(examples=["entity.status"])]
+    field: Annotated[StrictStr, Field(examples=["entity.status"])]
     value: Annotated[Any, Field(description="Any JSON value; datetimes are ISO 8601 strings.")]
-    snapshot_sha256: Annotated[str | None, Field(pattern="^[0-9a-f]{64}$")]
+    snapshot_sha256: Annotated[StrictStr | None, Field(pattern="^[0-9a-f]{64}$")]
     country_ext: dict[str, Any]
-    confidence: Annotated[float, Field(ge=0.0, le=1.0)]
+    confidence: Annotated[StrictFloat, Field(ge=0.0, le=1.0)]
 
 
 class Snapshot(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
     )
-    sha256: Annotated[str, Field(pattern="^[0-9a-f]{64}$")]
-    operation: str
-    content_type: str
-    fetched_at: AwareDatetime
-    connector_version: str
+    sha256: Annotated[StrictStr, Field(pattern="^[0-9a-f]{64}$")]
+    operation: StrictStr
+    content_type: StrictStr
+    fetched_at: Annotated[AwareDatetime, Strict()]
+    connector_version: StrictStr
 
 
 class ConnectorResult(BaseModel):
@@ -46,5 +46,6 @@ class ConnectorResult(BaseModel):
     facts: list[Fact]
     snapshots: list[Snapshot]
     error_detail: Annotated[
-        str | None, Field(description="Classified failure detail; never contains the requested identifier.")
+        StrictStr | None,
+        Field(description="Classified failure detail; never contains the requested identifier."),
     ]

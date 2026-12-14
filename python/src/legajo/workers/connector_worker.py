@@ -68,7 +68,11 @@ def run_once(conn: psycopg.Connection[Any], registry: Registry) -> bool:
                 name, scope = connector.manifest.name, connector.manifest.result_scope
                 result = connector.fetch(request, MemorySink(connector.manifest.version))
             span.set_attribute("legajo.outcome", result.outcome.value)
-        payload = serialize(result, scope).model_dump_json()
+        try:
+            payload = serialize(result, scope).model_dump_json()
+        except ValidationError:
+            invalid = Result(Outcome.PARSE_ERROR, error_detail="connector result breaks its contract")
+            result, payload = invalid, serialize(invalid, scope).model_dump_json()
         cursor.execute(COMPLETE, (name, result.outcome.value, payload, row["id"]))
     return True
 

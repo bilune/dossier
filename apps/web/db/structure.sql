@@ -1517,6 +1517,13 @@ ALTER TABLE ONLY public.check_runs
 
 
 --
+-- Name: connector_tasks api_inserts_pending_only; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY api_inserts_pending_only ON public.connector_tasks AS RESTRICTIVE FOR INSERT TO legajo_api WITH CHECK ((((status)::text = 'pending'::text) AND (attempts = 0) AND (outcome IS NULL) AND (result IS NULL) AND (connector IS NULL) AND (claimed_at IS NULL) AND (completed_at IS NULL) AND (collected_at IS NULL)));
+
+
+--
 -- Name: check_runs; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
