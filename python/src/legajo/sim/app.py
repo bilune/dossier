@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from fastapi import FastAPI, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from legajo.sim import soap
 from legajo.sim.control import Control, Failure
@@ -28,9 +28,16 @@ class IssuedTicket:
 
 
 class InjectRequest(BaseModel):
+    """Without count or seconds the failure lasts until the service is cleared."""
+
     service: str
     failure: Failure
-    count: int = 1
+    count: int | None = Field(default=None, ge=1)
+    seconds: float | None = Field(default=None, gt=0)
+
+
+class ClearRequest(BaseModel):
+    service: str
 
 
 def create_app(trusted_certificates: set[bytes], clock: Callable[[], datetime] = utcnow) -> FastAPI:
@@ -52,7 +59,11 @@ def create_app(trusted_certificates: set[bytes], clock: Callable[[], datetime] =
 
     @app.post("/_control/inject", status_code=204)
     def inject(body: InjectRequest) -> None:
-        control.inject(body.service, body.failure, body.count)
+        control.inject(body.service, body.failure, body.count, body.seconds)
+
+    @app.post("/_control/clear", status_code=204)
+    def clear(body: ClearRequest) -> None:
+        control.clear(body.service)
 
     @app.post("/_control/reset", status_code=204)
     def reset() -> None:
