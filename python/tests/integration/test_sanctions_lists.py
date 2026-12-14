@@ -105,8 +105,9 @@ def test_an_alias_and_a_cross_listed_person_hit_every_list_they_are_on(
         "ar_repet",
         "un_sc_list",
     ]
-    _, _, facts, _ = screen(lists, "person.name", "Ramiros Quintanas")
-    assert "un_sc_list" in [f.value["list"] for f in facts if f.field == "screening.sanctions_hit"]
+    _, _, facts, _ = screen(lists, "person.name", "Raimiro\u2011Quientana")
+    listed = {f.value["list"]: f.value["listed_name"] for f in facts if f.field == "screening.sanctions_hit"}
+    assert listed["un_sc_list"] == "RAMIRO ESTEBAN QUINTANA VELEZ"
     _, _, facts, _ = screen(lists, "entity.name", "F.A.R.")
     assert [f.value["entry_id"] for f in facts if f.field == "screening.sanctions_hit"] == ["6900101"]
 
@@ -146,14 +147,16 @@ def test_one_unavailable_list_leaves_screening_unverified(
 def test_an_incomplete_un_list_is_refused(conn: psycopg.Connection[Any], sim: TestClient) -> None:
     first = refresh(conn, UnConsolidatedFeed(sim, "/un/consolidated.xml"), MemorySink("un"))
 
-    class WithoutEntities(UnConsolidatedFeed):
-        def download(self) -> Download:
-            real = super().download()
-            payload = re.sub(rb"<ENTITIES>.*</ENTITIES>", b"", real.payload)
-            return Download(payload, real.operation, real.content_type, real.source_date)
+    for replacement in (b"", b"<ENTITIES/>"):
 
-    with pytest.raises(MalformedListError):
-        refresh(conn, WithoutEntities(sim, "/un/consolidated.xml"), MemorySink("un"))
+        class WithoutEntities(UnConsolidatedFeed):
+            def download(self, replacement: bytes = replacement) -> Download:
+                real = super().download()
+                payload = re.sub(rb"<ENTITIES>.*</ENTITIES>", replacement, real.payload)
+                return Download(payload, real.operation, real.content_type, real.source_date)
+
+        with pytest.raises(MalformedListError):
+            refresh(conn, WithoutEntities(sim, "/un/consolidated.xml"), MemorySink("un"))
     assert conn.execute("SELECT load_id FROM mirror_current").fetchone() == (first,)
 
 

@@ -59,8 +59,8 @@ class UnConsolidatedFeed:
         root = etree.fromstring(download.payload)
         if root.tag != "CONSOLIDATED_LIST":
             raise MalformedListError(f"unexpected root {root.tag}")
-        if root.find("INDIVIDUALS") is None or root.find("ENTITIES") is None:
-            raise MalformedListError("INDIVIDUALS or ENTITIES section missing")
+        if root.find("INDIVIDUALS/INDIVIDUAL") is None or root.find("ENTITIES/ENTITY") is None:
+            raise MalformedListError("INDIVIDUALS or ENTITIES section missing or empty")
         entries = [
             Entry(
                 node.findtext("DATAID") or "",

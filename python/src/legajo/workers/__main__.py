@@ -7,6 +7,7 @@ import psycopg
 import structlog
 
 from legajo.common import logging, telemetry
+from legajo.common.catalog import require_catalogued
 from legajo.common.settings import settings
 from legajo.connector_sdk.contract import Manifest, RawSink
 from legajo.connector_sdk.evidence import S3Sink, s3_client
@@ -38,7 +39,7 @@ def build_registry(http: httpx.Client) -> Registry:
 
     wsaa = WsaaClient(http, f"{config.sim_url}/arca/wsaa", Credentials.load(config.arca_credentials_dir))
     represented = config.arca_represented_cuit
-    return Registry(
+    registry = Registry(
         [
             SystemEcho(),
             ArcaConstancia(http, f"{config.sim_url}/arca/constancia", wsaa, represented),
@@ -52,6 +53,8 @@ def build_registry(http: httpx.Client) -> Registry:
             ar_repet(mirror_connection),
         ]
     )
+    require_catalogued({c for connector in registry.all() for c in connector.manifest.capabilities})
+    return registry
 
 
 def probe_forever(registry: Registry, database_url: str) -> None:
