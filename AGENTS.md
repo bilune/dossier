@@ -53,6 +53,7 @@ change ports.
 | `make test-py-integration` | Python tests against the local stack |
 | `make contracts` / `make contracts-check` | Regenerate the Python models from `contracts/schemas` / fail when they are stale |
 | `make sim` / `make worker` / `make docpipe` | Run the source simulator, connector worker, document pipeline |
+| `make demo` | Four narrated cases end to end against the simulator, on its own database (needs `make up`) |
 | `make synth` | Regenerate the synthetic documents, labels and scenarios in `fixtures/synthetic/` |
 | `make mirrors` | Refresh the bulk-source mirrors from the simulator (`SOURCES="..."` for some) |
 | `make docs-check` | Markdown lint, relative links, ADR records and index, AGENTS.md commands and layout |
