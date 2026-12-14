@@ -56,7 +56,7 @@ class ConnectorResultsJob < ApplicationJob
   # Only a single status about the submission's own CUIT counts; anything else leaves it unknown.
   def status_fact(facts, submission)
     candidates = facts.select { it.field == "entity.status" && it.subject == Fact.subject_key("ar.cuit", submission.tax_id) }
-    candidates.first if candidates.map(&:value).uniq.one?
+    candidates.first if candidates.map(&:value).uniq.size == 1
   end
 
   def evidence(facts)

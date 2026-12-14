@@ -124,17 +124,22 @@ def test_the_result_follows_its_contract(conn: psycopg.Connection[Any]) -> None:
 
 
 class BrokenEcho(SystemEcho):
+    """Returns facts that fail validation ("bad digest") or serialization (undecodable bytes)."""
+
     def fetch(self, req: Request, raw_sink: RawSink) -> Result:
-        return Result(Outcome.OK, facts=[Fact(("system.text", "x"), "system.echo", "x", "not-a-digest")])
+        if req.identifiers[0][1] == "bad digest":
+            return Result(Outcome.OK, facts=[Fact(("system.text", "x"), "system.echo", "x", "not-a-digest")])
+        return Result(Outcome.OK, facts=[Fact(("system.text", "x"), "system.echo", b"\xff", None)])
 
 
 def test_a_result_that_breaks_its_contract_is_classified_and_does_not_block(
     conn: psycopg.Connection[Any],
 ) -> None:
-    enqueue(conn, "system.echo", [["system.text", "broken"]])
-
+    enqueue(conn, "system.echo", [["system.text", "bad digest"]])
+    enqueue(conn, "system.echo", [["system.text", "bad bytes"]])
+    assert run_once(conn, Registry([BrokenEcho()]))
     assert run_once(conn, Registry([BrokenEcho()]))
     enqueue(conn, "system.echo", [["system.text", "hello"]])
     assert run_once(conn, Registry([SystemEcho()]))
 
-    assert [row[2] for row in outcomes(conn)] == ["parse_error", "ok"]
+    assert [row[2] for row in outcomes(conn)] == ["parse_error", "parse_error", "ok"]
