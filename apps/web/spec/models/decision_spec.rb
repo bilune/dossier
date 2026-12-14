@@ -31,9 +31,8 @@ RSpec.describe Decision do
 
   it "refuses to replay with another rule pack version or altered inputs" do
     decision = decide_case
-    other = instance_double(Legajo::RulePack, version: "ar/rules@0.2")
-
-    expect { decision.replay(other) }.to raise_error(Decision::ReplayRefused, /ar\/rules@0.2/)
+    expect { decision.dup.tap { it.rule_pack = "ar/rules@0.2" }.replay }.to raise_error(Decision::ReplayRefused, /ar\/rules@0.2/)
+    expect { decision.dup.tap { it.pack_version = "0.2.0" }.replay }.to raise_error(Decision::ReplayRefused, /0.2.0/)
     decision.checks["business_existence"]["inputs"]["inputs"]["entity.tax_status"]["outcome"] = "not_found"
     expect { decision.replay }.to raise_error(Decision::ReplayRefused, /inputs changed/)
   end

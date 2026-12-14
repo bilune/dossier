@@ -154,4 +154,17 @@ RSpec.describe ConnectorResultsJob do
 
     expect(submission.reload.status).to eq("processing")
   end
+
+  it "collects a case pinned to an undeployed pack version without holding other cases back", :aggregate_failures do
+    complete_task(task, outcome: "ok", status: "active")
+    submission.update_columns(pack_version: "0.0.9")
+    other = create(:submission)
+    SubmissionRun.start!(other)
+    complete_task(tax_status_task(other), outcome: "ok", status: "inactive")
+    complete_other_tasks
+    collect
+
+    expect(task.reload.collected_at).to be_present
+    expect([ submission.reload.status, other.reload.status ]).to eq(%w[processing rejected])
+  end
 end

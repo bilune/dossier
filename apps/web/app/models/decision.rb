@@ -26,7 +26,12 @@ class Decision < ApplicationRecord
 
   # Re-evaluates every check from its recorded inputs and decides again with the recorded policy
   # flag and evaluation time; nothing is read from the live tables.
-  def replay(rule_pack = Legajo::CountryPack.for(submission.country_code, version: pack_version).rule_pack)
+  def replay
+    rule_pack = begin
+      Legajo::CountryPack.for(submission.country_code, version: pack_version).rule_pack
+    rescue Legajo::CountryPack::VersionMismatch => error
+      raise ReplayRefused, error.message
+    end
     raise ReplayRefused, "recorded with #{self.rule_pack}, loaded #{rule_pack.version}" unless rule_pack.version == self.rule_pack
     raise ReplayRefused, "recorded inputs changed" unless self.class.inputs_sha256(checks) == inputs_sha256
 

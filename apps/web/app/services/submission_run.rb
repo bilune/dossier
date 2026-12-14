@@ -22,10 +22,16 @@ module SubmissionRun
   end
 
   # Evaluates every running check whose inputs are settled, then decides once all are completed.
-  # Idempotent: calling it again with nothing new changes nothing.
+  # Idempotent: calling it again with nothing new changes nothing. A case pinned to a pack version
+  # that is no longer deployed is left untouched and reported, so its results still commit and other
+  # cases keep moving; the invariant checker keeps reporting it until someone intervenes.
   def self.advance!(submission)
     submission.with_lock do
-      rule_pack = submission.pinned_pack.rule_pack
+      rule_pack = begin
+        submission.pinned_pack.rule_pack
+      rescue Legajo::CountryPack::VersionMismatch => error
+        next Rails.logger.error("pack_version_mismatch submission=#{submission.public_id} #{error.message}")
+      end
       submission.check_runs.running.order(:check_code).each do |check_run|
         result = CheckEvaluator.call(check_run, rule_pack) or next
         check_run.complete!(outcome: result.evaluation.outcome, reason_code: result.evaluation.reason_code,

@@ -92,6 +92,9 @@ RSpec.describe Legajo::RulePack do
     end
 
     it "names each missing condition", :aggregate_failures do
+      edge = ->(at) { approvable.deep_merge("business_existence" => { "inputs" => connector("entity.tax_status" => [ "ok", [ fact("entity.status", "active", observed_at: at) ] ]) }) }
+      expect([ now + 0.999999, now + 1 ].map { decide(edge.call(it)).blockers }).to eq([ [], [ "authoritative_evidence_missing" ] ])
+
       future = approvable.deep_merge("business_existence" => { "inputs" => connector("entity.tax_status" => [ "ok", [ fact("entity.status", "active", observed_at: now + 3600) ] ]) })
       typeless = approvable.deep_merge("registry_existence" => { "inputs" => connector("entity.registration" => [ "ok", [ fact("entity.type", "SOCIEDAD ANONIMA"), fact("entity.type", nil) ] ]) })
       expect([ future, typeless ].map { decide(it).blockers }).to eq([ [ "authoritative_evidence_missing" ], [ "entity_type_not_supported" ] ])
