@@ -109,6 +109,12 @@ RSpec.describe EntityResolver do
       expect(Person.count).to eq(0)
     end
 
+    it "never resolves a company-prefixed CUIL" do
+      record_document("registro_acciones", lists: { holders: [ { name: "PAMPA SUR", id_type: "cuil", id: "30799900013" } ] })
+
+      expect(Relationship.where(kind: "owner")).to be_empty
+    end
+
     it "links an IGJ officer only through a DNI" do
       public_fact("ar.cuit:30799900013", "entity.officer", { "name" => "PEREYRA JUAN CARLOS", "document_type" => "PASAPORTE",
                                                              "document_number" => "90000001" }, source: "ar_igj")
@@ -128,10 +134,13 @@ RSpec.describe EntityResolver do
       public_fact("ar.dni:90000001", "person.last_name", "PEREYRA", source: "ar_arca_a13")
       record_document("registro_acciones", lists: { holders: [ { name: "JUAN CARLOS PEREYRA", id_type: "cuil", id: "20900000015" } ] })
 
-      own = EntityProfile.for(person("90000001"), tenant_id: submission.tenant_id).identifiers.map(&:subject_key)
-      other = Legajo::TenantScope.within(create(:tenant).id) { EntityProfile.for(person("90000001"), tenant_id: nil).identifiers.map(&:subject_key) }
-      expect(own).to eq(%w[ar.cuil:20900000015 ar.dni:90000001])
-      expect(other).to eq(%w[ar.dni:90000001])
+      other_tenant = create(:tenant)
+      own = EntityProfile.for(person("90000001"), tenant_id: submission.tenant_id)
+      other = EntityProfile.for(person("90000001"), tenant_id: other_tenant.id)
+      under_rls = Legajo::TenantScope.within(other_tenant.id) { person("90000001").identifiers.map(&:subject_key) }
+      expect(own.identifiers.map(&:subject_key)).to eq(%w[ar.cuil:20900000015 ar.dni:90000001])
+      expect([ other.identifiers.map(&:subject_key), other.subjects ]).to eq([ %w[ar.dni:90000001] ] * 2)
+      expect(under_rls).to eq(%w[ar.dni:90000001])
     end
 
     it "relates a corporate holder as a company" do
