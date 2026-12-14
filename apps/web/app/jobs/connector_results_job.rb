@@ -20,7 +20,7 @@ class ConnectorResultsJob < ApplicationJob
     Legajo::Tracing.in_span_from(task.trace_context, "connector_task.collect", "legajo.capability" => task.capability) do
       submission = task.check_run.submission.lock!
       result = task.trusted_result
-      record_facts(task, result) if result
+      EntityResolver.resolve!(record_facts(task, result)) if result
       task.update!(collected_at: Time.current)
       SubmissionRun.advance!(submission)
     end
