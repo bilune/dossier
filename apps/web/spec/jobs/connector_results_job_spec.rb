@@ -20,6 +20,20 @@ RSpec.describe ConnectorResultsJob do
     expect(CheckRun.sole.evidence_refs).to eq([ { "fact_id" => fact.id, "snapshot_sha256" => fact.snapshot_sha256 } ])
   end
 
+  it "indexes each snapshot once, under the connector that fetched it" do
+    complete_task(task, outcome: "ok", status: "active")
+    collect
+    second = create(:submission)
+    SubmissionRun.start!(second)
+    complete_task(ConnectorTask.find_by!(check_run: CheckRun.find_by!(submission: second)), outcome: "ok", status: "active")
+    collect
+
+    expect(SourceSnapshot.sole).to have_attributes(sha256: ConnectorWorkerHelpers::SNAPSHOT, connector: "ar_arca_ci",
+                                                   operation: "getPersona_v2",
+                                                   blob_key: "snapshots/ar_arca_ci/9f/#{ConnectorWorkerHelpers::SNAPSHOT}")
+    expect(Fact.pluck(:snapshot_sha256).uniq).to eq([ ConnectorWorkerHelpers::SNAPSHOT ])
+  end
+
   it "rejects a business the tax authority does not know" do
     complete_task(task, outcome: "not_found")
     collect

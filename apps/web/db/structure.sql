@@ -654,6 +654,22 @@ ALTER SEQUENCE public.solid_queue_semaphores_id_seq OWNED BY public.solid_queue_
 
 
 --
+-- Name: source_snapshots; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.source_snapshots (
+    sha256 character varying NOT NULL,
+    connector character varying NOT NULL,
+    connector_version character varying NOT NULL,
+    operation character varying NOT NULL,
+    content_type character varying NOT NULL,
+    blob_key character varying NOT NULL,
+    fetched_at timestamp with time zone NOT NULL,
+    recorded_at timestamp with time zone NOT NULL
+);
+
+
+--
 -- Name: submissions; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -999,6 +1015,14 @@ ALTER TABLE ONLY public.solid_queue_scheduled_executions
 
 ALTER TABLE ONLY public.solid_queue_semaphores
     ADD CONSTRAINT solid_queue_semaphores_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: source_snapshots source_snapshots_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.source_snapshots
+    ADD CONSTRAINT source_snapshots_pkey PRIMARY KEY (sha256);
 
 
 --
@@ -1532,6 +1556,14 @@ ALTER TABLE ONLY public.webhook_endpoints
 
 
 --
+-- Name: facts fk_rails_955ad4399f; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.facts
+    ADD CONSTRAINT fk_rails_955ad4399f FOREIGN KEY (snapshot_sha256) REFERENCES public.source_snapshots(sha256);
+
+
+--
 -- Name: solid_queue_claimed_executions fk_rails_9cfe4d4944; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1705,6 +1737,7 @@ ALTER TABLE public.webhook_endpoints ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261214000010'),
 ('20261214000009'),
 ('20261214000008'),
 ('20261214000007'),
