@@ -1,0 +1,56 @@
+require "yaml"
+
+module Legajo
+  # A country pack's connector checks and policies, read from country_packs/<country> (c4.md §6.1).
+  class CountryPack
+    DIRECTORY = File.expand_path("../../../../country_packs", __dir__)
+
+    Input = Data.define(:capability, :subject)
+    Policy = Data.define(:id, :version, :checks, :required_documents, :optional_documents, :auto_approve) do
+      def document_types = required_documents + optional_documents
+    end
+
+    class UnknownPolicy < StandardError; end
+
+    attr_reader :country, :version, :checks
+
+    def self.for(country)
+      @packs ||= {}
+      @packs[country] ||= new(country)
+    end
+
+    def initialize(country)
+      @country = country
+      @root = File.join(DIRECTORY, country)
+      @version = read("pack.yaml").fetch("version")
+      @checks = read("checks.yaml").fetch("checks").transform_values do |definition|
+        definition.fetch("inputs").map { Input.new(capability: it.fetch("capability"), subject: it.fetch("subject")) }
+      end.freeze
+      @policies = {}
+    end
+
+    def default_policy_id = "pol_#{country}_default"
+
+    def policy(id = default_policy_id)
+      @policies[id] ||= load_policy(id)
+    end
+
+    private
+
+    def load_policy(id)
+      raise UnknownPolicy, id unless id.match?(/\A[a-z0-9_]+\z/) && File.exist?(path("policies/#{id}.yaml"))
+
+      data = read("policies/#{id}.yaml")
+      policy = Policy.new(id: data.fetch("id"), version: data.fetch("version"), checks: data.fetch("checks"),
+                          required_documents: data.dig("documents", "required"),
+                          optional_documents: data.dig("documents", "optional"), auto_approve: data.fetch("auto_approve"))
+      unknown = policy.checks - checks.keys
+      raise ArgumentError, "policy #{id} names unknown checks: #{unknown.join(', ')}" if unknown.any?
+
+      policy
+    end
+
+    def read(relative) = YAML.safe_load_file(path(relative))
+    def path(relative) = File.join(@root, relative)
+  end
+end

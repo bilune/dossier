@@ -14,6 +14,7 @@ country packs. Every external integration runs against local simulators; nothing
 | `apps/web/` | Rails control plane; see `apps/web/AGENTS.md` |
 | `python/` | Data plane: connectors, source simulator, worker, LLM gateway; see `python/AGENTS.md` |
 | `contracts/` | OpenAPI document of the public API, JSON Schemas of internal payloads, shared examples, capability catalog (`capabilities.json`) |
+| `country_packs/` | Versioned country packs: connector check definitions and policies per country (`ar/`) |
 | `fixtures/synthetic/` | Generated synthetic documents, labels, scenarios and manifest (`make synth`) |
 | `evals/` | Extraction eval thresholds (`thresholds.json`); results land in the ignored `evals/out/` |
 | `infra/` | Postgres init scripts, evidence bucket setup, OpenTelemetry collector config |
