@@ -16,7 +16,7 @@ processors:
       - "\\b\\d{1,2}\\.?\\d{3}\\.?\\d{3}\\b"
     # ADR 0009: values under these keys are masked whatever they contain.
     blocked_key_patterns:
-      - "(?i).*(email|address|phone|api_?key|authorization|token|password|secret|cuit|cuil|dni).*"
+      - "(?i)^(.*\\.)?(email|phone|street_address|postal_address|api_?key|authorization|(access|refresh|id|auth)_token|password|secret|cuit|cuil|dni)$"
     summary: info
   transform/logs:
     log_statements:

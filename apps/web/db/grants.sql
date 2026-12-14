@@ -2,4 +2,5 @@
 -- are applied after every schema load or migration (lib/tasks/grants.rake) and before the test suite.
 -- Idempotent.
 -- tenants and api_keys stay owner-only: authentication runs before the role switch.
+REVOKE ALL ON tenants, api_keys FROM legajo_api;
 GRANT SELECT, INSERT, UPDATE ON submissions TO legajo_api;
