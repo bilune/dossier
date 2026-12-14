@@ -26,20 +26,27 @@ def request_for(connector: Connector, identifier: tuple[str, str]) -> Request:
     )
 
 
-def check_golden_records(connector: Connector) -> None:
+def check_golden_records(connector: Connector, evidence: MemorySink | None = None) -> None:
+    """`evidence` is where the snapshots live when the connector cites stored files (mirrors) instead
+    of writing to the task's sink."""
     records = connector.golden_records()
     assert records, f"{connector.manifest.name} declares no golden records"
     for request, expected in records:
         sink = MemorySink(connector.manifest.version)
         result = connector.fetch(request, sink)
         assert result.outcome is Outcome.OK, (request.identifiers, result)
-        assert {_semantic(f) for f in expected} <= {_semantic(f) for f in result.facts}
-        check_provenance(result.facts, sink)
+        for fact in expected:
+            assert any(_matches(fact, actual) for actual in result.facts), (fact, result.facts)
+        check_provenance(result.facts, evidence or sink)
 
 
-def _semantic(fact: Fact) -> tuple[tuple[str, str], str, str, str]:
-    """A fact without its provenance: subject, field, value and country extensions."""
-    return fact.subject, fact.field, repr(fact.value), repr(sorted(fact.country_ext.items()))
+def _matches(expected: Fact, actual: Fact) -> bool:
+    """Same subject, field and value; the expected country extensions are among the actual ones."""
+    return (expected.subject, expected.field, repr(expected.value)) == (
+        actual.subject,
+        actual.field,
+        repr(actual.value),
+    ) and expected.country_ext.items() <= actual.country_ext.items()
 
 
 def check_provenance(facts: Sequence[Fact], sink: MemorySink) -> None:

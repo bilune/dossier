@@ -21,6 +21,7 @@ dependencies = [
 [project.scripts]
 legajo-sim = "legajo.sim.__main__:main"
 legajo-worker = "legajo.workers.__main__:main"
+legajo-mirrors = "legajo.workers.mirrors:cli"
 legajo-docpipe = "legajo.docpipe.__main__:main"
 
 [dependency-groups]
