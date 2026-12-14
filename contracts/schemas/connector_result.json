@@ -64,13 +64,18 @@
     "Snapshot": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["sha256", "operation", "content_type", "fetched_at", "connector_version"],
+      "required": ["sha256", "operation", "content_type", "fetched_at", "connector_version", "blob_key"],
       "properties": {
         "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "operation": { "type": "string" },
         "content_type": { "type": "string" },
         "fetched_at": { "type": "string", "format": "date-time" },
-        "connector_version": { "type": "string" }
+        "connector_version": { "type": "string" },
+        "blob_key": {
+          "description": "Key of the raw bytes in the evidence bucket.",
+          "type": "string",
+          "minLength": 1
+        }
       }
     }
   }

@@ -76,6 +76,7 @@ class Snapshot:
     content_type: str
     fetched_at: datetime
     connector_version: str
+    blob_key: str
 
 
 @dataclass(frozen=True)

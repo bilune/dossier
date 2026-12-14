@@ -12,7 +12,17 @@ from psycopg.rows import dict_row
 from pydantic import ValidationError
 from pydantic_core import PydanticSerializationError
 
-from legajo.connector_sdk.contract import Connector, Fact, Outcome, Request, Result, ResultScope, Snapshot
+from legajo.connector_sdk.contract import (
+    Connector,
+    Fact,
+    Manifest,
+    Outcome,
+    RawSink,
+    Request,
+    Result,
+    ResultScope,
+    Snapshot,
+)
 from legajo.connector_sdk.memory_sink import MemorySink
 from legajo.connector_sdk.registry import Registry
 from legajo.connector_sdk.resilience import BREAKER_OPEN, Guard
@@ -39,7 +49,16 @@ WHERE id = %s
 tracer = trace.get_tracer("legajo.workers")
 
 
-def run_once(conn: psycopg.Connection[Any], registry: Registry, guard: Guard) -> bool:
+SinkFactory = Callable[[Manifest], RawSink]
+
+
+def memory_sinks(manifest: Manifest) -> RawSink:
+    return MemorySink(manifest.version)
+
+
+def run_once(
+    conn: psycopg.Connection[Any], registry: Registry, guard: Guard, sinks: SinkFactory = memory_sinks
+) -> bool:
     """Claim and run one task; return False when none is pending. A task that cannot run (no
     connector, malformed payload, deadline passed) is completed with a classified outcome, so it
     never blocks the queue."""
@@ -74,7 +93,7 @@ def run_once(conn: psycopg.Connection[Any], registry: Registry, guard: Guard) ->
                     stored = freshness_cache.lookup(conn, connector, request, use)
                     return deserialize(stored) if stored else None
 
-                connector, result, cached = execute(guard, connectors, request, reuse)
+                connector, result, cached = execute(guard, connectors, request, reuse, sinks)
                 name, scope = connector.manifest.name, connector.manifest.result_scope
             span.set_attribute("legajo.cached", cached)
             try:
@@ -96,6 +115,7 @@ def execute(
     connectors: list[Connector],
     request: Request,
     reuse: Callable[[Connector], Result | None] = no_reuse,
+    sinks: SinkFactory = memory_sinks,
 ) -> tuple[Connector, Result, bool]:
     """In registry order, answer from the connector's fresh cached result or call it through the
     guard, moving on while its breaker is open; when no connector answers, report the first one's
@@ -104,7 +124,7 @@ def execute(
     for connector in connectors:
         if cached := reuse(connector):
             return connector, cached, True
-        result = guard.call(connector, request, MemorySink(connector.manifest.version))
+        result = guard.call(connector, request, sinks(connector.manifest))
         if result.error_detail != BREAKER_OPEN:
             return connector, result, False
         first = first or (connector, result, False)
@@ -134,6 +154,7 @@ def serialize(result: Result, scope: ResultScope, cached: bool = False) -> Conne
                 content_type=s.content_type,
                 fetched_at=s.fetched_at,
                 connector_version=s.connector_version,
+                blob_key=s.blob_key,
             )
             for s in result.snapshots
         ],
@@ -157,7 +178,7 @@ def deserialize(stored: ConnectorResult) -> Result:
             for f in stored.facts
         ],
         snapshots=[
-            Snapshot(s.sha256, s.operation, s.content_type, s.fetched_at, s.connector_version)
+            Snapshot(s.sha256, s.operation, s.content_type, s.fetched_at, s.connector_version, s.blob_key)
             for s in stored.snapshots
         ],
     )
