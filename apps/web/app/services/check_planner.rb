@@ -1,20 +1,27 @@
 # Turns the pinned policy and country pack into check runs and connector tasks (c4.md §4.1). A
 # derived check reads documents, so it waits in pending until they settle and is started then.
 module CheckPlanner
+  # What a subject is resolved against: for a derived check, the documents its document checks accepted.
+  Scope = Data.define(:submission, :pack, :check, :documents) do
+    def context = Derivations::Context.new(submission:, documents:, inputs: {}, params: check.params, policy: nil)
+  end
+
   # Each subject gives the identifier lists to ask about, one task each: none when it is unknown.
   SUBJECTS = {
-    "business.tax_id" => ->(submission, _pack) { [ [ [ "ar.cuit", submission.tax_id ] ] ] },
-    "applicant.dni" => lambda { |submission, _pack|
-      dni = Derivations.dni(submission.applicant&.dig("dni"))
-      dni ? [ [ [ "ar.dni", dni ] ] ] : []
+    "business.tax_id" => ->(scope) { [ [ [ "ar.cuit", scope.submission.tax_id ] ] ] },
+    # Asked only when IGJ must corroborate the applicant as an officer, so an IGJ outage leaves alone
+    # the cases that do not need it.
+    "applicant.igj_officer" => lambda { |scope|
+      dni = Derivations.dni(scope.submission.applicant&.dig("dni"))
+      dni && Derivations::ApplicantAuthorization.needs_registry?(scope.context, dni) ? [ [ [ "ar.dni", dni ] ] ] : []
     },
-    "case.entity_name" => lambda { |submission, _pack|
-      name = CasePeople.entity_name(CasePeople.context(submission))
+    "case.entity_name" => lambda { |scope|
+      name = CasePeople.entity_name(scope.context)
       name ? [ [ [ "entity.name", name ] ] ] : []
     },
-    "case.people" => ->(submission, pack) { CasePeople.for(submission, pack).map { [ [ "person.name", it.name ] ] } },
-    "case.people_with_dni" => lambda { |submission, pack|
-      CasePeople.for(submission, pack).map { [ [ "person.name", it.name ], *([ [ "ar.dni", it.dni ] ] if it.dni) ] }
+    "case.people" => ->(scope) { CasePeople.for(scope.context, scope.pack).map { [ [ "person.name", it.name ] ] } },
+    "case.people_with_dni" => lambda { |scope|
+      CasePeople.for(scope.context, scope.pack).map { [ [ "person.name", it.name ], *([ [ "ar.dni", it.dni ] ] if it.dni) ] }
     }
   }.freeze
 
@@ -24,19 +31,21 @@ module CheckPlanner
       if check.documents.any?
         create_check_run!(submission, code, state: "pending")
       else
-        dispatch!(create_check_run!(submission, code, inputs: resolve_inputs(submission, check, pack)))
+        dispatch!(create_check_run!(submission, code, inputs: resolve_inputs(Scope.new(submission:, pack:, check:, documents: {}))))
       end
     end
     document_types(submission, policy).each { create_check_run!(submission, CheckRun.document_code(it)) }
   end
 
-  # Starts a pending derived check once none of its document types has a pending upload; false while
-  # it still waits.
+  # Starts a pending derived check once none of its document types has a pending upload and their
+  # document checks have settled; false while it still waits.
   def self.start_when_ready!(check_run, pack)
     check = pack.checks.fetch(check_run.check_code)
-    return false if check_run.submission.documents.pending.exists?(document_type: check.documents)
+    submission = check_run.submission
+    return false if submission.documents.pending.exists?(document_type: check.documents)
 
-    check_run.start!(inputs: resolve_inputs(check_run.submission, check, pack))
+    documents = CheckEvaluator.evaluated_documents(submission, check.documents) or return false
+    check_run.start!(inputs: resolve_inputs(Scope.new(submission:, pack:, check:, documents:)))
     dispatch!(check_run)
     true
   end
@@ -54,10 +63,11 @@ module CheckPlanner
     policy.required_documents + (policy.optional_documents & submission.documents.distinct.pluck(:document_type))
   end
 
-  def self.resolve_inputs(submission, check, pack)
-    check.inputs.flat_map do |input|
-      SUBJECTS.fetch(input.subject).call(submission, pack).map { { capability: input.capability, identifiers: it } }
-    end
+  # Two subjects can resolve to the same question (two people with one name): it is asked once.
+  def self.resolve_inputs(scope)
+    scope.check.inputs.flat_map do |input|
+      SUBJECTS.fetch(input.subject).call(scope).map { { capability: input.capability, identifiers: it } }
+    end.uniq
   end
 
   def self.create_check_run!(submission, check_code, inputs: [], state: "running")

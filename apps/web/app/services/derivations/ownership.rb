@@ -39,6 +39,8 @@ module Derivations
     end
 
     def self.register_holders(register)
+      return [] unless register
+
       Derivations.list(register, "holders").map do |row|
         scheme = { "dni" => "ar.dni", "cuit" => "ar.cuit", "cuil" => "ar.cuil" }[row["id_type"]]
         key = EntityResolver.primary_key(scheme, row["id"].to_s) if scheme
@@ -110,6 +112,6 @@ module Derivations
         Document.without_content.where(id: facts.filter_map(&:document_id).uniq).map { { "document_id" => it.public_id, "sha256" => it.sha256 } }
       end
     end
-    private_class_method :register_holders, :senior_managing_officials
+    private_class_method :senior_managing_officials
   end
 end

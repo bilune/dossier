@@ -20,9 +20,10 @@ any authority and SHALL be `unverified` without an applicant.
 
 ### Requirement: Partial authority warns
 
-`applicant_authorization` SHALL `warn` with `officer_not_in_registry`, `mandate_expired`,
-`poder_expired`, `poder_insufficient_powers` or `poder_grantor_unverified` when the applicant's
-authority is only partly shown.
+`applicant_authorization` SHALL `warn` with `acta_company_mismatch`, `officer_not_in_registry`,
+`mandate_expired`, `mandate_unverified`, `poder_expired`, `poder_validity_unknown`,
+`poder_insufficient_powers` or `poder_grantor_unverified` when the applicant's authority is only
+partly shown.
 
 #### Scenario: Expired mandate
 

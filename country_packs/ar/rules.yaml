@@ -65,10 +65,16 @@ checks:
         then: [pass]
       - when: { signal: attorney, is: valid }
         then: [pass]
+      - when: { signal: acta, is: mismatch }
+        then: [warn, acta_company_mismatch]
       - when: { signal: officer, is: in_force }
         then: [warn, officer_not_in_registry]
       - when: { signal: officer, is: expired }
         then: [warn, mandate_expired]
+      - when: { signal: officer, is: not_started }
+        then: [warn, mandate_unverified]
+      - when: { signal: officer, is: dates_unknown }
+        then: [warn, mandate_unverified]
       - when: { signal: attorney, is: expired }
         then: [warn, poder_expired]
       - when: { signal: attorney, is: validity_unknown }
