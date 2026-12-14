@@ -6,9 +6,8 @@ module Derivations
   # owners; with none, the officers in force are the senior managing officials.
   module Ownership
     MAX_DEPTH = 5
-    # A corporate holder's known owners must account for its whole capital, give or take rounding;
-    # a holder listed without identifier has no relationship, so it shows up as a shortfall here.
-    COMPLETE_REGISTER = Rational(995, 10)
+    # A corporate holder's known owners must account for its whole capital, give or take rounding.
+    CAPITAL_TOLERANCE = Rational(1, 2)
 
     Holder = Data.define(:key, :name, :percentage) do
       def person? = key&.start_with?("ar.dni:")
@@ -34,7 +33,8 @@ module Derivations
         "incomplete_holders" => walk.incomplete,
         "natural_person_identified" => owners.any? || officials.any?,
         "declaration" => declared.nil? ? "missing" : "present",
-        "declaration_matches" => !declared.nil? && declared.filter_map { Derivations.dni(it["dni"]) }.sort == owners.pluck("dni")
+        "declaration_matches" => !declared.nil? && declared.filter_map { Derivations.dni(it["dni"]) }.sort == owners.pluck("dni"),
+        "supporting_documents" => walk.supporting_documents
       }
     end
 
@@ -54,9 +54,8 @@ module Derivations
       end
     end
 
-    # One traversal of the ownership graph, accumulating each person's share.
     class Walk
-      attr_reader :persons, :foreign, :incomplete
+      attr_reader :persons, :foreign, :incomplete, :supporting_documents
 
       def initialize(tenant_id, foreign_prefixes)
         @tenant_id = tenant_id
@@ -64,6 +63,7 @@ module Derivations
         @persons = Hash.new { |hash, dni| hash[dni] = { share: 0, name: nil } }
         @foreign = []
         @incomplete = []
+        @supporting_documents = []
       end
 
       def call(holders, factor, path, depth)
@@ -79,8 +79,8 @@ module Derivations
           elsif path.include?(holder.key) || depth + 1 >= MAX_DEPTH
             @incomplete << holder.identifier
           else
-            owners = known_owners(holder.key)
-            @incomplete << holder.identifier if owners.sum { it.percentage || 0 } < COMPLETE_REGISTER
+            owners, complete = known_owners(holder)
+            @incomplete << holder.identifier unless complete
             call(owners, share, path + [ holder.key ], depth + 1)
           end
         end
@@ -88,15 +88,26 @@ module Derivations
 
       private
 
-      # The owners listed by the latest document that listed any for the company.
-      def known_owners(key)
-        entity = Entity.find_by(primary_identifier: key) or return []
-        rows = Relationship.visible_to(@tenant_id).where(entity:, kind: "owner").includes(:fact).to_a
-        latest = rows.group_by { it.fact.document_id || it.fact_id }.values.max_by { |group| group.map(&:observed_at).max }
-        Array(latest).map do |row|
-          holder = row.holder_type == "person" ? Person.find(row.holder_id) : Entity.find(row.holder_id)
-          Holder.new(key: holder.primary_identifier, name: row.name, percentage: row.percentage && Rational(row.percentage.to_s))
+      # The owners listed by the latest register the tenant can see for the company, and whether they
+      # are all identified and account for its whole capital. A row without identifier has no
+      # relationship, so it makes the register incomplete.
+      def known_owners(holder)
+        facts = Fact.visible_to(@tenant_id).where(subject: holder.key, field: "entity.owner").to_a
+        latest = facts.group_by { it.document_id || it.id }.values.max_by { |group| group.map(&:observed_at).max }
+        return [ [], false ] unless latest
+
+        @supporting_documents.concat(supporting(latest))
+        rows = Relationship.visible_to(@tenant_id).where(fact_id: latest.map(&:id), kind: "owner").to_a
+        owners = rows.map do |row|
+          node = row.holder_type == "person" ? Person.find(row.holder_id) : Entity.find(row.holder_id)
+          Holder.new(key: node.primary_identifier, name: row.name, percentage: row.percentage && Rational(row.percentage.to_s))
         end
+        total = owners.sum { it.percentage || 0 }
+        [ owners, rows.size == latest.size && (total - 100).abs <= CAPITAL_TOLERANCE ]
+      end
+
+      def supporting(facts)
+        Document.without_content.where(id: facts.filter_map(&:document_id).uniq).map { { "document_id" => it.public_id, "sha256" => it.sha256 } }
       end
     end
     private_class_method :register_holders, :senior_managing_officials

@@ -1,4 +1,4 @@
-# Rule pack ar/rules@0.1 (ADR 0007, argentina.md §1.2 and §2.8). Rules run in order and the first
+# Rule pack ar/rules@0.2 (ADR 0007, argentina.md §1.2 and §2.8). Rules run in order and the first
 # whose conditions hold decides; every list ends with a rule without conditions. A connector input
 # that did not answer leaves its check unverified before any rule runs (ADR 0008).
 #
@@ -7,7 +7,7 @@
 # or alone (any value). Derived checks may also match `signal` with `is` (equal to the value) or alone
 # (present and not empty or false). Document conditions: `document` (missing, failed, rejected), `warning` or
 # `finding` (a code, a list or `any`); a reason of `{matched}` names the code that matched.
-version: ar/rules@0.1
+version: ar/rules@0.2
 
 checks:
   business_existence:

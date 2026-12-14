@@ -6,7 +6,9 @@
 `Derivations`), besides connector `inputs`. Such a check is planned in `pending`. Each
 `SubmissionRun.advance!` first starts the pending checks whose document types have no pending upload:
 it resolves their inputs, stores them, moves them to `running` and dispatches their tasks. The
-evaluator then waits for those tasks, calls the derivation and captures
+evaluator then waits for those tasks and for the document checks of its types, reads exactly the
+document versions those checks evaluated (an upload no check accepted is never read), calls the
+derivation and captures
 `{"kind": "derived", "documents": [...], "inputs": {...}, "signals": {...}}`. Signals are captured,
 so a replay never re-runs a derivation. A connector input that did not answer still leaves the check
 unverified before any rule runs.
@@ -27,8 +29,10 @@ submission's declaration and the policy threshold. Holders come from the registe
 - a DNI holder is a natural person;
 - a CUIT holder with a foreign prefix (`ownership.foreign_cuit_prefixes`) is a foreign company: the
   chain stops there;
-- another CUIT holder is resolved through the owner relationships the tenant can see for that company
-  (#35), taken from the latest document that listed its owners; with none, the chain is incomplete;
+- another CUIT holder is resolved through the latest register the tenant can see for that company
+  (its `entity.owner` facts, #35); the chain is incomplete without one, when a row has no
+  relationship (no identifier), or when the rows do not add up to 100% within half a point. Those
+  registers are cited as `supporting_documents` and join the check's evidence;
 - a holder without identifier or percentage leaves the chain incomplete.
 
 Shares multiply along a path and add across paths, five levels at most; a company already on the path
@@ -44,3 +48,8 @@ Signals: `register` (`extracted` or `missing`), `foreign_owners`, `incomplete_ho
 
 `POST /v1/submissions` accepts `declared_beneficial_owners`: up to 20 `{name, dni}`; absent means no
 declaration. It is stored on the submission and returned by `GET /v1/submissions/{id}`.
+
+## Versions
+
+The pack moves to 0.2.0, the rule pack to `ar/rules@0.2` and `pol_ar_default` to version 2, so runs
+planned with the new check set are distinguishable from earlier ones.

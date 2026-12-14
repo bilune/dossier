@@ -16,7 +16,7 @@ RSpec.describe "POST /v1/submissions/{id}/run" do
     run_submission
 
     assert_response_schema_confirm(202)
-    expect(submission.reload).to have_attributes(status: "processing", policy_id: "pol_ar_default", pack_version: "0.1.0")
+    expect(submission.reload).to have_attributes(status: "processing", policy_id: "pol_ar_default", pack_version: "0.2.0")
     expect(ConnectorTask.pluck(:capability)).to contain_exactly(
       "entity.tax_status", "tax.apocryphal", "entity.registration", "credit.debts", "credit.rejected_checks"
     )

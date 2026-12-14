@@ -451,6 +451,8 @@ components:
             maxLength: 255
           dni:
             type: string
+            minLength: 7
+            maxLength: 8
             pattern: "^[0-9]{7,8}$"
     Submission:
       type: object

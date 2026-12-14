@@ -43,7 +43,8 @@ module SubmissionRun
         next Rails.logger.error("pack_version_mismatch submission=#{submission.public_id} #{error.message}")
       end
       submission.check_runs.waiting.order(:check_code).each { CheckPlanner.start_when_ready!(it, pack) }
-      submission.check_runs.running.order(:check_code).each do |check_run|
+      # Document checks first: a derived check reads the documents they accept.
+      submission.check_runs.running.order(:check_code).sort_by { it.document_type ? 0 : 1 }.each do |check_run|
         result = CheckEvaluator.call(check_run, pack.rule_pack, pack) or next
         check_run.complete!(outcome: result.evaluation.outcome, reason_code: result.evaluation.reason_code,
                             evidence_refs: result.evidence_refs, evaluated_inputs: result.inputs,
@@ -73,10 +74,11 @@ module SubmissionRun
       raise InvalidStatus, "only a submission in pending_rfi can answer an RFI" unless submission.status == "pending_rfi" && rfi
       next expire_rfi!(submission, rfi) && false if rfi.expires_at <= Time.current
 
+      pack = pinned_pack!(submission)
       documents = response_documents(submission, rfi, document_ids)
       rfi.answer!(documents)
-      supersede_failed_uploads!(submission, rfi, documents)
-      replan_checks!(submission, documents.map(&:document_type).uniq)
+      supersede_failed_uploads!(submission, rfi, documents, pack.rule_pack)
+      replan_checks!(submission, pack, documents.map(&:document_type).uniq)
       submission.transition_to!("processing")
       advance!(submission)
       true
@@ -100,6 +102,10 @@ module SubmissionRun
     return false if check_runs.any?(&:next_run_at)
 
     check_runs.reject { it.state == "completed" }.none? { waiting?(submission, it) }
+  rescue Legajo::CountryPack::VersionMismatch => error
+    # advance! leaves such a case alone; reporting it is enough.
+    Rails.logger.error("pack_version_mismatch submission=#{submission.public_id} #{error.message}")
+    false
   end
 
   def self.repair!(submission)
@@ -137,8 +143,7 @@ module SubmissionRun
 
   # The document checks of the answered types run again (an optional type answered for the first time
   # gets one), and every derived check reading one of them waits to be started from the new documents.
-  def self.replan_checks!(submission, types)
-    pack = submission.pinned_pack
+  def self.replan_checks!(submission, pack, types)
     existing = submission.check_runs.where(check_code: types.map { CheckRun.document_code(it) }).to_a
     existing.each(&:restart!)
     (types - existing.map(&:document_type)).each do |type|
@@ -167,15 +172,10 @@ module SubmissionRun
   # Uploads of a multi-document type (DNIs) from before the RFI that fail on their own are set aside
   # when the answer brings new ones of that type; the others keep counting. They were all settled
   # when the case was decided.
-  def self.supersede_failed_uploads!(submission, rfi, documents)
+  def self.supersede_failed_uploads!(submission, rfi, documents, rule_pack)
     types = documents.map(&:document_type).uniq.intersection(Document::MULTI_INSTANCE_TYPES)
     return if types.empty?
 
-    rule_pack = begin
-      submission.pinned_pack.rule_pack
-    rescue Legajo::CountryPack::VersionMismatch => error
-      raise InvalidStatus, error.message
-    end
     types.each do |type|
       earlier = Document.current(submission, type).select { it.created_at < rfi.created_at && it.settled? }
       failed = earlier.select { CheckEvaluator.document_outcome(rule_pack, CheckRun.document_code(type), it) == "fail" }
@@ -183,9 +183,15 @@ module SubmissionRun
     end
   end
 
+  def self.pinned_pack!(submission)
+    submission.pinned_pack
+  rescue Legajo::CountryPack::VersionMismatch => error
+    raise InvalidStatus, error.message
+  end
+
   def self.span_attributes(submission)
     { "legajo.submission_id" => submission.public_id, "legajo.tenant_id" => submission.tenant_id,
       "legajo.country" => submission.country_code }
   end
-  private_class_method :decide!, :waiting?, :replan_checks!, :response_documents, :supersede_failed_uploads!, :span_attributes
+  private_class_method :decide!, :waiting?, :replan_checks!, :response_documents, :supersede_failed_uploads!, :pinned_pack!, :span_attributes
 end
