@@ -79,17 +79,17 @@ def probe_forever(registry: Registry, database_url: str) -> None:
 
 
 def refresh_mirrors_forever(database_url: str) -> None:
-    """Keeps the bulk mirrors inside their maximum age, on its own thread and connection."""
+    """Keeps the bulk mirrors inside their maximum age, on its own thread and connection. The first
+    check waits one period, so a fresh stack's explicit `legajo-mirrors` run never races it."""
+    next_check = time.monotonic() + MIRROR_CHECK_SECONDS
     while True:
+        time.sleep(max(0.0, next_check - time.monotonic()))
+        next_check += MIRROR_CHECK_SECONDS
         try:
             with httpx.Client(timeout=10) as http, psycopg.connect(database_url, autocommit=True) as conn:
-                feeds, sinks = build_feeds(http), evidence_sinks()
-                while True:
-                    refresh_due(conn, feeds, sinks)
-                    time.sleep(MIRROR_CHECK_SECONDS)
+                refresh_due(conn, build_feeds(http), evidence_sinks())
         except Exception:
             log.exception("mirror_schedule_failed")
-            time.sleep(MIRROR_CHECK_SECONDS)
 
 
 def main() -> None:

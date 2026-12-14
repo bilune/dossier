@@ -2,6 +2,7 @@ from collections.abc import Iterable, Iterator
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
+import httpx
 import psycopg
 import pytest
 
@@ -10,7 +11,7 @@ from legajo.connector_sdk.contract import RawSink
 from legajo.connector_sdk.memory_sink import MemorySink
 from legajo.connector_sdk.mirror import Download, Feed, Record
 from legajo.connectors.ar_rns.feed import SOURCE as RNS
-from legajo.workers.mirrors import REFRESH_EVERY, refresh_due
+from legajo.workers.mirrors import REFRESH_EVERY, build_feeds, refresh_due
 
 pytestmark = pytest.mark.integration
 TEST_DATABASE = database_url_from_pg_env("legajo_test")
@@ -82,5 +83,10 @@ def test_a_failed_refresh_keeps_the_load_and_is_retried(conn: psycopg.Connection
     assert failing.downloads == 2
 
 
-def test_every_mirror_has_a_refresh_interval() -> None:
-    assert set(REFRESH_EVERY) == {"ar_arca_apoc", "ar_rns", "ar_igj", "un_sc_list", "us_ofac_sdn", "ar_repet"}
+def test_every_feed_refreshes_at_a_quarter_of_its_maximum_age() -> None:
+    with httpx.Client() as http:
+        assert set(REFRESH_EVERY) == set(build_feeds(http))
+    assert REFRESH_EVERY["ar_rns"] == REFRESH_EVERY["ar_igj"] == timedelta(hours=42)
+    assert {REFRESH_EVERY[s] for s in ("ar_arca_apoc", "un_sc_list", "us_ofac_sdn", "ar_repet")} == {
+        timedelta(hours=12)
+    }
