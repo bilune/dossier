@@ -54,7 +54,6 @@ module Legajo
 
     def default_policy_id = "pol_#{country}_default"
 
-    # Texts of the verification report template.
     def report_texts = @report_texts ||= read("report/es-AR.yml").freeze
 
     def policy(id = default_policy_id)

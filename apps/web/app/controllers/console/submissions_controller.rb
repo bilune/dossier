@@ -22,7 +22,7 @@ module Console
 
     def report
       submission = Submission.lock("FOR SHARE").find_by_public_id!(params[:id])
-      return redirect_to(console_submission_path(submission.public_id), alert: "The case has no decision yet.") if submission.decisions.none?
+      return redirect_to(console_submission_path(submission.public_id), alert: "The case is not decided.") unless VerificationReport.available?(submission)
 
       render html: VerificationReport.render(submission, tenant_id: current_tenant.id)
     end

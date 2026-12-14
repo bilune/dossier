@@ -12,7 +12,8 @@ and there is none: the case data is only reachable through the API and the conso
 - `GET /v1/submissions/{id}/report` returns a printable HTML report in Spanish for a decided case:
   the company's verified data, officers, owners and attorneys, beneficial owners, every check with
   outcome and evidence citations, the decision history, and the rule pack and policy versions.
-- Every statement cites its source (connector and snapshot digest, or document and page) and time.
+- Every statement cites its source (connector and snapshot digest, or document and page) and time;
+  a document fact cites the time its document was extracted.
 - Only verified data appears: a field whose sources disagree is listed by name and left out;
   beneficial owners appear only when the ownership check passed.
 - The template texts live in the country pack (`country_packs/ar/report/es-AR.yml`).

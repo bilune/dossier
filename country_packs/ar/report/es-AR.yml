@@ -1,7 +1,81 @@
 # Verification report template texts (argentina.md §2.9), in Spanish (Argentina). Its sections follow
-# the identification data a regulated customer keeps for a legal person. A field, check or source
-# missing here is shown by its code.
+# the identification data a regulated customer keeps for a legal person. A field, check, source or
+# value missing here is shown by its code.
+locale: es-AR
+time_format: "%d/%m/%Y %H:%M UTC"
+date_format: "%d/%m/%Y"
+number:
+  delimiter: "."
+  separator: ","
 title: Informe de verificación de persona jurídica
+labels:
+  case: Caso
+  reference: referencia
+  tax_id: CUIT
+  status: Estado
+  issued: Emitido
+  policy: Política
+  rule_pack: Reglas
+  pack_version: Paquete de país
+  field: Dato
+  value: Valor
+  source: Fuente y fecha
+  name: Nombre
+  identification: Identificación y detalle
+  ownership: Identificación y participación
+  check: Verificación
+  outcome: Resultado
+  evidence: Evidencia
+  date: Fecha
+  event: Evento
+  document: "Documento: %{type}"
+  page: "p. %{page}"
+  until: "hasta %{date}"
+  share: "%{share}% del capital"
+  indirect: "indirecto a través de %{company}, %{share}% efectivo"
+  indirect_unknown: "indirecto a través de %{company}, participación efectiva desconocida"
+  in_progress: En curso
+sections:
+  entity: 1. Datos de la persona jurídica
+  people: 2. Autoridades, socios y apoderados
+  beneficial_owners: 3. Beneficiarios finales
+  checks: 4. Verificaciones realizadas
+  history: 5. Historial de decisiones
+messages:
+  no_entity: No hay datos verificados de la persona jurídica.
+  excluded: "Datos excluidos porque sus fuentes no coinciden: %{fields}."
+  no_people: No hay autoridades, socios ni apoderados verificados.
+  bo_unverified: La identificación de beneficiarios finales no está verificada.
+  bo_none: Ninguna persona humana alcanza el umbral de titularidad de la política.
+  no_evidence: Sin evidencia citada.
+  footer: >-
+    Informe generado a partir de hechos con fuente y fecha. Solo se incluyen datos verificados; cada
+    dato cita la respuesta de la fuente (huella SHA-256) o el documento y la página de donde se leyó.
+  footer_decision: "Última decisión registrada con %{rule_pack}, huella de insumos %{digest}."
+events:
+  status_changed: "Estado: %{status}"
+  decision: "Decisión automática: %{outcome} (%{basis})"
+  blockers: "motivos: %{blockers}"
+  review: "Revisión de %{reviewer} (%{channel}): %{action}. Motivo: %{reason}"
+  rfi_opened: "Solicitud de información %{rfi}: %{items}"
+  rfi_answered: "Respuesta a la solicitud con %{count} documento(s)"
+  rfi_expired: Solicitud de información vencida
+review_actions:
+  approve: aprobó
+  reject: rechazó
+  request_information: solicitó información
+values:
+  "true": Sí
+  "false": "No"
+  active: Activa
+  inactive: Inactiva
+  unknown: Desconocido
+  normal: Normal (situación 1)
+  special_watch: Con seguimiento especial (situación 2)
+  substandard: Con problemas (situación 3)
+  high_insolvency_risk: Con alto riesgo de insolvencia (situación 4)
+  irrecoverable: Irrecuperable (situación 5)
+  irrecoverable_technical: Irrecuperable por disposición técnica (situación 6)
 statuses:
   pending: Pendiente
   processing: En proceso
@@ -51,6 +125,7 @@ fields:
   entity.authorities_appointed_on: Designación de autoridades
   entity.constancia_issued_on: Emisión de la constancia
   tax.apocryphal: Incluida en la base de apócrifos
+  credit.reported: Informada en la Central de Deudores
   credit.status: Situación crediticia
   credit.total_debt_ars: Deuda total informada (ARS)
   credit.max_days_late: Máximo de días de atraso

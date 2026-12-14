@@ -1,0 +1,12 @@
+<table>
+  <thead><tr><th style="width: 24%"><%= report.text("labels.name") %></th><th style="width: 30%"><%= report.text(heading) %></th><th><%= report.text("labels.source") %></th></tr></thead>
+  <tbody>
+    <% people.each do |person| %>
+      <tr>
+        <td><%= person.name %></td>
+        <td><span class="mono"><%= person.identifier %></span><% if person.detail.present? %><br><%= person.detail %><% end %></td>
+        <td><%= render "reports/citations", report:, citations: person.citations %></td>
+      </tr>
+    <% end %>
+  </tbody>
+</table>

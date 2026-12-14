@@ -1,93 +1,75 @@
-<% submission = @report.submission %>
-<% texts = @report.texts %>
-<% content_for :title, "#{texts['title']} · #{submission.public_id}" %>
+<% report = @report %>
+<% submission = report.submission %>
+<% content_for :title, "#{report.text('title')} · #{submission.public_id}" %>
+<% content_for :lang, report.texts["locale"] %>
 <header>
-  <h1><%= texts["title"] %></h1>
-  <div class="muted">Caso <span class="mono"><%= submission.public_id %></span><% if submission.external_id %> · referencia <%= submission.external_id %><% end %></div>
+  <h1><%= report.text("title") %></h1>
+  <div class="muted"><%= report.text("labels.case") %> <span class="mono"><%= submission.public_id %></span><% if submission.external_id %> · <%= report.text("labels.reference") %> <%= submission.external_id %><% end %></div>
 </header>
 
 <dl class="meta">
-  <div><dt>CUIT</dt><dd><%= submission.tax_id %></dd></div>
-  <div><dt>Estado</dt><dd><%= @report.status_label %></dd></div>
-  <div><dt>Emitido</dt><dd><%= report_time(@report.generated_at) %></dd></div>
-  <div><dt>Política</dt><dd><%= submission.policy_id %></dd></div>
-  <div><dt>Reglas</dt><dd><%= @report.decision&.rule_pack || "–" %></dd></div>
-  <div><dt>Paquete de país</dt><dd><%= submission.pack_version %></dd></div>
+  <div><dt><%= report.text("labels.tax_id") %></dt><dd><%= submission.tax_id %></dd></div>
+  <div><dt><%= report.text("labels.status") %></dt><dd><%= report.label("statuses", submission.status) %></dd></div>
+  <div><dt><%= report.text("labels.issued") %></dt><dd><%= report.time(report.generated_at) %></dd></div>
+  <div><dt><%= report.text("labels.policy") %></dt><dd><%= submission.policy_id %></dd></div>
+  <div><dt><%= report.text("labels.rule_pack") %></dt><dd><%= report.decision&.rule_pack || "–" %></dd></div>
+  <div><dt><%= report.text("labels.pack_version") %></dt><dd><%= submission.pack_version %></dd></div>
 </dl>
 
 <section>
-  <h2>1. Datos de la persona jurídica</h2>
-  <% lines = @report.entity_lines %>
+  <h2><%= report.text("sections.entity") %></h2>
+  <% lines = report.entity_lines %>
   <% if lines.empty? %>
-    <p class="muted">No hay datos verificados de la persona jurídica.</p>
+    <p class="muted"><%= report.text("messages.no_entity") %></p>
   <% else %>
     <table>
-      <thead><tr><th style="width: 24%">Dato</th><th style="width: 30%">Valor</th><th>Fuente y fecha</th></tr></thead>
+      <thead><tr><th style="width: 24%"><%= report.text("labels.field") %></th><th style="width: 30%"><%= report.text("labels.value") %></th><th><%= report.text("labels.source") %></th></tr></thead>
       <tbody>
         <% lines.each do |line| %>
-          <tr><td><%= line.label %></td><td><%= line.value %></td><td><%= render "reports/citations", citations: line.citations %></td></tr>
+          <tr><td><%= line.label %></td><td><%= line.value %></td><td><%= render "reports/citations", report:, citations: line.citations %></td></tr>
         <% end %>
       </tbody>
     </table>
   <% end %>
-  <% if (conflicts = @report.conflicting_fields).any? %>
-    <p class="muted">Datos excluidos porque sus fuentes no coinciden: <%= conflicts.join(", ") %>.</p>
+  <% if (conflicts = report.conflicting_fields).any? %>
+    <p class="muted"><%= report.text("messages.excluded", fields: conflicts.join(", ")) %></p>
   <% end %>
 </section>
 
 <section>
-  <h2>2. Autoridades, socios y apoderados</h2>
-  <% people = @report.people %>
+  <h2><%= report.text("sections.people") %></h2>
+  <% people = report.people %>
   <% if people.empty? %>
-    <p class="muted">No hay autoridades, socios ni apoderados verificados.</p>
+    <p class="muted"><%= report.text("messages.no_people") %></p>
   <% end %>
   <% people.each do |heading, rows| %>
     <h3><%= heading %></h3>
-    <table>
-      <thead><tr><th style="width: 24%">Nombre</th><th style="width: 30%">Identificación y detalle</th><th>Fuente y fecha</th></tr></thead>
-      <tbody>
-        <% rows.each do |person| %>
-          <tr>
-            <td><%= person.name %></td>
-            <td><span class="mono"><%= person.identifier %></span><% if person.detail.present? %><br><%= person.detail %><% end %></td>
-            <td><%= render "reports/citations", citations: person.citations %></td>
-          </tr>
-        <% end %>
-      </tbody>
-    </table>
+    <%= render "reports/people", report:, people: rows, heading: "labels.identification" %>
   <% end %>
 </section>
 
 <section>
-  <h2>3. Beneficiarios finales</h2>
-  <% owners = @report.beneficial_owners %>
+  <h2><%= report.text("sections.beneficial_owners") %></h2>
+  <% owners = report.beneficial_owners %>
   <% if owners.nil? %>
-    <p class="muted">La identificación de beneficiarios finales no está verificada.</p>
+    <p class="muted"><%= report.text("messages.bo_unverified") %></p>
   <% elsif owners.empty? %>
-    <p class="muted">Ninguna persona humana alcanza el umbral de titularidad de la política.</p>
+    <p class="muted"><%= report.text("messages.bo_none") %></p>
   <% else %>
-    <table>
-      <thead><tr><th style="width: 24%">Nombre</th><th style="width: 30%">Identificación y participación</th><th>Fuente y fecha</th></tr></thead>
-      <tbody>
-        <% owners.each do |owner| %>
-          <tr><td><%= owner.name %></td><td><%= owner.identifier %><% if owner.detail %><br><%= owner.detail %><% end %></td>
-            <td><%= render "reports/citations", citations: owner.citations %></td></tr>
-        <% end %>
-      </tbody>
-    </table>
+    <%= render "reports/people", report:, people: owners, heading: "labels.ownership" %>
   <% end %>
 </section>
 
 <section>
-  <h2>4. Verificaciones realizadas</h2>
+  <h2><%= report.text("sections.checks") %></h2>
   <table>
-    <thead><tr><th style="width: 24%">Verificación</th><th style="width: 16%">Resultado</th><th>Evidencia</th></tr></thead>
+    <thead><tr><th style="width: 24%"><%= report.text("labels.check") %></th><th style="width: 16%"><%= report.text("labels.outcome") %></th><th><%= report.text("labels.evidence") %></th></tr></thead>
     <tbody>
-      <% @report.checks.each do |check| %>
+      <% report.checks.each do |check| %>
         <tr>
           <td><%= check.label %><br><span class="mono muted"><%= check.code %></span></td>
           <td><span class="outcome-<%= check.outcome %>"><%= check.outcome_label %></span><% if check.reason_code %><br><span class="mono muted"><%= check.reason_code %></span><% end %></td>
-          <td><% if check.citations.empty? %><span class="muted">Sin evidencia citada.</span><% else %><%= render "reports/citations", citations: check.citations %><% end %></td>
+          <td><% if check.citations.empty? %><span class="muted"><%= report.text("messages.no_evidence") %></span><% else %><%= render "reports/citations", report:, citations: check.citations %><% end %></td>
         </tr>
       <% end %>
     </tbody>
@@ -95,22 +77,18 @@
 </section>
 
 <section>
-  <h2>5. Historial de decisiones</h2>
+  <h2><%= report.text("sections.history") %></h2>
   <table>
-    <thead><tr><th style="width: 22%">Fecha</th><th>Evento</th></tr></thead>
+    <thead><tr><th style="width: 24%"><%= report.text("labels.date") %></th><th><%= report.text("labels.event") %></th></tr></thead>
     <tbody>
-      <% @report.history.each do |event| %>
-        <tr>
-          <td><%= report_time(event[:at]) %></td>
-          <td><%= report_event(event, texts) %></td>
-        </tr>
+      <% report.history.each do |event| %>
+        <tr><td><%= report.time(event[:at]) %></td><td><%= report.event(event) %></td></tr>
       <% end %>
     </tbody>
   </table>
 </section>
 
 <footer>
-  Informe generado a partir de hechos con fuente y fecha. Solo se incluyen datos verificados; cada dato cita la respuesta de la fuente
-  (huella SHA-256) o el documento y la página de donde se leyó.
-  <% if @report.decision %>Última decisión registrada con <%= @report.decision.rule_pack %>, huella de insumos <span class="mono"><%= @report.decision.inputs_sha256.first(16) %></span>.<% end %>
+  <%= report.text("messages.footer") %>
+  <% if report.decision %><%= report.text("messages.footer_decision", rule_pack: report.decision.rule_pack, digest: report.decision.inputs_sha256.first(16)) %><% end %>
 </footer>

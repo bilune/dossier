@@ -5,7 +5,7 @@
 `GET /v1/submissions/{id}/report` SHALL return an HTML report in the pack's language with the
 company's verified data, its officers, owners and attorneys, its beneficial owners, every check with
 outcome and evidence, the decision history, and the rule pack and policy versions; a case without a
-decision SHALL answer 409.
+decision, or being processed again, SHALL answer 409.
 
 #### Scenario: Approved case
 
@@ -20,8 +20,9 @@ decision SHALL answer 409.
 
 ### Requirement: Only verified facts, each with source and time
 
-Every fact in the report SHALL show its source and timestamp, and a field whose sources disagree
-SHALL be left out with only its name listed.
+Every fact in the report SHALL show its source and timestamp, a field whose sources disagree
+SHALL be left out with only its name listed, and nothing read from a document the
+applicant-authorization check could not tie to the company SHALL appear.
 
 #### Scenario: Conflicting sources
 
@@ -32,3 +33,8 @@ SHALL be left out with only its name listed.
 
 - **WHEN** a field was read from a document
 - **THEN** its citation names the document type, its ID, the page and the time it was read
+
+#### Scenario: Acta of another company
+
+- **WHEN** the applicant-authorization check finds that the acta names another company
+- **THEN** the acta's officers do not appear in the report
