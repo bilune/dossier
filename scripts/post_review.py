@@ -24,7 +24,8 @@ MODEL = re.compile(r"^model:\s*(\S+)", re.MULTILINE)
 EFFORT = re.compile(r"^reasoning effort:\s*(\S+)", re.MULTILINE)
 FINDING_MARKER = "<!-- codex-finding -->"
 NO_FINDINGS = "No findings."
-PROSE_FINDING = re.compile(r"^- \[(P[0-3])\] (.+?) — (/\S+):(\d+)(?:-(\d+))?$", re.MULTILINE)
+PROSE_FINDING = re.compile(r"^- \[(P[0-3])\] (.+?) — (/.+?):(\d+)(?:-(\d+))?$", re.MULTILINE)
+PROSE_BULLET = re.compile(r"^- \[P[0-3]\] ", re.MULTILINE)
 FIELD = re.compile(r'^\s*"(title|body|absolute_file_path|start|end|overall_explanation)": ("(?:.*)"|\d+),?$')
 
 
@@ -105,11 +106,15 @@ def parse_lines(response: str) -> dict[str, Any]:
             findings[-1]["code_location"]["absolute_file_path"] = value
         elif findings and key in ("start", "end"):
             findings[-1]["code_location"]["line_range"][key] = value
+    if len(findings) != response.count('"title":'):
+        raise UnparseableReview("some findings in the JSON response could not be read")
     return result
 
 
 def parse_prose(response: str) -> tuple[str, list[dict[str, Any]]]:
     bullets = list(PROSE_FINDING.finditer(response))
+    if len(bullets) != len(PROSE_BULLET.findall(response)):
+        raise UnparseableReview("a finding bullet does not have the '— /path:line' form")
     if not bullets and response.splitlines()[-1] == NO_FINDINGS:
         return response, []
     if not bullets:

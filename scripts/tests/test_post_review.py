@@ -94,6 +94,20 @@ class ParseTest(unittest.TestCase):
         with self.assertRaises(post_review.UnparseableReview):
             post_review.parse('codex\n{\n  "findings": [\n')
 
+    def test_fails_closed_when_a_json_finding_cannot_be_read(self) -> None:
+        one_line = '    {"title": "[P1] X", "body": "say "hi"", "priority": 1},\n'
+        response = UNESCAPED_QUOTE.replace('  "findings": [\n', '  "findings": [\n' + one_line, 1)
+        with self.assertRaises(post_review.UnparseableReview):
+            post_review.parse(response)
+
+    def test_reads_prose_paths_with_spaces(self) -> None:
+        _, findings = post_review.parse(PROSE.replace("scripts/adr.py", "docs/my notes.md"))
+        self.assertEqual(post_review.location(findings[0]), ("docs/my notes.md", 9))
+
+    def test_fails_closed_when_a_prose_bullet_has_no_location(self) -> None:
+        with self.assertRaises(post_review.UnparseableReview):
+            post_review.parse(PROSE.replace(f" — {REPO}/Makefile:3-3", ""))
+
     def test_fails_closed_without_a_findings_list(self) -> None:
         with self.assertRaises(post_review.UnparseableReview):
             post_review.parse('codex\n{\n  "summary": "x"\n}\n')
