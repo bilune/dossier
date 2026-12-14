@@ -20,9 +20,9 @@ SKIPPED_PREFIXES = (".claude/skills/openspec", ".agents/skills/openspec")
 
 def markdown_files() -> list[Path]:
     listed = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "*.md"],
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "*.md"],
         capture_output=True, text=True, check=True,
-    ).stdout.split()  # fmt: skip
+    ).stdout.split("\0")  # fmt: skip
     return [Path(p) for p in listed if Path(p).is_file() and not p.startswith(SKIPPED_PREFIXES)]
 
 
