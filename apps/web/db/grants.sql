@@ -4,8 +4,11 @@
 -- tenants and api_keys stay owner-only: authentication runs before the role switch.
 REVOKE ALL ON tenants, api_keys FROM legajo_api;
 GRANT SELECT, INSERT, UPDATE ON submissions, idempotency_keys TO legajo_api;
--- connector_tasks: the API will enqueue through it once submissions dispatch checks (#6); no access yet.
-REVOKE ALL ON connector_tasks FROM legajo_api;
+-- A run plans check runs and dispatches connector tasks inside the tenant scope (ADR 0020); the
+-- owner-run collector completes them.
+GRANT SELECT, INSERT ON check_runs, connector_tasks TO legajo_api;
+-- Facts are written by owner-run jobs only; the API reads public facts and its own tenant's.
+GRANT SELECT ON facts TO legajo_api;
 -- Webhooks: requests register endpoints and write outbox events and replay deliveries; the owner-run
 -- dispatcher sends them (ADR 0020).
 GRANT SELECT, INSERT ON webhook_endpoints, outbox_events, webhook_deliveries TO legajo_api;

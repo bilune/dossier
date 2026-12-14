@@ -66,6 +66,36 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/submissions/{id}/run:
+    post:
+      operationId: runSubmission
+      summary: Start verification of a pending submission
+      description: >-
+        Moves the submission to processing and dispatches its checks. When the checks are evaluated
+        the submission moves to needs_review, or to rejected when a check fails; each change emits
+        submission.status_updated.
+      parameters:
+        - $ref: "#/components/parameters/SubmissionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: Verification started; the submission is processing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Submission"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The submission is not pending
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
   /v1/webhook_endpoints:
     post:
       operationId: createWebhookEndpoint

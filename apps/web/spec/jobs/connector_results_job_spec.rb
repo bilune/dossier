@@ -1,0 +1,68 @@
+require "rails_helper"
+
+RSpec.describe ConnectorResultsJob do
+  let(:submission) { create(:submission) }
+  let(:task) do
+    SubmissionRun.start!(submission)
+    ConnectorTask.sole
+  end
+
+  def collect = described_class.perform_now
+
+  it "stores the facts with their snapshot and scope, and points the check at them" do
+    complete_task(task, outcome: "ok", status: "active")
+    collect
+
+    fact = Fact.sole
+    expect(fact).to have_attributes(subject: "ar.cuit:30799900013", field: "entity.status", value: "active",
+                                    scope: "public", tenant_id: nil, source: "ar_arca_ci",
+                                    snapshot_sha256: ConnectorWorkerHelpers::SNAPSHOT, connector_task: task)
+    expect(CheckRun.sole.evidence_refs).to eq([ { "fact_id" => fact.id, "snapshot_sha256" => fact.snapshot_sha256 } ])
+  end
+
+  it "rejects a business the tax authority does not know" do
+    complete_task(task, outcome: "not_found")
+    collect
+
+    expect(CheckRun.sole).to have_attributes(outcome: "fail", reason_code: "entity_not_found")
+    expect(submission.reload.status).to eq("rejected")
+  end
+
+  it "rejects an inactive business" do
+    complete_task(task, outcome: "ok", status: "inactive")
+    collect
+
+    expect(submission.reload.status).to eq("rejected")
+  end
+
+  it "leaves the check unverified when the source is down, and the case to a human" do
+    complete_task(task, outcome: "unavailable", result: { scope: "public", facts: [], snapshots: [], error_detail: "deadline_exceeded" })
+    collect
+
+    expect(CheckRun.sole).to have_attributes(outcome: "unverified", reason_code: "source_unavailable")
+    expect(submission.reload.status).to eq("needs_review")
+  end
+
+  it "does not trust a result that breaks its contract" do
+    complete_task(task, outcome: "ok", result: { scope: "public", facts: [ { field: "entity.status" } ] })
+    collect
+
+    expect(Fact.count).to eq(0)
+    expect(CheckRun.sole).to have_attributes(outcome: "unverified", reason_code: "source_error")
+  end
+
+  it "collects each task once" do
+    complete_task(task, outcome: "ok", status: "active")
+    2.times { collect }
+
+    expect(Fact.count).to eq(1)
+    expect(task.reload.collected_at).to be_present
+  end
+
+  it "leaves pending tasks alone" do
+    task
+    collect
+
+    expect(submission.reload.status).to eq("processing")
+  end
+end
