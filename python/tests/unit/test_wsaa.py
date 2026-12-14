@@ -7,10 +7,10 @@ from fastapi.testclient import TestClient
 
 from legajo.connector_sdk.contract import Outcome, Request
 from legajo.connector_sdk.memory_sink import MemorySink
+from legajo.connectors.ar_arca.credentials import Credentials, generate_development
+from legajo.connectors.ar_arca.soap import SoapFault
+from legajo.connectors.ar_arca.wsaa import WsaaClient
 from legajo.connectors.ar_arca_ci.connector import SERVICE, ArcaConstancia
-from legajo.connectors.ar_arca_ci.credentials import Credentials, generate_development
-from legajo.connectors.ar_arca_ci.soap import SoapFault
-from legajo.connectors.ar_arca_ci.wsaa import WsaaClient
 
 
 def test_ticket_is_issued_once_and_cached(sim: TestClient, credentials: Credentials) -> None:

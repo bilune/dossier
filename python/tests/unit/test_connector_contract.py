@@ -1,3 +1,5 @@
+from collections.abc import Callable
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -5,17 +7,6 @@ from legajo.connector_sdk import contract_suite
 from legajo.connector_sdk.contract import Connector, Outcome
 from legajo.connectors.ar_arca_ci.connector import ArcaConstancia
 from legajo.connectors.system_echo import SystemEcho
-
-
-def injector(sim: TestClient, service: str) -> contract_suite.Inject:
-    def inject(failure: str | None, count: int | None) -> None:
-        if failure is None:
-            sim.post("/_control/clear", json={"service": service})  # pyright: ignore[reportUnknownMemberType]
-        else:
-            body = {"service": service, "failure": failure, "count": count}
-            sim.post("/_control/inject", json=body)  # pyright: ignore[reportUnknownMemberType]
-
-    return inject
 
 
 def test_system_echo_passes_the_contract_suite() -> None:
@@ -58,8 +49,10 @@ def test_arca_classifies_injected_failures(
     contract_suite.check_outcome(arca, ("ar.cuit", "30799900013"), Outcome.OK)
 
 
-def test_arca_passes_the_guard_checks(arca: ArcaConstancia, sim: TestClient) -> None:
-    contract_suite.check_guard(arca, ("ar.cuit", "30799900013"), injector(sim, "constancia"))
+def test_arca_passes_the_guard_checks(
+    arca: ArcaConstancia, injector: Callable[[str], contract_suite.Inject]
+) -> None:
+    contract_suite.check_guard(arca, ("ar.cuit", "30799900013"), injector("constancia"))
 
 
 def test_arca_probe_reads_the_dummy_operation(arca: ArcaConstancia) -> None:
