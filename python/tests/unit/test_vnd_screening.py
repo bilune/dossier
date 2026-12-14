@@ -104,9 +104,18 @@ def test_outages_and_rejected_keys_leave_screening_unverified(
         [("person.name", "Maria Benitez"), ("ar.dni", "12a")],
         [("person.name", "Maria Benitez"), ("ar.cuit", "30799900013")],
         [("person.name", "---")],
+        [("person.name", "C. A. F."), ("ar.dni", "90001022")],
         [("person.name", "Carlos Alberto Ferreyra"), ("ar.dni", "90001022"), ("ar.dni", "90009999")],
     ],
-    ids=["no-name", "blank-name", "bad-dni", "unknown-refinement", "punctuation-only", "two-dnis"],
+    ids=[
+        "no-name",
+        "blank-name",
+        "bad-dni",
+        "unknown-refinement",
+        "punctuation-only",
+        "initials-only",
+        "two-dnis",
+    ],
 )
 def test_identifiers_that_do_not_fit_are_invalid(
     vendor: VendorScreening, identifiers: list[tuple[str, str]]
@@ -114,11 +123,12 @@ def test_identifiers_that_do_not_fit_are_invalid(
     assert ask(vendor, PEP, *identifiers).outcome is Outcome.INVALID_INPUT
 
 
-@pytest.mark.parametrize("bad", ['"NaN"', "1e400", "1.5", '"high"'])
+@pytest.mark.parametrize("bad", ['"NaN"', "1e400", "1.5", "-0.1", '"high"'])
 def test_unusable_vendor_scores_are_unreadable(bad: str) -> None:
     def answer(request: httpx.Request) -> httpx.Response:
+        details = '{"category": "legislator"}'
         candidate = (
-            f'{{"id": "X", "dataset": "pep", "name": "Maria Benitez", "score": {bad}, "details": {{}}}}'
+            f'{{"id": "X", "dataset": "pep", "name": "Maria Benitez", "score": {bad}, "details": {details}}}'
         )
         return httpx.Response(200, content=f'{{"candidates": [{candidate}]}}'.encode())
 

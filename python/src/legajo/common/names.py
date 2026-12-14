@@ -5,12 +5,12 @@ name costs little."""
 
 import re
 import unicodedata
-from itertools import permutations
 
 HIT_THRESHOLD = 0.85
 BLOCK = 3
 INITIAL = 0.9
-MAX_EXACT = 7
+# Real names stay far below this; it bounds the pairing's cost on hostile input.
+MAX_TOKENS = 12
 SUFFIX = "~"
 PARTICLES = frozenset({"DE", "DEL", "LA", "LAS", "LOS", "Y", "DA", "DI", "VON", "VAN", "EL"})
 # Legal-form suffixes say nothing about which organization a name is.
@@ -64,12 +64,17 @@ def block_keys(name: str) -> list[str]:
     return sorted({k for key in keys(name) for k in (key[:BLOCK], SUFFIX + key[-BLOCK:])})
 
 
+def matchable(name: str) -> bool:
+    """Whether a name has anything to match on: at least one token longer than an initial."""
+    return any(len(t) > 1 for t in tokens(name))
+
+
 def score(query: str, candidate: str) -> float:
     """Similarity in [0, 1]. Each token of the shorter name pairs with a different token of the longer
     one so that the pairs' total is highest; the average is discounted lightly by how many tokens the
     longer name has left over. A name of initials alone says too little to match anything."""
-    a, b = tokens(query), tokens(candidate)
-    if not a or not b or all(len(t) == 1 for t in a) or all(len(t) == 1 for t in b):
+    a, b = tokens(query)[:MAX_TOKENS], tokens(candidate)[:MAX_TOKENS]
+    if not matchable(query) or not matchable(candidate):
         return 0.0
     shorter, longer = (a, b) if len(a) <= len(b) else (b, a)
     ratios = [[_ratio(x, y) for y in longer] for x in shorter]
@@ -83,24 +88,19 @@ def score(query: str, candidate: str) -> float:
 
 
 def _best_pairing(ratios: list[list[float]], width: int) -> float:
-    """The highest total over one-to-one pairings, exact for names of up to MAX_EXACT tokens and best
-    pair first beyond that, so token order never changes the score of a real name."""
-    rows = range(len(ratios))
-    if width <= MAX_EXACT:
-        return max(
-            sum(ratios[i][j] for i, j in zip(rows, chosen, strict=True))
-            for chosen in permutations(range(width), len(ratios))
-        )
-    pairs = sorted(((ratios[i][j], i, j) for i in rows for j in range(width)), reverse=True)
-    used_rows: set[int] = set()
-    used_columns: set[int] = set()
-    total = 0.0
-    for ratio, i, j in pairs:
-        if i not in used_rows and j not in used_columns:
-            total += ratio
-            used_rows.add(i)
-            used_columns.add(j)
-    return total
+    """The highest total over one-to-one pairings of rows to columns, exact and so independent of
+    token order: a dynamic program over which rows are taken, one column at a time."""
+    rows = len(ratios)
+    best = {0: 0.0}
+    for column in range(width):
+        step = dict(best)
+        for taken, total in best.items():
+            for row in range(rows):
+                if not taken & (1 << row):
+                    key = taken | (1 << row)
+                    step[key] = max(step.get(key, 0.0), total + ratios[row][column])
+        best = step
+    return best.get((1 << rows) - 1, 0.0)
 
 
 def _ratio(a: str, b: str) -> float:

@@ -6,7 +6,7 @@ from typing import Any, cast
 
 import httpx
 
-from legajo.common.names import HIT_THRESHOLD, tokens
+from legajo.common.names import HIT_THRESHOLD, matchable
 from legajo.connector_sdk.contract import (
     Authority,
     Fact,
@@ -136,7 +136,7 @@ class VendorScreening:
 def _query(req: Request) -> dict[str, Any] | None:
     """The name, and the DNI or birth year that narrow it down; None when the identifiers do not fit,
     including a name with nothing to match on and two different values for one refinement."""
-    if not req.identifiers or req.identifiers[0][0] != "person.name" or not tokens(req.identifiers[0][1]):
+    if not req.identifiers or req.identifiers[0][0] != "person.name" or not matchable(req.identifiers[0][1]):
         return None
     query: dict[str, Any] = {"name": req.identifiers[0][1]}
     for scheme, value in req.identifiers[1:]:
