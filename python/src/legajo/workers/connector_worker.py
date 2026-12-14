@@ -106,7 +106,8 @@ def run_once(
             connectors = registry.for_capability(task.capability, task.country) if task else []
             # Rails stores datetimes as UTC in columns without a time zone.
             deadline = row["deadline_at"].replace(tzinfo=UTC)
-            name, scope, cached, per_list = None, ResultScope.TENANT, False, False
+            name, scope, cached = None, ResultScope.TENANT, False
+            lists: list[tuple[str, Outcome, float]] | None = None
             if task is None or not connectors:
                 result = Result(Outcome.INVALID_INPUT, error_detail="no connector or identifiers")
             elif deadline <= datetime.now(UTC):
@@ -127,8 +128,8 @@ def run_once(
                     return deserialize(stored) if stored else None
 
                 if routes_to_all(task.capability):
-                    name, scope, result = execute_all(guard, connectors, request, sinks)
-                    per_list = True
+                    lists = []
+                    name, scope, result = execute_all(guard, connectors, request, sinks, lists)
                 else:
                     connector, result, cached = execute(guard, connectors, request, reuse, sinks)
                     name, scope = connector.manifest.name, connector.manifest.result_scope
@@ -140,8 +141,10 @@ def run_once(
                 payload = serialize(result, scope).model_dump_json()
             span.set_attribute("legajo.outcome", result.outcome.value)
         cursor.execute(COMPLETE, (name, result.outcome.value, payload, row["id"]))
-    if not per_list:
+    if lists is None:
         record(name or "none", row["capability"], result.outcome, time.perf_counter() - started, cached)
+    for list_name, outcome, seconds in lists or []:
+        record(list_name, row["capability"], outcome, seconds)
     return True
 
 
@@ -172,16 +175,22 @@ def execute(
 
 
 def execute_all(
-    guard: Guard, connectors: list[Connector], request: Request, sinks: SinkFactory = memory_sinks
+    guard: Guard,
+    connectors: list[Connector],
+    request: Request,
+    sinks: SinkFactory = memory_sinks,
+    timings: list[tuple[str, Outcome, float]] | None = None,
 ) -> tuple[str, ResultScope, Result]:
     """Calls every connector; the merged answer is ok only when each one answered ok, since a
     screening that skipped a list cannot clear anyone. Never answered from cache. Returns the
-    comma-joined connector names, the narrowest scope and the merged result."""
+    comma-joined connector names, the narrowest scope and the merged result, and appends each list's
+    outcome and duration to `timings`."""
     answers: list[tuple[Connector, Result]] = []
     for connector in connectors:
         started = time.perf_counter()
         answer = guard.call(connector, request, sinks(connector.manifest))
-        record(connector.manifest.name, request.capability, answer.outcome, time.perf_counter() - started)
+        if timings is not None:
+            timings.append((connector.manifest.name, answer.outcome, time.perf_counter() - started))
         answers.append((connector, answer))
     name = ",".join(sorted(c.manifest.name for c in connectors))
     tenant = any(c.manifest.result_scope is ResultScope.TENANT for c in connectors)

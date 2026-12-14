@@ -76,35 +76,6 @@ def test_each_list_passes_the_contract_suite(
         assert connector.probe().healthy
 
 
-def test_screening_counts_and_times_each_list(
-    conn: psycopg.Connection[Any], feeds: list[Feed], lists: list[Connector]
-) -> None:
-    for feed in feeds[:2]:
-        refresh(conn, feed, MemorySink(feed.version))
-    reader = InMemoryMetricReader()
-    meter = MeterProvider(metric_readers=[reader]).get_meter("test")
-
-    with (
-        patch.object(connector_worker, "task_count", meter.create_counter("legajo.connector.tasks")),
-        patch.object(connector_worker, "task_duration", meter.create_histogram("legajo.connector.duration")),
-    ):
-        screen(lists, "person.name", "Héctor Daniel Sosa")
-
-    data = reader.get_metrics_data()
-    assert data
-    (metric,) = [
-        m
-        for r in data.resource_metrics
-        for sc in r.scope_metrics
-        for m in sc.metrics
-        if m.name.endswith("tasks")
-    ]
-    outcomes = sorted(
-        (p.attributes["connector"], p.attributes["outcome"]) for p in metric.data.data_points if p.attributes
-    )
-    assert outcomes == [("ar_repet", "unavailable"), ("un_sc_list", "ok"), ("us_ofac_sdn", "ok")]
-
-
 def test_list_dates_come_from_the_publishers(conn: psycopg.Connection[Any], feeds: list[Feed]) -> None:
     for feed in feeds:
         refresh(conn, feed, MemorySink(feed.version))
@@ -218,6 +189,22 @@ def test_the_guard_opens_on_an_empty_list_and_closes_once_it_loads(
     assert guard.state.breaker(connector.manifest.name).state is BreakerState.CLOSED
 
 
+def metric_points(reader: InMemoryMetricReader, name: str) -> dict[tuple[Any, Any], Any]:
+    """A counter's value or a histogram's count per connector and outcome."""
+    data = reader.get_metrics_data()
+    assert data
+    return {
+        (p.attributes["connector"], p.attributes["outcome"]): getattr(p, "value", None)
+        or getattr(p, "count", None)
+        for r in data.resource_metrics
+        for sc in r.scope_metrics
+        for m in sc.metrics
+        if m.name == name
+        for p in m.data.data_points
+        if p.attributes
+    }
+
+
 def test_the_worker_routes_screening_to_every_registered_list(
     conn: psycopg.Connection[Any], feeds: list[Feed], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -241,8 +228,17 @@ def test_the_worker_routes_screening_to_every_registered_list(
         """,
         (uuid.uuid4(), tenant[0], json.dumps([["person.name", "Hector Daniel Sosa"]]), str(uuid.uuid4())),
     )
-    with httpx.Client() as http:
+    reader = InMemoryMetricReader()
+    meter = MeterProvider(metric_readers=[reader]).get_meter("test")
+    with (
+        httpx.Client() as http,
+        patch.object(connector_worker, "task_count", meter.create_counter("legajo.connector.tasks")),
+        patch.object(connector_worker, "task_duration", meter.create_histogram("legajo.connector.duration")),
+    ):
         assert run_once(conn, build_registry(http), Guard(MemoryState(), sleep=lambda _: None))
+    lists = ["ar_repet", "un_sc_list", "us_ofac_sdn"]
+    assert metric_points(reader, "legajo.connector.tasks") == {(name, "ok"): 1 for name in lists}
+    assert metric_points(reader, "legajo.connector.duration") == {(name, "ok"): 1 for name in lists}
     row = conn.execute("SELECT outcome, connector, result FROM connector_tasks").fetchone()
     assert row is not None
     outcome, connector, result = row

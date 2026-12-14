@@ -28,3 +28,10 @@ def configure(service_name: str, endpoint: str | None) -> None:
         OTLPMetricExporter(endpoint=f"{endpoint}/v1/metrics"), export_interval_millis=METRIC_EXPORT_MILLIS
     )
     metrics.set_meter_provider(MeterProvider(resource=resource, metric_readers=[reader]))
+
+
+def flush_metrics() -> None:
+    """Exports the current metric values now instead of at the next periodic export."""
+    provider = metrics.get_meter_provider()
+    if isinstance(provider, MeterProvider):
+        provider.force_flush()

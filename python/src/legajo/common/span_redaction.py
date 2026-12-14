@@ -1,6 +1,7 @@
 """Spans leave the process only through this exporter (ADR 0009). Request URLs, exception messages
-and status descriptions can carry names or identifiers that no pattern recognises, so they are
-dropped; every other string is masked with the log redaction patterns."""
+and stack traces (which repeat the message) and status descriptions can carry names or identifiers
+that no pattern recognises, so they are dropped; every other string is masked with the log
+redaction patterns."""
 
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -11,7 +12,9 @@ from opentelemetry.trace import Status
 
 from legajo.common.redaction import MASK, redact
 
-DROPPED = frozenset({"url.query", "exception.message", "http.target", "url.full", "http.url"})
+DROPPED = frozenset(
+    {"url.query", "url.full", "http.url", "http.target", "exception.message", "exception.stacktrace"}
+)
 
 
 class RedactingSpanExporter(SpanExporter):
@@ -46,25 +49,17 @@ def redacted(span: ReadableSpan) -> ReadableSpan:
 
 
 def attributes(values: Mapping[str, Any]) -> dict[str, Any]:
-    result = {key: value(key, item) for key, item in values.items() if key not in DROPPED}
+    result = {key: value(item) for key, item in values.items() if key not in DROPPED}
     # A path that matched no route is the caller's raw input.
     if "url.path" in result:
         result["url.path"] = values.get("http.route") or MASK
     return result
 
 
-def value(key: str, item: object) -> object:
-    if key == "exception.stacktrace" and isinstance(item, str):
-        return frames(item)
+def value(item: object) -> object:
     if isinstance(item, str):
         return redact(item)
     if isinstance(item, Sequence):
         items: Sequence[object] = item  # pyright: ignore[reportUnknownVariableType]
         return tuple(redact(i) if isinstance(i, str) else i for i in items)
     return item
-
-
-def frames(stacktrace: str) -> str:
-    """Python ends each traceback, a cause's included, with "Type: message"; keep the indented frame
-    lines only."""
-    return "\n".join(line for line in stacktrace.splitlines() if line.startswith("  "))
