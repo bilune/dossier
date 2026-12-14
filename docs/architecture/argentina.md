@@ -186,7 +186,7 @@ Cross-cutting behaviour, implemented once in the framework:
 - **Cache with per-field freshness.** ARCA status: 24 h. Activities/address: 7 days. Boletín Oficial notices: immutable once published. BCRA: monthly (source updates monthly). Lists: on every list diff.
 - **Circuit breaker per source** (open after N consecutive `unavailable` within a window; half-open probes from `probe()`). When open, the workflow does not wait: the check becomes `unverified` with reason `source_unavailable` and a re-check job is scheduled.
 - **Rate limits and fairness.** Token bucket per source and per tenant, so one customer's backfill of 20,000 merchants cannot starve live onboarding. Backfills go to a low-priority queue.
-- **Retries** with exponential backoff and jitter on transient errors only; task idempotency key = `(submission, check, capability, inputs_hash, run_generation)` as in the C4 dispatcher. Freshness caching is separate and keyed by connector and identifier.
+- **Retries** with exponential backoff and jitter on transient errors only; task idempotency key = `(submission, check, capability, inputs_hash, run_generation)` as in the C4 dispatcher. Freshness caching is separate, keyed by connector, identifier and result scope: public results are shared, tenant-scoped results (vendor lookups under a tenant's contract) are never served to another tenant.
 - **Contract tests with golden records.** Each scraper has fixtures of known entities; a nightly job runs them against production and alerts on parse drift (HTML change) before customers see it.
 
 **ARCA specifics.**
@@ -400,7 +400,7 @@ Argentina-specific fields live in country-scoped JSON on shared objects, not in 
 - **Customer data tests are the dataset.** Early customers share past approved/rejected cases (with their analysts' decisions) under a DPA that allows use for evaluation; 300-500 historical cases is the starting target.
 - **Stratify**: entity type (SA/SRL/SAS), jurisdiction (CABA vs provinces), document quality (native PDF, scan, phone photo), age of company, with/without poder, with corporate owners.
 - **Annotation**: field-level labels on documents by trained annotators (Argentine paralegals), double annotation on 20%, adjudication, inter-annotator agreement tracked per field. If humans agree 92% on "facultades del apoderado", a model claim of 98% is suspicious.
-- **Synthetic supplements** for rare cases (expired mandates, insufficient powers, BO mismatches), clearly flagged and never used to report headline accuracy. A fully synthetic set with known ground truth is what the repo ships for development and CI (`docs/synthetic-data.md`).
+- **Synthetic supplements** for rare cases (expired mandates, insufficient powers, BO mismatches), clearly flagged and never used to report headline accuracy. A fully synthetic set with known ground truth is planned for development and CI.
 - **Public-data cases**: SRL constitutions in the Boletín Oficial give free, real text for extraction of partners, capital and gerentes, useful for bootstrapping before customer data arrives.
 - Store golden sets versioned, PII-protected, in-region if required (§6), with access logged.
 
