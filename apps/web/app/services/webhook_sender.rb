@@ -4,17 +4,26 @@ require "net/http"
 # stale requests by timestamp and dedupe repeated deliveries by event ID.
 module WebhookSender
   TIMEOUT_SECONDS = 10
+  # Net::HTTP's timeouts bound each read, not the whole exchange; this bounds it below the lease.
+  DEADLINE_SECONDS = 30
+  TRANSPORT_ERRORS = [
+    Timeout::Error, SystemCallError, IOError, SocketError, OpenSSL::SSL::SSLError,
+    Net::ProtocolError, Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError
+  ].freeze
 
   def self.call(delivery)
     endpoint = delivery.webhook_endpoint
+    uri = URI.parse(endpoint.url)
+    return delivery.record_failure!(error: "destination_not_allowed") unless WebhookEndpoint.allowed_uri?(uri)
+
     body = delivery.outbox_event.payload.to_json
-    response = post(URI.parse(endpoint.url), body, headers(delivery.outbox_event, endpoint, body))
+    response = Timeout.timeout(DEADLINE_SECONDS) { post(uri, body, headers(delivery.outbox_event, endpoint, body)) }
     if response.is_a?(Net::HTTPSuccess)
       delivery.record_success!(response.code.to_i)
     else
       delivery.record_failure!(code: response.code.to_i)
     end
-  rescue Timeout::Error, SystemCallError, IOError, SocketError, OpenSSL::SSL::SSLError, Net::ProtocolError => error
+  rescue *TRANSPORT_ERRORS => error
     delivery.record_failure!(error: error.class.name)
   end
 
@@ -34,8 +43,8 @@ module WebhookSender
   end
 
   def self.post(uri, body, headers)
-    Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https",
-                                        open_timeout: TIMEOUT_SECONDS, read_timeout: TIMEOUT_SECONDS) do |http|
+    Net::HTTP.start(uri.hostname, uri.port, use_ssl: uri.scheme == "https",
+                                            open_timeout: TIMEOUT_SECONDS, read_timeout: TIMEOUT_SECONDS) do |http|
       http.post(uri.request_uri, body, headers)
     end
   end

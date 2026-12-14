@@ -24,13 +24,13 @@ module Idempotent
 
     digest = OpenSSL::Digest::SHA256.hexdigest([ request.method, request.path, request.raw_post ].join("\n"))
     claimed = IdempotencyKey.claim(tenant: current_tenant, key:, request_digest: digest)
-    return replay(IdempotencyKey.find_by!(tenant: current_tenant, key:), digest) unless claimed
+    return replay_stored(IdempotencyKey.find_by!(tenant: current_tenant, key:), digest) unless claimed
 
     yield
     claimed.update!(response_status: response.status, response_body: response.body)
   end
 
-  def replay(stored, digest)
+  def replay_stored(stored, digest)
     unless stored.request_digest == digest
       return render_error(:unprocessable_content, "idempotency_key_reused", "Idempotency-Key was used for a different request")
     end

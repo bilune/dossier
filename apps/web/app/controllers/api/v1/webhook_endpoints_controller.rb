@@ -3,6 +3,8 @@ module Api
     class WebhookEndpointsController < BaseController
       include RequestContract
 
+      idempotent :create
+
       def create
         body, contract_errors = contract_body("WebhookEndpointCreate")
         return if performed?

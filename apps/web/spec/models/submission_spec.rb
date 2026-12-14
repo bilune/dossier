@@ -33,6 +33,20 @@ RSpec.describe Submission do
       expect(event.payload.dig("data", "submission", "status")).to eq("processing")
     end
 
+    it "records nothing for a transition to the current status" do
+      expect(submission.transition_to!("pending")).to be(false)
+      expect(OutboxEvent.where(event_type: "submission.status_updated")).to be_empty
+    end
+
+    it "reports the status actually replaced when another instance moved it first" do
+      stale = described_class.find(submission.id)
+      submission.transition_to!("processing")
+      stale.transition_to!("needs_review")
+
+      expect(OutboxEvent.where(event_type: "submission.status_updated").order(:created_at).last.payload.dig("data", "previous_status"))
+        .to eq("processing")
+    end
+
     it "rolls back the event with the status change" do
       submission
       expect do

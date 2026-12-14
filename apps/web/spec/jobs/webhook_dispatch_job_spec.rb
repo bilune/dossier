@@ -7,6 +7,16 @@ RSpec.describe WebhookDispatchJob do
 
   def dispatch = described_class.perform_now
 
+  # Recomputes the signature independently of WebhookSender.
+  def signed_event?(request, event)
+    timestamp = request.headers["Legajo-Timestamp"]
+    expected = OpenSSL::HMAC.hexdigest(OpenSSL::Digest.new("SHA256"), endpoint.signing_secret, "#{timestamp}.#{request.body}")
+    timestamp.match?(/\A\d{10}\z/) && (Time.current.to_i - timestamp.to_i).abs < 5 &&
+      request.headers["Legajo-Event-Id"] == event.public_id &&
+      request.headers["Legajo-Signature"] == "v1=#{expected}" &&
+      RequestContract::DOCUMENT.schema("WebhookEvent").valid?(JSON.parse(request.body))
+  end
+
   it "delivers each event signed, with its event ID and a body matching the contract" do
     stub = stub_request(:post, endpoint.url).to_return(status: 200)
     submission
@@ -14,12 +24,7 @@ RSpec.describe WebhookDispatchJob do
     dispatch
 
     event = OutboxEvent.sole
-    expect(stub.with { |request|
-      timestamp = request.headers["Legajo-Timestamp"]
-      request.headers["Legajo-Event-Id"] == event.public_id &&
-        request.headers["Legajo-Signature"] == WebhookSender.signature(endpoint.signing_secret, timestamp, request.body) &&
-        RequestContract::DOCUMENT.schema("WebhookEvent").valid?(JSON.parse(request.body))
-    }).to have_been_requested.once
+    expect(stub.with { |request| signed_event?(request, event) }).to have_been_requested.once
     expect(WebhookDelivery.sole).to have_attributes(status: "delivered", attempts: 1, last_response_code: 200)
   end
 
@@ -74,6 +79,54 @@ RSpec.describe WebhookDispatchJob do
     expect(WebhookSender).to have_received(:call).once
     travel_to(delivery.reload.next_attempt_at + 1.second) { dispatch }
     expect(WebhookSender).to have_received(:call).twice
+  end
+
+  it "records a malformed HTTP answer as a failure and keeps sending the rest" do
+    second = create(:webhook_endpoint, tenant:)
+    stub_request(:post, endpoint.url).to_raise(Net::HTTPBadResponse)
+    stub_request(:post, second.url).to_return(status: 200)
+    submission
+
+    dispatch
+
+    expect(WebhookDelivery.find_by!(webhook_endpoint: endpoint)).to have_attributes(status: "pending", last_error: "Net::HTTPBadResponse")
+    expect(WebhookDelivery.find_by!(webhook_endpoint: second).status).to eq("delivered")
+  end
+
+  it "fails a delivery whose last attempt was abandoned without sending it again" do
+    stub_request(:post, endpoint.url).to_return(status: 200)
+    submission
+    allow(WebhookSender).to receive(:call)
+    dispatch
+    WebhookDelivery.sole.update!(attempts: WebhookDelivery::MAX_ATTEMPTS, next_attempt_at: 1.second.ago)
+
+    dispatch
+
+    expect(WebhookDelivery.sole).to have_attributes(status: "failed", last_error: "lease_expired")
+    expect(WebhookSender).to have_received(:call).once
+  end
+
+  it "drops the late result of a sender whose lease was taken over" do
+    submission
+    allow(WebhookSender).to receive(:call)
+    dispatch
+    stale = WebhookDelivery.sole
+    WebhookDelivery.where(id: stale.id).update_all(attempts: stale.attempts + 1)
+
+    stale.record_success!(200)
+
+    expect(stale.reload.status).to eq("pending")
+  end
+
+  it "delivers to IPv6 loopback endpoints" do
+    ipv6 = create(:webhook_endpoint, tenant:, url: "http://[::1]:8099/hooks")
+    endpoint.update!(disabled_at: Time.current)
+    stub_request(:post, ipv6.url).to_return(status: 204)
+    submission
+
+    dispatch
+
+    expect(WebhookDelivery.sole.status).to eq("delivered")
   end
 
   it "caps the backoff at one hour" do
