@@ -5,7 +5,7 @@ default: &default
   # Document extraction waits on the pipeline over HTTP; its own worker keeps a slow pipeline from
   # holding the threads that collect results, fire timers and send webhooks (ADR 0008).
   workers:
-    - queues: [default]
+    - queues: [default, solid_queue_recurring]
       threads: 3
       processes: 1
       polling_interval: 1

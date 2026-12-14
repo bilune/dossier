@@ -16,7 +16,7 @@ module SubmissionRun
       Legajo::Tracing.tracer.in_span("verification.run", attributes: span_attributes(submission)) do
         pack = Legajo::CountryPack.for(submission.country_code)
         policy = pack.policy
-        submission.update!(policy_id: policy.id, pack_version: pack.version)
+        submission.update!(policy_id: policy.id, pack_version: pack.version, reference_date: Date.current)
         submission.transition_to!("processing")
         CheckPlanner.plan!(submission, pack:, policy:)
         advance!(submission)

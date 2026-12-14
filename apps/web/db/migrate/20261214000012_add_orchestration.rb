@@ -6,6 +6,8 @@ class AddOrchestration < ActiveRecord::Migration[8.1]
       t.string :policy_id
       t.string :pack_version
       t.datetime :repaired_at
+      # Expiry findings are relative to this date, fixed when the run starts.
+      t.date :reference_date
     end
 
     add_column :connector_tasks, :run_generation, :integer, null: false, default: 1
@@ -39,6 +41,10 @@ class AddOrchestration < ActiveRecord::Migration[8.1]
     reversible do |direction|
       direction.up do
         execute <<~SQL
+          UPDATE check_runs SET inputs = planned.inputs
+          FROM (SELECT check_run_id, jsonb_agg(DISTINCT jsonb_build_object('capability', capability, 'identifiers', identifiers)) AS inputs
+                FROM connector_tasks WHERE check_run_id IS NOT NULL GROUP BY check_run_id) planned
+          WHERE planned.check_run_id = check_runs.id;
           ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
           CREATE POLICY tenant_isolation ON documents TO legajo_api
             USING (tenant_id::text = current_setting('app.tenant_id', true))

@@ -17,6 +17,8 @@ RSpec.describe DocumentCheck do
   it "fails a file of another type than declared and warns on an unclassified one" do
     expect(described_class.evaluate([ build(:document, :extracted, warnings: %w[type_mismatch]) ])).to eq(evaluation("fail", "document_type_mismatch"))
     expect(described_class.evaluate([ build(:document, :extracted, warnings: %w[unclassified]) ])).to eq(evaluation("warn", "document_unclassified"))
+    expect(described_class.evaluate([ build(:document, :extracted, warnings: %w[unclassified], findings: %w[poder_expired]) ]))
+      .to eq(evaluation("fail", "poder_expired"))
   end
 
   it "gives the worst outcome of several uploads" do

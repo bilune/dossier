@@ -13,7 +13,7 @@ module DocpipeClient
 
   Answer = Data.define(:status, :validation, :extraction)
 
-  def self.call(document, as_of: Date.current)
+  def self.call(document, as_of:)
     Timeout.timeout(DEADLINE_SECONDS) do
       validation = validate(document) or next
       next Answer.new("rejected", validation, nil) if validation["status"] == "rejected"
