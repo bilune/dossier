@@ -1,0 +1,39 @@
+## ADDED Requirements
+
+### Requirement: Open an RFI
+
+A decision with RFI items, no hard fact and RFI rounds left under the policy SHALL be `pending_rfi`.
+The run SHALL open an RFI with those items and an expiry from the policy, then move the case to
+`pending_rfi`, so `submission.status_updated` carries the RFI. An analyst SHALL be able to open one
+on a case in `needs_review`. A case SHALL have at most one open RFI.
+
+#### Scenario: Expired poder
+
+- **WHEN** a run completes with `document_poder` failing on `poder_expired` and no hard fact
+- **THEN** the case moves to `pending_rfi`, and the webhook carries item `rfi.poder_expired`
+
+#### Scenario: Rounds exhausted
+
+- **WHEN** the case has already had the policy's maximum number of RFIs
+- **THEN** the decision is `needs_review`
+
+### Requirement: Answer an RFI
+
+`POST /v1/submissions/{id}/rfi_responses` SHALL answer the open RFI with documents of the requested
+types uploaded after it opened. It SHALL restart only the document checks of those types and return
+the case to `processing`. It SHALL answer `409` outside `pending_rfi` and `422` for an unknown,
+older or unrequested document.
+
+#### Scenario: New poder
+
+- **WHEN** the client uploads a valid poder and answers with its ID
+- **THEN** only `document_poder` runs again, and the case is decided again
+
+### Requirement: Expire an RFI
+
+An open RFI past its expiry SHALL be marked `expired`, and the case SHALL move to `needs_review`.
+
+#### Scenario: No answer
+
+- **WHEN** the expiry passes without an answer
+- **THEN** the RFI is `expired` and the case is in `needs_review`
