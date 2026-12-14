@@ -88,6 +88,11 @@ RSpec.describe "Review console" do
     expect(response.body).to include("<mark id=\"cited\">PAMPA SUR SRL</mark>", "Open PDF at page 1")
     get "/console/documents/#{document.public_id}?fact=#{fact.id}&page=1&start=0&end=12"
     expect(response.body).to include("<mark id=\"cited\">PAMPA SUR SRL</mark>")
+  end
+
+  it "serves the PDF itself" do
+    document = create(:document, :extracted, submission:)
+    sign_in
     get "/console/documents/#{document.public_id}/file"
     expect(response.media_type).to eq("application/pdf")
   end
