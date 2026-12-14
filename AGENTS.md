@@ -47,10 +47,19 @@ make bootstrap     # pinned tools from mise.toml, git hooks from lefthook.yml
 4. Check off `tasks.md` and archive the change in the same branch.
 5. `make ci`, then `make pr TITLE="type(scope): subject" BODY=tmp/pr-body.md` with the body written
    from `.github/pull_request_template.md`.
-6. `make review`; fix each finding in a follow-up commit or reply to it on the PR explaining why it is
-   declined. Findings outside the diff get one PR comment containing `<!-- codex-response head=<sha> -->`.
-   A new commit needs a new `make ci` and `make review`.
+6. `make review`, then triage each finding (rules below). Findings outside the diff get one PR comment
+   containing `<!-- codex-response head=<sha> -->`.
 7. `make merge`.
+
+### Review rounds
+
+- At most two Codex rounds per PR: the first covers the branch, the second (`make review` again) only
+  the commits made since the first. `make review` refuses a third round.
+- Fix in the PR only correctness bugs, contract or ADR violations, security or PII issues and broken
+  checks. Reply to everything else in one line: declined, or deferred with an issue number.
+- After the second round, `make merge` accepts its review on an ancestor of the head when the later
+  commits only answer its findings, as long as every finding has a reply.
+- Tooling problems found in review that the PR does not need go into their own small PR.
 
 `main` only changes through merged PRs: the pre-push hook refuses direct pushes, and `make pr` and
 `make merge` refuse to run unless `make ci` passed on the exact commit and the PR gate passes.
@@ -68,7 +77,8 @@ make bootstrap     # pinned tools from mise.toml, git hooks from lefthook.yml
   `apps/web/db/migrate`, `python/src`, `contracts`, `country_packs`), carry an OpenSpec change that
   passes `openspec validate --all --strict`, with every task checked and the change archived before
   merge, or state `No-Spec: <reason>`.
-- Merge needs a Codex review of the PR head with every finding answered.
+- Merge needs a Codex review of the PR head (or, after two rounds, of an ancestor) with every finding
+  answered.
 
 ## Where decisions and knowledge live
 
