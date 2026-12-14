@@ -21,7 +21,8 @@ characters.
 
 `POST /v1/webhook_endpoints` SHALL register an absolute `http` or `https` URL for the caller's
 tenant and answer `201` with the endpoint ID (`whe_...`) and a signing secret, which is returned
-only in this response. Other URLs SHALL answer `422` with a field error on `url`.
+only in this response and its idempotent replay. Other URLs SHALL answer `422` with a field error on
+`url`.
 
 #### Scenario: Valid URL
 
@@ -32,6 +33,22 @@ only in this response. Other URLs SHALL answer `422` with a field error on `url`
 
 - **WHEN** a client posts a URL without an `http` or `https` scheme
 - **THEN** the API answers `422` with a field error on `url`
+
+### Requirement: Webhook destinations stay local
+
+Because every integration runs locally, an endpoint's host SHALL be `localhost`, a loopback address,
+a name under the reserved `.test` domain or a host listed in `LEGAJO_WEBHOOK_ALLOWED_HOSTS`, compared
+case-insensitively. Deliveries SHALL re-check the host and SHALL NOT use a proxy from the environment.
+
+#### Scenario: Non-local host
+
+- **WHEN** a client posts `{"url": "https://hooks.example.com/legajo"}`
+- **THEN** the API answers `422` with a field error on `url`
+
+#### Scenario: Local host in another spelling
+
+- **WHEN** a client posts `{"url": "http://LOCALHOST:8080/hooks"}`
+- **THEN** the API answers `201`
 
 ### Requirement: Signed webhook delivery
 

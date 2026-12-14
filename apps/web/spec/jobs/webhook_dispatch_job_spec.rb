@@ -129,6 +129,15 @@ RSpec.describe WebhookDispatchJob do
     expect(WebhookDelivery.sole.status).to eq("delivered")
   end
 
+  it "connects directly, ignoring any proxy in the environment" do
+    submission
+    allow(Net::HTTP).to receive(:start).and_return(Net::HTTPOK.new("1.1", "200", "OK"))
+
+    dispatch
+
+    expect(Net::HTTP).to have_received(:start).with("hooks.example.test", 443, nil, nil, nil, nil, hash_including(use_ssl: true))
+  end
+
   it "caps the backoff at one hour" do
     expect((1..3).map { WebhookDelivery.backoff(it) }).to eq([ 10.seconds, 20.seconds, 40.seconds ])
     expect(WebhookDelivery.backoff(20)).to eq(1.hour)

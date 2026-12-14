@@ -42,9 +42,11 @@ module WebhookSender
     }
   end
 
+  # The nil proxy address keeps deliveries off any proxy set in the environment, which could carry a
+  # payload outside the local stack.
   def self.post(uri, body, headers)
-    Net::HTTP.start(uri.hostname, uri.port, use_ssl: uri.scheme == "https",
-                                            open_timeout: TIMEOUT_SECONDS, read_timeout: TIMEOUT_SECONDS) do |http|
+    options = { use_ssl: uri.scheme == "https", open_timeout: TIMEOUT_SECONDS, read_timeout: TIMEOUT_SECONDS }
+    Net::HTTP.start(uri.hostname, uri.port, nil, nil, nil, nil, options) do |http|
       http.post(uri.request_uri, body, headers)
     end
   end

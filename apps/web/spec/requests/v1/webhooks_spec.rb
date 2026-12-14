@@ -13,6 +13,14 @@ RSpec.describe "Webhook endpoints and event replay" do
       expect(response.parsed_body["secret"]).to eq(WebhookEndpoint.sole.signing_secret)
     end
 
+    it "accepts loopback and .test hosts in any spelling" do
+      [ "http://LOCALHOST:8080/x", "https://hooks.EXAMPLE.TEST/x", "http://127.0.0.2/x", "http://[0:0:0:0:0:0:0:1]:9/x" ].each do |url|
+        post "/v1/webhook_endpoints", params: { url: }.to_json, headers: headers
+
+        expect(response).to have_http_status(:created), url
+      end
+    end
+
     it "rejects URLs that are not http or https, not parseable or not local" do
       [ "ftp://hooks.example.test", "mailto:test", "http://localhost:0/x", "https://hooks.example.com/x" ].each do |url|
         post "/v1/webhook_endpoints", params: { url: }.to_json, headers: headers
@@ -25,10 +33,14 @@ RSpec.describe "Webhook endpoints and event replay" do
 
     it "returns the original endpoint for a repeated Idempotency-Key" do
       body = { url: "https://hooks.example.test/legajo" }.to_json
-      2.times { post "/v1/webhook_endpoints", params: body, headers: headers.merge("Idempotency-Key" => "key-1") }
+      post "/v1/webhook_endpoints", params: body, headers: headers.merge("Idempotency-Key" => "key-1")
+      original = response.body
+      post "/v1/webhook_endpoints", params: body, headers: headers.merge("Idempotency-Key" => "key-1")
 
       expect(response).to have_http_status(:created)
-      expect(response.parsed_body["id"]).to eq(WebhookEndpoint.sole.public_id)
+      assert_response_schema_confirm(201)
+      expect(response.body).to eq(original)
+      expect(response.parsed_body["secret"]).to eq(WebhookEndpoint.sole.signing_secret)
     end
 
     it "keeps the URL out of the logs" do
