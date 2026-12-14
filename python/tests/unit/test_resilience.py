@@ -136,3 +136,46 @@ def test_only_one_caller_wins_the_half_open_move() -> None:
     assert state.try_half_open("a", timedelta(seconds=30), later)
     assert not state.try_half_open("a", timedelta(seconds=30), later)
     assert state.try_half_open("a", timedelta(seconds=30), later + timedelta(seconds=30))
+
+
+def test_a_throttled_tenant_never_spends_the_connector_bucket() -> None:
+    connector = Scripted("a", limits=Limits(rate_per_sec=2, tenant_rate_per_sec=1, max_attempts=1))
+    subject = guard()
+    outcomes = [subject.call(connector, request("noisy"), MemorySink("1")).outcome for _ in range(5)]
+    assert outcomes == [Outcome.OK] + [Outcome.RATE_LIMITED] * 4
+    assert subject.call(connector, request("quiet"), MemorySink("1")).outcome is Outcome.OK
+
+
+def test_a_late_success_never_closes_an_open_breaker() -> None:
+    state = MemoryState()
+    state.record_failure("a", threshold=1, now=NOW)
+    state.record_success("a")
+    assert state.breaker("a").state is BreakerState.OPEN
+
+
+def test_a_local_deadline_from_the_connector_is_not_a_source_failure() -> None:
+    state = MemoryState()
+    connector = Scripted("a", limits=Limits(max_attempts=1))
+    connector.fetch = lambda req, raw_sink: Result(Outcome.UNAVAILABLE, error_detail="deadline_exceeded")  # type: ignore[method-assign]
+    guard(state).call(connector, request(), MemorySink("1"))
+    assert state.breaker("a").consecutive_failures == 0
+
+
+def test_a_locally_denied_attempt_leaves_the_half_open_trial_to_others() -> None:
+    state = MemoryState()
+    connector = Scripted("a", limits=Limits(max_concurrency=1, max_attempts=1))
+    state.record_failure("a", threshold=1, now=NOW - timedelta(minutes=1))
+    state.acquire_slot("a", 1)
+    assert guard(state).call(connector, request(), MemorySink("1")).error_detail == BULKHEAD_FULL
+    assert state.breaker("a").state is BreakerState.OPEN
+    state.release_slot("a", 0)
+    assert guard(state).call(connector, request(), MemorySink("1")).outcome is Outcome.OK
+    assert state.breaker("a").state is BreakerState.CLOSED
+
+
+def test_bucket_timestamps_never_move_backwards() -> None:
+    state = MemoryState()
+    later = NOW + timedelta(milliseconds=500)
+    assert state.take_token("k", 2, later)
+    assert state.take_token("k", 2, NOW)
+    assert not state.take_token("k", 2, later)

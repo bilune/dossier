@@ -5,15 +5,19 @@
 For each attempt, up to `limits.max_attempts`:
 
 1. Deadline passed: `unavailable` (`deadline_exceeded`), no call.
-2. Breaker open and its open period not over: `unavailable` (`breaker_open`), no call and no retry.
-   Open period over: the first caller moves it to half-open and runs `probe()`; a healthy probe lets
-   that caller make a trial call, an unhealthy one re-opens it. Other callers short-circuit while it
-   is half-open.
-3. Token from the connector bucket and the tenant bucket, else `rate_limited`
-   (`local_rate_limit`).
-4. A bulkhead slot, else `unavailable` (`bulkhead_full`).
-5. The call. `unavailable` from the connector counts as a breaker failure (it covers timeouts, 5xx
-   and SOAP faults); `ok` and `not_found` close the breaker; other outcomes leave it alone.
+2. Breaker open (or half-open) within its open period: `unavailable` (`breaker_open`), no call and
+   no retry.
+3. A bulkhead slot, else `unavailable` (`bulkhead_full`).
+4. A token from the tenant bucket, then from the connector bucket, else `rate_limited`
+   (`local_rate_limit`). The tenant bucket goes first so a throttled tenant never spends the
+   connector's tokens.
+5. Breaker open past its open period: the first caller moves it to half-open and runs `probe()`; a
+   healthy probe lets that caller make the trial call, an unhealthy one re-opens it. Local denials
+   come before this step, so they never take the trial from another caller.
+6. Deadline re-checked, then the call. `unavailable` from the source counts as a breaker failure (it
+   covers timeouts, 5xx and SOAP faults), except a connector's own `deadline_exceeded`; `ok` and
+   `not_found` close a closed or half-open breaker, never an open one (a late success must not skip
+   the probe); other outcomes leave it alone.
 
 Retryable outcomes (`unavailable`, `rate_limited`) are retried after a full-jitter delay,
 `uniform(0, min(2 s, 0.2 s * 2^(attempt-1)))`, unless the delay would cross the deadline. Local
