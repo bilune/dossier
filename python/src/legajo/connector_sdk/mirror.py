@@ -208,8 +208,9 @@ class Mirror:
         req: Request,
         kind: str,
         keys: Sequence[str],
-        answer: Callable[[Load, list[dict[str, Any]]], Sequence[Fact]],
+        answer: Callable[[Load, list[dict[str, Any]]], Sequence[Fact] | None],
     ) -> Result:
+        """`answer` turns the matching records into facts, or None when the key is not in the list."""
         try:
             load, records = self._read(req.deadline, lambda conn: find(conn, self.source, kind, keys))
         except DeadlineExceededError:
@@ -224,8 +225,10 @@ class Mirror:
         if refusal := self._refusal(load):
             return refusal
         assert load is not None
-        facts = [_cite(fact, load) for fact in answer(load, records)]
-        return Result(Outcome.OK, facts=facts, snapshots=[load.snapshot])
+        facts = answer(load, records)
+        if facts is None:
+            return Result(Outcome.NOT_FOUND, snapshots=[load.snapshot])
+        return Result(Outcome.OK, facts=[_cite(fact, load) for fact in facts], snapshots=[load.snapshot])
 
     def probe(self) -> Health:
         started = time.monotonic()
