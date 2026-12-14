@@ -20,6 +20,18 @@ module Legajo
     config.generators.system_tests = nil
     config.generators.test_framework = :rspec
 
+    # Set here rather than in an initializer so every framework component inherits the redacting
+    # logger and Mission Control reads its credentials before the engine initializes.
+    unless Rails.env.test?
+      require_relative "../lib/legajo/redactor"
+      require_relative "../lib/legajo/json_log_formatter"
+      config.logger = ActiveSupport::TaggedLogging.new(
+        ActiveSupport::Logger.new($stdout).tap { |logger| logger.formatter = Legajo::JsonLogFormatter.new }
+      )
+    end
+    config.mission_control.jobs.http_basic_auth_user = "jobs"
+    config.mission_control.jobs.http_basic_auth_password = ENV.fetch("LEGAJO_JOBS_PASSWORD", nil)
+
     config.x.repository_root = Rails.root.join("../..").expand_path
   end
 end

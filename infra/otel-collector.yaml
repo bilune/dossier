@@ -13,14 +13,17 @@ processors:
     allow_all_keys: true
     blocked_values:
       - "\\b(20|23|24|27|30|33|34)-?\\d{8}-?\\d\\b"
-      - "\\b\\d{2}\\.?\\d{3}\\.?\\d{3}\\b"
+      - "\\b\\d{1,2}\\.?\\d{3}\\.?\\d{3}\\b"
+    # ADR 0009: values under these keys are masked whatever they contain.
+    blocked_key_patterns:
+      - "(?i).*(email|address|phone|api_?key|authorization|token|password|secret|cuit|cuil|dni).*"
     summary: info
   transform/logs:
     log_statements:
       - context: log
         statements:
           - replace_pattern(body, "\\b(20|23|24|27|30|33|34)-?\\d{8}-?\\d\\b", "****")
-          - replace_pattern(body, "\\b\\d{2}\\.?\\d{3}\\.?\\d{3}\\b", "****")
+          - replace_pattern(body, "\\b\\d{1,2}\\.?\\d{3}\\.?\\d{3}\\b", "****")
 
 exporters:
   otlp/lgtm:
