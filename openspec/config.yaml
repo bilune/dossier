@@ -9,7 +9,7 @@ context: |
 
 rules:
   proposal:
-    - Start with a line "Issue: #<number>" naming the GitHub issue the change implements.
+    - "Start with a line 'Issue: #<number>' naming the GitHub issue the change implements."
     - State what is out of scope.
   tasks:
     - Each task is small enough to finish and verify in one commit.
