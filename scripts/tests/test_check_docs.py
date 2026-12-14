@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import check_docs  # noqa: E402
 
-TARGET = """# Guide
+TARGET = """# [Guide](index.md)
 
 ## Run `make up` first
 
@@ -34,6 +34,12 @@ class BrokenLinksTest(unittest.TestCase):
     def test_accepts_existing_files_and_headings(self) -> None:
         text = "[a](guide.md) [b](guide.md#run-make-up-first) [c](guide.md#notes-1) [d](#top)\n\n# Top\n"
         self.assertEqual(self.problems(text), [])
+
+    def test_derives_anchors_from_visible_heading_text(self) -> None:
+        self.assertEqual(self.problems("[a](guide.md#guide)\n"), [])
+
+    def test_rejects_a_missing_target_in_a_link_with_a_title(self) -> None:
+        self.assertEqual(len(self.problems('[a](missing.md "Missing")\n')), 1)
 
     def test_rejects_a_missing_heading(self) -> None:
         self.assertEqual(len(self.problems("[a](guide.md#missing)\n")), 1)

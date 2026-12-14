@@ -71,6 +71,11 @@ class AdrCheckTest(unittest.TestCase):
         self.write("0001-x.md", record("0001").replace("# 0001 Use a thing", "# Wrong\n\n## 0001 Use a thing"))
         self.assertTrue(any("first H1" in e for e in adr.errors()))
 
+    def test_ignores_h1_lines_inside_code_fences(self) -> None:
+        text = record("0001").replace("# 0001 Use a thing", "# Wrong\n\n```\n# 0001 Example\n```")
+        self.write("0001-x.md", text)
+        self.assertTrue(any("first H1" in e for e in adr.errors()))
+
     def test_new_refuses_while_numbering_has_a_gap(self) -> None:
         self.write("0001-x.md", record("0001"))
         self.write("0003-y.md", record("0003"))
