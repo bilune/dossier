@@ -210,7 +210,9 @@ def test_page_texts_are_what_spans_point_into() -> None:
     document = (SYNTHETIC / "documents" / "30799900021-estatuto.pdf").read_bytes()
     pages = httpx.Client.post(client, "/documents/pages", content=document).json()["pages"]
     field = run(document, "estatuto").fields["legal_name"]
-    assert field.page is not None and field.start is not None and field.end is not None
+    assert field.page is not None
+    assert field.start is not None
+    assert field.end is not None
     text = next(p["text"] for p in pages if p["number"] == field.page)
     assert fold(str(field.value)) in fold(text[field.start : field.end])
     refused = httpx.Client.post(client, "/documents/pages", content=b"not a pdf")
