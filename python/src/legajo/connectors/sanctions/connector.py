@@ -4,7 +4,7 @@ from typing import Any
 
 import psycopg
 
-from legajo.common.names import HIT_THRESHOLD, block_keys, score
+from legajo.common.names import HIT_THRESHOLD, block_keys, matchable, score
 from legajo.connector_sdk.contract import (
     Authority,
     Fact,
@@ -49,7 +49,7 @@ class SanctionsList:
 
     def fetch(self, req: Request, raw_sink: RawSink) -> Result:
         scheme, name = req.identifiers[0] if len(req.identifiers) == 1 else ("", "")
-        query_keys = block_keys(name) if scheme in self.manifest.input_schemes else []
+        query_keys = block_keys(name) if scheme in self.manifest.input_schemes and matchable(name) else []
         if req.capability != CAPABILITY or not query_keys:
             return Result(Outcome.INVALID_INPUT, error_detail="identifier does not fit the capability")
         wanted = "individual" if scheme == "person.name" else "entity"

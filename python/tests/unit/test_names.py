@@ -1,6 +1,6 @@
 import pytest
 
-from legajo.common.names import HIT_THRESHOLD, block_keys, keys, phonetic, score, tokens
+from legajo.common.names import HIT_THRESHOLD, block_keys, keys, matchable, phonetic, score, tokens
 
 
 def test_tokens_drop_accents_punctuation_particles_and_legal_forms() -> None:
@@ -67,3 +67,9 @@ def test_token_order_and_initials_as_written_do_not_change_the_score() -> None:
     assert score("H. Sosa", "SOSA, Hector Danilo") == score("E. Sosa", "SOSA, Ernesto Danilo")
     assert score("H. Sosa", "SOSA, Hector Danilo") >= HIT_THRESHOLD
     assert score("R. Q.", "RAMIRO QUINTANA") == 0.0
+
+
+def test_long_names_pair_tokens_independently_of_order() -> None:
+    a = score("C. Celina Lopez Perez", "Clara Celia Maria Ana Lopez Perez Diaz Soto")
+    assert a == score("C. Celina Lopez Perez", "Celia Clara Maria Ana Lopez Perez Diaz Soto")
+    assert not matchable("C. A. F.")
