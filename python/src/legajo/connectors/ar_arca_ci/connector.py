@@ -1,4 +1,3 @@
-import time
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
@@ -16,8 +15,16 @@ from legajo.connector_sdk.contract import (
     Result,
     ResultScope,
 )
-from legajo.connectors.ar_arca_ci.soap import RateLimitedError, SoapError, SoapFault, TransportError, call
-from legajo.connectors.ar_arca_ci.wsaa import WsaaClient
+from legajo.connector_sdk.deadline import DeadlineExceededError, budget
+from legajo.connectors.ar_arca.soap import (
+    RateLimitedError,
+    SoapError,
+    SoapFault,
+    TransportError,
+    call,
+    dummy_health,
+)
+from legajo.connectors.ar_arca.wsaa import WsaaClient
 
 SERVICE = "ws_sr_constancia_inscripcion"
 NAMESPACE = "http://a5.soap.ws.server.puc.sr/"
@@ -26,16 +33,8 @@ TICKET_REJECTED = "Token invalido"
 CALL_TIMEOUT_SECONDS = 10.0
 
 
-class DeadlineExceededError(Exception):
-    pass
-
-
 def _budget(deadline: datetime) -> float:
-    """Timeout for the next call: what is left of the deadline, capped per call."""
-    remaining = (deadline - datetime.now(UTC)).total_seconds()
-    if remaining <= 0:
-        raise DeadlineExceededError
-    return min(remaining, CALL_TIMEOUT_SECONDS)
+    return budget(deadline, CALL_TIMEOUT_SECONDS)
 
 
 class ArcaConstancia:
@@ -102,17 +101,7 @@ class ArcaConstancia:
         return Result(Outcome.OK, facts=facts, snapshots=[snapshot])
 
     def probe(self) -> Health:
-        started = time.monotonic()
-        try:
-            response = call(self._http, self._url, f'<a5:dummy xmlns:a5="{NAMESPACE}"/>').root
-        except (TransportError, SoapError, RateLimitedError) as error:
-            return Health(False, int((time.monotonic() - started) * 1000), type(error).__name__)
-        servers = [response.findtext(f".//{name}") for name in ("appserver", "authserver", "dbserver")]
-        return Health(
-            all(s == "OK" for s in servers),
-            int((time.monotonic() - started) * 1000),
-            "/".join(map(str, servers)),
-        )
+        return dummy_health(self._http, self._url, NAMESPACE)
 
     def golden_records(self) -> Sequence[tuple[Request, Sequence[Fact]]]:
         subject = ("ar.cuit", "30799900013")

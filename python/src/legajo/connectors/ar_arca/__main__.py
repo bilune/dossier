@@ -1,7 +1,7 @@
 """Writes the development WSAA certificate the connector signs with and the simulator trusts."""
 
 from legajo.common.settings import settings
-from legajo.connectors.ar_arca_ci.credentials import generate_development
+from legajo.connectors.ar_arca.credentials import generate_development
 
 
 def main() -> None:

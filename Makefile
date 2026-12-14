@@ -154,7 +154,7 @@ test-py-integration: ## Python tests against the local stack (needs make up and 
 
 .PHONY: sim
 sim: ## Run the source simulator on :8090 (creates the development ARCA certificate)
-	$(PY) env $(ARCA_DEV) python -m legajo.connectors.ar_arca_ci
+	$(PY) env $(ARCA_DEV) python -m legajo.connectors.ar_arca
 	$(PY) env $(ARCA_DEV) legajo-sim
 
 .PHONY: worker
