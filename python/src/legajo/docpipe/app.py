@@ -1,20 +1,25 @@
-"""Document pipeline service: instant validation and classification of uploads."""
+"""Document pipeline service: instant validation, classification and extraction of uploads."""
 
 import hashlib
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, Query, Request
+from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 
 from legajo.common.settings import Settings, settings
+from legajo.contracts.document_extraction import DocumentExtraction
 from legajo.contracts.document_validation import DocumentValidation
+from legajo.docpipe import extract as extraction
 from legajo.docpipe import intake
 from legajo.docpipe.fake_models import RESPONDERS
 from legajo.llm.fake import FakeProvider
 from legajo.llm.provider import Provider
 from legajo.llm.replay import ReplayProvider
 
-DeclaredType = Literal[
+DocumentType = Literal[
     "constancia_inscripcion_arca",
     "estatuto",
     "acta_designacion_autoridades",
@@ -22,6 +27,25 @@ DeclaredType = Literal[
     "poder",
     "dni",
 ]
+
+
+@dataclass(frozen=True)
+class Upload:
+    sha256: str
+    data: bytes  # the whole body, or its first MAX_BYTES + 1 bytes when oversized
+    oversized: bool
+
+
+async def bounded_body(request: Request) -> Upload:
+    """The request body, buffered only up to the size limit; past it the rest is hashed and dropped."""
+    digest = hashlib.sha256()
+    body = bytearray()
+    size = 0
+    async for chunk in request.stream():
+        digest.update(chunk)
+        size += len(chunk)
+        body.extend(chunk[: max(0, intake.MAX_BYTES + 1 - len(body))])
+    return Upload(digest.hexdigest(), bytes(body), size > intake.MAX_BYTES)
 
 
 def provider_from(config: Settings) -> Provider:
@@ -39,20 +63,37 @@ def create_app(provider: Provider) -> FastAPI:
 
     @app.post("/documents/validate")
     async def validate(  # pyright: ignore[reportUnusedFunction]
-        request: Request, declared_type: Annotated[DeclaredType | None, Query()] = None
+        request: Request, declared_type: Annotated[DocumentType | None, Query()] = None
     ) -> DocumentValidation:
-        """Validates and classifies the PDF sent as the request body. The body is buffered only up to the
-        size limit; past it the rest is hashed and dropped. Parsing runs off the event loop."""
-        digest = hashlib.sha256()
-        body = bytearray()
-        size = 0
-        async for chunk in request.stream():
-            digest.update(chunk)
-            size += len(chunk)
-            body.extend(chunk[: max(0, intake.MAX_BYTES + 1 - len(body))])
-        if size > intake.MAX_BYTES:
-            return intake.oversized(digest.hexdigest(), bytes(body), declared_type)
-        return await run_in_threadpool(intake.validate, bytes(body), declared_type, provider)
+        """Validates and classifies the PDF sent as the request body. Parsing runs off the event loop."""
+        upload = await bounded_body(request)
+        if upload.oversized:
+            return intake.oversized(upload.sha256, upload.data, declared_type)
+        return await run_in_threadpool(intake.validate, upload.data, declared_type, provider)
+
+    @app.post(
+        "/documents/extract",
+        response_model=DocumentExtraction,
+        responses={422: {"model": DocumentValidation}},
+    )
+    async def extract(  # pyright: ignore[reportUnusedFunction]
+        request: Request,
+        document_type: Annotated[DocumentType, Query()],
+        as_of: Annotated[date | None, Query()] = None,
+    ) -> DocumentExtraction | JSONResponse:
+        """Extracts the fields of a PDF of the given type; an upload intake rejects answers 422 with
+        the intake's errors. Expiry findings are relative to `as_of`, today by default."""
+        upload = await bounded_body(request)
+        if upload.oversized:
+            rejection = intake.oversized(upload.sha256, upload.data, None)
+        else:
+            rejection = await run_in_threadpool(intake.rejection, upload.data)
+        if rejection is not None:
+            return JSONResponse(rejection.model_dump(mode="json"), status_code=422)
+        reference = as_of or datetime.now(UTC).date()
+        return await run_in_threadpool(
+            extraction.extract, upload.data, upload.sha256, document_type, provider, reference
+        )
 
     return app
 

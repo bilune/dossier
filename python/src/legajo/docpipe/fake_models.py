@@ -4,6 +4,8 @@ of the prompt, written against the synthetic documents' wording."""
 import re
 from typing import Any
 
+from legajo.docpipe import values
+from legajo.docpipe.schemas import SCHEMAS
 from legajo.llm.provider import Prompt
 
 TITLES = (
@@ -26,4 +28,127 @@ def classify(prompt: Prompt) -> dict[str, Any]:
     return {"document_type": min(found)[1], "confidence": 0.97}
 
 
-RESPONDERS = {"classify": classify}
+def words(pattern: str) -> re.Pattern[str]:
+    """A pattern whose spaces match any whitespace, since text layers wrap lines anywhere."""
+    return re.compile(pattern.replace(" ", r"\s+"), re.MULTILINE)
+
+
+FIELD_PATTERNS: dict[str, dict[str, tuple[re.Pattern[str], ...]]] = {
+    "constancia_inscripcion_arca": {
+        "cuit": (words(r"CUIT:? (?P<v>\d{2}-\d{8}-\d)"),),
+        "legal_name": (words(r"Denominación: (?P<v>[^\n]+)$"), words(r"certifica que (?P<v>[\s\S]+?), CUIT")),
+        "legal_form": (words(r"Forma jurídica: (?P<v>[^\n]+)$"), words(r"forma jurídica (?P<v>[A-Z ]+?),")),
+        "tax_status": (words(r"Estado de la clave: (?P<v>[A-Z]+)"), words(r"estado de clave (?P<v>[A-Z]+)")),
+        "fiscal_address": (words(r"Domicilio fiscal: (?P<v>[^\n]+?)\.?$"),),
+        "main_activity": (
+            words(r"Actividad principal: (?P<v>[\s\S]+?)\n(?:Fecha de emisión|Constancia emitida)"),
+        ),
+        "issued_on": (
+            words(r"Fecha de emisión: (?P<v>[\d/]+)"),
+            words(r"emitida el (?P<v>\d+ de \w+ de \d{4})"),
+        ),
+    },
+    "dni": {
+        "last_name": (words(r"Apellido / Surname: (?P<v>[^\n]+)$"),),
+        "first_name": (words(r"Nombre / Name: (?P<v>[^\n]+)$"),),
+        "sex": (words(r"Sexo / Sex: (?P<v>[MFX])"),),
+        "copy": (words(r"Ejemplar: (?P<v>[A-Z])"),),
+        "birth_date": (words(r"Date of birth: (?P<v>\d{2} [A-Z]{3} \d{4})"),),
+        "issued_on": (words(r"Date of issue: (?P<v>\d{2} [A-Z]{3} \d{4})"),),
+        "expires_on": (words(r"Date of expiry: (?P<v>\d{2} [A-Z]{3} \d{4})"),),
+        "document_number": (words(r"Documento / Document: (?P<v>[\d.]+)"),),
+        "procedure_number": (words(r"Trámite N° (?P<v>\d+)"),),
+    },
+    "estatuto": {
+        "legal_name": (
+            words(r"se denomina (?P<v>[\s\S]+?) y tiene"),
+            words(r"denominación (?P<v>[\s\S]+?) queda"),
+        ),
+        "legal_form": (
+            words(r"una (?P<v>sociedad [\s\S]+?), con sede"),
+            words(r"se denomina (?P<v>[\s\S]+?) y tiene"),
+        ),
+        "legal_address": (words(r"(?:domicilio legal|sede social) en (?P<v>[\s\S]+?)\.$"),),
+        "jurisdiction": (words(r"Jurisdicción: (?P<v>[^\n]+?)\.$"),),
+        "registry": (words(r"inscripta en (?P<v>[\s\S]+?) bajo el número"),),
+        "registration_number": (words(r"bajo el número (?P<v>\d+)"),),
+        "registered_on": (words(r"bajo el número \d+ el (?P<v>\d+ de \w+ de \d{4})"),),
+        "capital_amount": (words(r"capital social es de \$ (?P<v>[\d.]+)"),),
+        "share_count": (words(r"representado por (?P<v>[\d.]+) (?:cuotas|acciones)"),),
+        "par_value": (words(r"valor nominal \$ (?P<v>[\d.]+)"),),
+        "mandate_years": (words(r"dura (?P<v>\d+) ejercicios"),),
+        "representation": (words(r"corresponde a (?P<v>[\s\S]+?)\.$"),),
+    },
+    "acta_designacion_autoridades": {
+        "legal_name": (words(r"(?:socios|accionistas) de (?P<v>[\s\S]+?) (?:y resuelven|designan)"),),
+        "meeting_on": (
+            words(r"A los (?P<v>\d+ días del mes de \w+ de \d{4})"),
+            words(r"Fecha de la reunión: (?P<v>[\d/]+)"),
+        ),
+    },
+}
+LIST_PATTERNS: dict[str, dict[str, tuple[re.Pattern[str], ...]]] = {
+    "acta_designacion_autoridades": {
+        "officers": (
+            words(
+                r"^(?P<role>[A-Z][A-Z ]+): (?P<name>[A-ZÁÉÍÓÚÑ ]+?), DNI (?P<dni>[\d.]+), mandato del "
+                r"(?P<mandate_start>[\d/]+) al (?P<mandate_end>[\d/]+)"
+            ),
+            words(
+                r"Cargo: (?P<role>[^\n]+)\nNombre: (?P<name>[^\n]+)\nDocumento: DNI (?P<dni>[\d.]+)\n"
+                r"Inicio del mandato: (?P<mandate_start>[\d/]+)\n"
+                r"Vencimiento del mandato: (?P<mandate_end>[\d/]+)"
+            ),
+        )
+    },
+}
+
+
+def canonical(kind: str, raw: str) -> str | int | float | None:
+    """The value a careful model would answer for the text it read."""
+    text = " ".join(raw.split())
+    match kind:
+        case "date":
+            found = values.dates(text)
+            return found[0].isoformat() if found else None
+        case "integer":
+            found = values.numbers(text)
+            return int(found[0]) if found else None
+        case "number":
+            found = values.numbers(text)
+            return found[0] if found else None
+        case "cuit" | "digits":
+            return values.digits(text) or None
+        case "legal_form":
+            return values.legal_form(text)
+        case _:
+            return text
+
+
+def answer(kind: str, match: re.Match[str], group: str, page: int) -> dict[str, Any]:
+    return {"value": canonical(kind, match.group(group)), "page": page, "quote": match.group(0)}
+
+
+def extract(prompt: Prompt) -> dict[str, Any]:
+    document_type = str(prompt.input["document_type"])
+    pages = [str(p) for p in prompt.input["pages"]]
+    schema = SCHEMAS[document_type]
+    fields: dict[str, Any] = {}
+    for name, kind in schema.fields.items():
+        for pattern in FIELD_PATTERNS[document_type][name]:
+            found = next(((n, m) for n, text in enumerate(pages, 1) if (m := pattern.search(text))), None)
+            if found:
+                fields[name] = answer(kind, found[1], "v", found[0])
+                break
+    lists: dict[str, list[dict[str, Any]]] = {}
+    for name, kinds in schema.lists.items():
+        lists[name] = [
+            {field: answer(kind, match, field, number) for field, kind in kinds.items()}
+            for pattern in LIST_PATTERNS[document_type][name]
+            for number, text in enumerate(pages, 1)
+            for match in pattern.finditer(text)
+        ]
+    return {"fields": fields, "lists": lists}
+
+
+RESPONDERS = {"classify": classify, "extract": extract}
