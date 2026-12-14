@@ -1,11 +1,12 @@
-# A case's timeline: status changes (as announced), decisions with each check's outcome, and RFIs.
+# A case's timeline: status changes (as announced), decisions with each check's outcome, reviewer
+# decisions and RFIs.
 module SubmissionHistorySerializer
-  # Same-instant events keep the order they happen in: an answer, then the decision, its RFI and the
-  # status it leads to.
-  ORDER = %w[rfi_answered rfi_expired decision rfi_opened status_changed].freeze
+  # Same-instant events keep the order they happen in: an answer, then the decision or review, its RFI
+  # and the status it leads to.
+  ORDER = %w[rfi_answered rfi_expired decision review rfi_opened status_changed].freeze
 
   def self.call(submission)
-    events = status_changes(submission) + decisions(submission) + rfis(submission)
+    events = status_changes(submission) + decisions(submission) + reviews(submission) + rfis(submission)
     { data: events.sort_by { [ it[:at], ORDER.index(it[:type]) ] }.map { it.merge(at: it[:at].utc.iso8601(6)) } }
   end
 
@@ -23,6 +24,13 @@ module SubmissionHistorySerializer
     end
   end
 
+  def self.reviews(submission)
+    submission.reviews.order(:created_at).map do |review|
+      { type: "review", at: review.created_at, action: review.action, reason: review.reason, reviewer: review.reviewer,
+        channel: review.channel, rfi_id: review.rfi&.public_id }.compact
+    end
+  end
+
   def self.rfis(submission)
     submission.rfis.order(:created_at).flat_map do |rfi|
       [
@@ -32,5 +40,5 @@ module SubmissionHistorySerializer
       ].compact
     end
   end
-  private_class_method :status_changes, :decisions, :rfis
+  private_class_method :status_changes, :decisions, :reviews, :rfis
 end

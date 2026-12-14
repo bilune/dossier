@@ -186,6 +186,43 @@ paths:
           $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/Unprocessable"
+  /v1/submissions/{id}/status:
+    put:
+      operationId: decideSubmission
+      summary: Record the customer's final decision on a submission waiting for review
+      description: >-
+        Approves or rejects a submission in needs_review with a reason, recorded as a review in
+        its history, and emits submission.status_updated. Pending re-checks are cancelled.
+      parameters:
+        - $ref: "#/components/parameters/SubmissionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmissionStatusUpdate"
+      responses:
+        "200":
+          description: The submission is approved or rejected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Submission"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The submission is not in needs_review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
   /v1/submissions/{id}/checks:
     get:
       operationId: listChecks
@@ -211,7 +248,7 @@ paths:
         - $ref: "#/components/parameters/SubmissionId"
       responses:
         "200":
-          description: Status changes, decisions and RFIs in time order
+          description: Status changes, decisions, reviews and RFIs in time order
           content:
             application/json:
               schema:
@@ -771,7 +808,7 @@ components:
             properties:
               type:
                 type: string
-                enum: [status_changed, decision, rfi_opened, rfi_answered, rfi_expired]
+                enum: [status_changed, decision, review, rfi_opened, rfi_answered, rfi_expired]
               at:
                 type: string
                 format: date-time
@@ -800,6 +837,16 @@ components:
                 pattern: "^rfi_[0-9a-f]{32}$"
               opened_by:
                 type: string
+              action:
+                type: string
+                enum: [approve, reject, request_information]
+              reason:
+                type: string
+              reviewer:
+                type: string
+              channel:
+                type: string
+                enum: [console, api]
               items:
                 type: array
                 items:
@@ -1054,6 +1101,23 @@ components:
           items:
             type: string
             pattern: "^doc_[0-9a-f]{32}$"
+    SubmissionStatusUpdate:
+      type: object
+      additionalProperties: false
+      required: [status, reason]
+      properties:
+        status:
+          type: string
+          enum: [approved, rejected]
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        reviewer:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Who decided; defaults to api.
     SubmissionStatus:
       type: string
       enum: [pending, processing, needs_review, pending_rfi, approved, rejected]
