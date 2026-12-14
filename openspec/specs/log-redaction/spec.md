@@ -39,9 +39,9 @@ before exporting them, as a second line of defence.
 
 ### Requirement: Spans redacted before export
 
-The web application SHALL mask CUIT, CUIL and DNI numbers in span names, attributes and events and
-SHALL replace URL query strings before spans leave the process; the document pipeline and workers
-SHALL put no identifiers or names on spans.
+The web application and the Python services SHALL mask CUIT, CUIL and DNI numbers in span names,
+attributes and events, and SHALL drop URL query strings, unmatched request paths and exception
+messages, before spans leave the process.
 
 #### Scenario: A query names a person
 
@@ -52,3 +52,8 @@ SHALL put no identifiers or names on spans.
 
 - **WHEN** a submission runs and its documents are extracted
 - **THEN** no exported span contains the company's CUIT or its officers' DNIs or names
+
+#### Scenario: An error quotes its input
+
+- **WHEN** a request fails with an exception whose message contains a name
+- **THEN** the exported span records the exception type without the message
