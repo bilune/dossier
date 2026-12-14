@@ -66,6 +66,31 @@ RSpec.describe "/v1/submissions" do
       expect(response.parsed_body["tax_id"]).to eq("30799900013")
     end
 
+    it "reports contract and domain errors together" do
+      create_submission(country_code: "zz", tax_id: 30_799_900_013)
+
+      codes = response.parsed_body.dig("error", "fields").to_h { |f| [ f["field"], f["code"] ] }
+      expect(codes).to eq("country_code" => "unsupported_country", "tax_id" => "invalid_type")
+    end
+
+    it "refuses bodies that are not sent as JSON" do
+      body = { country_code: "ar", tax_id: "30799900013" }.to_json
+      expect { post "/v1/submissions", params: body, headers: headers.merge("Content-Type" => "text/plain") }
+        .not_to change(Submission, :count)
+
+      expect(response).to have_http_status(:unsupported_media_type)
+      assert_response_schema_confirm(415)
+    end
+
+    it "replays a retry that differs only in its query string" do
+      body = { country_code: "ar", tax_id: "30799900013" }.to_json
+      post "/v1/submissions?attempt=1", params: body, headers: headers.merge("Idempotency-Key" => "key-1")
+      post "/v1/submissions?attempt=2", params: body, headers: headers.merge("Idempotency-Key" => "key-1")
+
+      expect(response).to have_http_status(:created)
+      expect(Submission.count).to eq(1)
+    end
+
     it "rejects a blank Idempotency-Key without writing" do
       expect { create_submission({ country_code: "ar", tax_id: "30799900013" }, "Idempotency-Key" => " ") }
         .not_to change(Submission, :count)
@@ -154,7 +179,7 @@ RSpec.describe "/v1/submissions" do
     end
 
     it "answers 404 for an uppercase variant of an existing ID" do
-      submission = create(:submission, tenant:)
+      submission = create(:submission, tenant:, id: "0f8fad5b-d9cb-469f-a165-70867728950e")
 
       get "/v1/submissions/sub_#{submission.public_id.delete_prefix('sub_').upcase}", headers: headers
 

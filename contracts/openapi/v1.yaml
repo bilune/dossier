@@ -45,6 +45,8 @@ paths:
                 $ref: "#/components/schemas/Submission"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/Unprocessable"
   /v1/submissions/{id}:
@@ -93,6 +95,12 @@ components:
             $ref: "#/components/schemas/Error"
     NotFound:
       description: The resource does not exist or belongs to another tenant
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    UnsupportedMediaType:
+      description: The body is not sent as application/json
       content:
         application/json:
           schema:

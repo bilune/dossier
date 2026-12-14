@@ -6,9 +6,11 @@ module Api
       idempotent :create
 
       def create
-        body = contract_body("SubmissionCreate") or return
+        body, contract_errors = contract_body("SubmissionCreate")
+        return if performed?
+
         submission = current_tenant.submissions.new(body.slice("country_code", "tax_id", "external_id"))
-        return render_invalid(submission) unless submission.save
+        return render_invalid(submission, contract_errors) if contract_errors.any? || !submission.save
 
         render json: SubmissionSerializer.call(submission), status: :created
       end
