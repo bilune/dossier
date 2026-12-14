@@ -12,32 +12,18 @@ class ConnectorResultsJob < ApplicationJob
   def collect_next
     ConnectorTask.transaction do
       task = ConnectorTask.uncollected.order(:completed_at).lock("FOR UPDATE SKIP LOCKED").first
-      task&.then { collect(it) }
+      task&.then { collect(it) || true }
     end
   end
 
   def collect(task)
     Legajo::Tracing.in_span_from(task.trace_context, "connector_task.collect", "legajo.capability" => task.capability) do
-      check_run = task.check_run
-      submission = check_run.submission.lock!
-      result = trusted_result(task)
-      facts = result ? record_facts(task, result) : []
-      evaluation = BusinessExistence.evaluate(result ? task.outcome : "invalid_result", status_fact(facts, submission))
-      check_run.complete!(outcome: evaluation.outcome, reason_code: evaluation.reason_code, evidence_refs: evidence(facts))
+      submission = task.check_run.submission.lock!
+      result = task.trusted_result
+      record_facts(task, result) if result
       task.update!(collected_at: Time.current)
-      SubmissionRun.finish!(submission)
+      SubmissionRun.advance!(submission)
     end
-  end
-
-  # A result is trusted only if it follows its schema, carries facts only on `ok`, and every fact
-  # points at a snapshot of the same result (ADR 0003); anything else is a source error.
-  def trusted_result(task)
-    result = task.valid_result or return
-    snapshots = result["snapshots"].pluck("sha256")
-    return if result["facts"].any? && task.outcome != "ok"
-    return unless result["facts"].all? { snapshots.include?(it["snapshot_sha256"]) }
-
-    result
   end
 
   def record_facts(task, result)
@@ -67,15 +53,5 @@ class ConnectorResultsJob < ApplicationJob
     rows.each do |row|
       SourceSnapshot.where(sha256: row["sha256"]).where("blob_key LIKE 'unstored/%'").update_all(blob_key: row["blob_key"])
     end
-  end
-
-  # Only a single status about the submission's own CUIT counts; anything else leaves it unknown.
-  def status_fact(facts, submission)
-    candidates = facts.select { it.field == "entity.status" && it.subject == Fact.subject_key("ar.cuit", submission.tax_id) }
-    candidates.first if candidates.map(&:value).uniq.size == 1
-  end
-
-  def evidence(facts)
-    facts.map { { fact_id: it.id, snapshot_sha256: it.snapshot_sha256 } }
   end
 end

@@ -33,6 +33,25 @@ RSpec.describe Submission do
       expect(event.payload.dig("data", "submission", "status")).to eq("processing")
     end
 
+    it "raises on a transition the lifecycle does not allow and changes nothing" do
+      submission.transition_to!("processing")
+      submission.transition_to!("rejected")
+
+      expect { submission.transition_to!("processing") }.to raise_error(Submission::IllegalTransition, "rejected -> processing")
+      expect(submission.reload.status).to eq("rejected")
+      expect(OutboxEvent.where(event_type: "submission.status_updated").count).to eq(2)
+    end
+
+    it "allows only the lifecycle's transitions" do
+      allowed = Submission::TRANSITIONS.flat_map { |from, tos| tos.map { [ from, it ] } }
+
+      Submission::STATUSES.product(Submission::STATUSES).reject { |from, to| from == to }.each do |from, to|
+        submission.update_column(:status, from)
+        attempt = -> { submission.transition_to!(to) }
+        allowed.include?([ from, to ]) ? expect(&attempt).not_to(raise_error) : expect(&attempt).to(raise_error(Submission::IllegalTransition))
+      end
+    end
+
     it "records nothing for a transition to the current status" do
       expect([ submission.transition_to!("pending"), submission.transition_to!(:pending) ]).to eq([ false, false ])
       expect(OutboxEvent.where(event_type: "submission.status_updated")).to be_empty

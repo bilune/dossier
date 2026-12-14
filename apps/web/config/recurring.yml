@@ -5,6 +5,15 @@ development:
   connector_results:
     class: ConnectorResultsJob
     schedule: every second
+  timers:
+    class: TimersJob
+    schedule: every second
+  document_extraction:
+    class: DocumentExtractionJob
+    schedule: every second
+  invariant_check:
+    class: InvariantCheckJob
+    schedule: every 5 minutes
   clear_finished_jobs:
     command: "SolidQueue::Job.clear_finished_in_batches(sleep_between_batches: 0.3)"
     schedule: every hour at minute 12

@@ -2,12 +2,24 @@ class Submission < ApplicationRecord
   include PublicIdentifiable
 
   STATUSES = %w[pending processing needs_review pending_rfi approved rejected].freeze
+  TRANSITIONS = {
+    "pending" => %w[processing],
+    "processing" => %w[needs_review pending_rfi approved rejected],
+    "needs_review" => %w[pending_rfi approved rejected],
+    "pending_rfi" => %w[processing needs_review],
+    "approved" => [],
+    "rejected" => []
+  }.freeze
+  TERMINAL = %w[approved rejected].freeze
   COUNTRY_CODES = %w[ar].freeze
 
   self.public_id_prefix = "sub"
 
   belongs_to :tenant
   has_many :check_runs, dependent: :restrict_with_exception
+  has_many :documents, dependent: :restrict_with_exception
+
+  class IllegalTransition < StandardError; end
 
   validates :status, inclusion: { in: STATUSES }
   validates :external_id, length: { maximum: 255 }, format: { without: /\u0000/ }
@@ -20,17 +32,22 @@ class Submission < ApplicationRecord
 
   # Changes the status and records the event in the caller's transaction, so neither commits
   # without the other. The row lock makes the previous status the one actually replaced; a
-  # transition to the current status changes nothing and records nothing.
+  # transition to the current status changes nothing and records nothing, and a transition the
+  # lifecycle does not allow raises.
   def transition_to!(new_status)
+    new_status = new_status.to_s
     with_lock do
       previous_status = status
-      next false if previous_status == new_status.to_s
+      next false if previous_status == new_status
+      raise IllegalTransition, "#{previous_status} -> #{new_status}" unless TRANSITIONS.fetch(previous_status).include?(new_status)
 
       update!(status: new_status)
       OutboxEvent.record!(self, "submission.status_updated", previous_status:)
       true
     end
   end
+
+  def terminal? = TERMINAL.include?(status)
 
   private
 

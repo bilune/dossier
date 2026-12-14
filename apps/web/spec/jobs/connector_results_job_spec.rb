@@ -4,8 +4,9 @@ RSpec.describe ConnectorResultsJob do
   let(:submission) { create(:submission) }
   let(:task) do
     SubmissionRun.start!(submission)
-    ConnectorTask.sole
+    tax_status_task(submission)
   end
+  let(:check_run) { task.check_run.reload }
 
   def collect = described_class.perform_now
 
@@ -17,22 +18,21 @@ RSpec.describe ConnectorResultsJob do
     expect(fact).to have_attributes(subject: "ar.cuit:30799900013", field: "entity.status", value: "active",
                                     scope: "public", tenant_id: nil, source: "ar_arca_ci",
                                     snapshot_sha256: ConnectorWorkerHelpers::SNAPSHOT, connector_task: task)
-    expect(CheckRun.sole.evidence_refs).to eq([ { "fact_id" => fact.id, "snapshot_sha256" => fact.snapshot_sha256 } ])
+    expect(check_run.evidence_refs).to eq([ { "fact_id" => fact.id, "snapshot_sha256" => fact.snapshot_sha256 } ])
   end
 
   it "indexes each snapshot once, under the connector that fetched it" do
     complete_task(task, outcome: "ok", status: "active")
     collect
-    second = create(:submission)
-    SubmissionRun.start!(second)
-    complete_task(ConnectorTask.find_by!(check_run: CheckRun.find_by!(submission: second)), outcome: "ok", status: "active")
+    SubmissionRun.start!(second = create(:submission))
+    complete_task(second_task = tax_status_task(second), outcome: "ok", status: "active")
     collect
 
     expect(SourceSnapshot.sole).to have_attributes(sha256: ConnectorWorkerHelpers::SNAPSHOT, connector: "ar_arca_ci",
                                                    operation: "getPersona_v2",
                                                    blob_key: "snapshots/ar_arca_ci/9f/#{ConnectorWorkerHelpers::SNAPSHOT}")
     expect(Fact.pluck(:connector_task_id, :snapshot_sha256)).to contain_exactly(
-      [ task.id, ConnectorWorkerHelpers::SNAPSHOT ], [ ConnectorTask.where.not(id: task.id).sole.id, ConnectorWorkerHelpers::SNAPSHOT ]
+      [ task.id, ConnectorWorkerHelpers::SNAPSHOT ], [ second_task.id, ConnectorWorkerHelpers::SNAPSHOT ]
     )
   end
 
@@ -57,14 +57,16 @@ RSpec.describe ConnectorResultsJob do
 
   it "rejects a business the tax authority does not know" do
     complete_task(task, outcome: "not_found")
+    complete_other_tasks(except: task)
     collect
 
-    expect(CheckRun.sole).to have_attributes(outcome: "fail", reason_code: "entity_not_found")
+    expect(check_run).to have_attributes(outcome: "fail", reason_code: "entity_not_found")
     expect(submission.reload.status).to eq("rejected")
   end
 
   it "rejects an inactive business" do
     complete_task(task, outcome: "ok", status: "inactive")
+    complete_other_tasks(except: task)
     collect
 
     expect(submission.reload.status).to eq("rejected")
@@ -72,9 +74,10 @@ RSpec.describe ConnectorResultsJob do
 
   it "leaves the check unverified when the source is down, and the case to a human" do
     complete_task(task, outcome: "unavailable", result: { scope: "public", facts: [], snapshots: [], error_detail: "deadline_exceeded", cached: false })
+    complete_other_tasks(except: task)
     collect
 
-    expect(CheckRun.sole).to have_attributes(outcome: "unverified", reason_code: "source_unavailable")
+    expect(check_run).to have_attributes(outcome: "unverified", reason_code: "source_unavailable")
     expect(submission.reload.status).to eq("needs_review")
   end
 
@@ -83,12 +86,13 @@ RSpec.describe ConnectorResultsJob do
     collect
 
     expect(Fact.count).to eq(0)
-    expect(CheckRun.sole).to have_attributes(outcome: "unverified", reason_code: "source_error")
+    expect(check_run).to have_attributes(outcome: "unverified", reason_code: "source_error")
   end
 
   it "does not trust facts on an unsuccessful outcome" do
     complete_task(task, outcome: "ok", status: "inactive")
     task.update!(outcome: "unavailable")
+    complete_other_tasks(except: task)
     collect
 
     expect(Fact.count).to eq(0)
@@ -101,7 +105,7 @@ RSpec.describe ConnectorResultsJob do
     collect
 
     expect(Fact.count).to eq(0)
-    expect(CheckRun.sole).to have_attributes(outcome: "unverified", reason_code: "source_error")
+    expect(check_run).to have_attributes(outcome: "unverified", reason_code: "source_error")
   end
 
   it "leaves conflicting statuses unknown in either order" do
@@ -110,7 +114,7 @@ RSpec.describe ConnectorResultsJob do
     task.update!(result: task.result.merge("facts" => [ facts.first.merge("value" => nil), facts.first ]))
     collect
 
-    expect(CheckRun.sole).to have_attributes(outcome: "unverified", reason_code: "status_unknown")
+    expect(check_run).to have_attributes(outcome: "unverified", reason_code: "status_unknown")
   end
 
   it "ignores a status about another CUIT" do
@@ -119,7 +123,7 @@ RSpec.describe ConnectorResultsJob do
     task.update!(result: task.result.merge("facts" => facts))
     collect
 
-    expect(CheckRun.sole).to have_attributes(outcome: "unverified", reason_code: "status_unknown")
+    expect(check_run).to have_attributes(outcome: "unverified", reason_code: "status_unknown")
   end
 
   it "keeps identifiers and fact values out of the SQL log" do

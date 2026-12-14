@@ -71,9 +71,10 @@ paths:
       operationId: runSubmission
       summary: Start verification of a pending submission
       description: >-
-        Moves the submission to processing and dispatches its checks. When the checks are evaluated
-        the submission moves to needs_review, or to rejected when a check fails; each change emits
-        submission.status_updated.
+        Moves the submission to processing and plans the checks of its policy. When every check is
+        evaluated the submission moves to needs_review, or to rejected when a check fails on a hard
+        fact; each change emits submission.status_updated. A check left unverified by a source
+        outage is re-checked later and may change the status again.
       parameters:
         - $ref: "#/components/parameters/SubmissionId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -96,6 +97,71 @@ paths:
                 $ref: "#/components/schemas/Error"
         "422":
           $ref: "#/components/responses/Unprocessable"
+  /v1/submissions/{id}/documents:
+    post:
+      operationId: uploadDocument
+      summary: Upload a PDF document to a pending submission
+      description: >-
+        Stores the PDF sent as the body; the document pipeline then classifies and extracts it in
+        the background.
+      parameters:
+        - $ref: "#/components/parameters/SubmissionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - name: document_type
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/DocumentType"
+      requestBody:
+        required: true
+        content:
+          application/pdf:
+            schema:
+              type: string
+              format: binary
+              maxLength: 20971520
+      responses:
+        "201":
+          description: The document was stored and waits for extraction
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Document"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The submission is not pending
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "415":
+          description: The body is not sent as application/pdf
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /v1/submissions/{id}/checks:
+    get:
+      operationId: listChecks
+      summary: List the checks of a submission
+      parameters:
+        - $ref: "#/components/parameters/SubmissionId"
+      responses:
+        "200":
+          description: The submission's checks, by code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CheckList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/webhook_endpoints:
     post:
       operationId: createWebhookEndpoint
@@ -351,6 +417,71 @@ components:
     SubmissionStatus:
       type: string
       enum: [pending, processing, needs_review, pending_rfi, approved, rejected]
+    DocumentType:
+      type: string
+      enum: [constancia_inscripcion_arca, estatuto, acta_designacion_autoridades, registro_acciones, poder, dni]
+    Document:
+      type: object
+      additionalProperties: false
+      required: [id, document_type, status, sha256, byte_size, created_at]
+      properties:
+        id:
+          type: string
+          pattern: "^doc_[0-9a-f]{32}$"
+        document_type:
+          $ref: "#/components/schemas/DocumentType"
+        status:
+          type: string
+          description: Extraction status; rejected when the pipeline refused the file, failed when it could not be reached.
+          enum: [pending, extracted, rejected, failed]
+        sha256:
+          type: string
+          pattern: "^[0-9a-f]{64}$"
+        byte_size:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+    CheckList:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Check"
+    Check:
+      type: object
+      additionalProperties: false
+      required: [code, state, outcome, reason_code, attempt, next_run_at, evidence]
+      properties:
+        code:
+          type: string
+          description: Check code; clients must ignore codes they do not know.
+          example: business_existence
+        state:
+          type: string
+          enum: [pending, running, completed]
+        outcome:
+          type: [string, "null"]
+          enum: [pass, fail, warn, unverified, null]
+        reason_code:
+          type: [string, "null"]
+          example: source_unavailable
+        attempt:
+          type: integer
+          minimum: 1
+        next_run_at:
+          type: [string, "null"]
+          format: date-time
+          description: When an unverified check is re-checked next, if it is.
+        evidence:
+          type: array
+          description: Fact and snapshot references, or document references.
+          items:
+            type: object
     Ping:
       type: object
       additionalProperties: false
