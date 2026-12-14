@@ -54,10 +54,10 @@ docs-check: ## Lint Markdown, check links, ADR records and index, and what AGENT
 ##@ Decisions
 
 .PHONY: adr-new
-adr-new: export TITLE = $(value TITLE)
+adr-new: export ADR_TITLE = $(value TITLE)
 adr-new: ## Create the next ADR: make adr-new TITLE="Use X for Y"
-	@test -n "$$TITLE" || { echo 'usage: make adr-new TITLE="Use X for Y"' >&2; exit 2; }
-	python3 scripts/adr.py new "$$TITLE"
+	@test -n "$$ADR_TITLE" || { echo 'usage: make adr-new TITLE="Use X for Y"' >&2; exit 2; }
+	python3 scripts/adr.py new "$$ADR_TITLE"
 
 .PHONY: adr-index
 adr-index: ## Regenerate docs/adr/index.md
@@ -70,9 +70,9 @@ review: ## Run a Codex review of this branch and post it on its PR
 	scripts/review.sh
 
 .PHONY: pr
-pr: export TITLE = $(value TITLE)
+pr: export PR_TITLE = $(value TITLE)
 pr: ## Open a PR after the gates pass: make pr TITLE="type(scope): subject" BODY=tmp/pr-body.md
-	scripts/pr.sh "$$TITLE" "$$BODY"
+	scripts/pr.sh "$$PR_TITLE" "$$BODY"
 
 .PHONY: merge
 merge: ## Re-check every gate and rebase-merge this branch's PR
