@@ -51,7 +51,7 @@ RSpec.describe "Submission tracing" do
   it "keeps exception messages and unknown review actions out of exported spans", :aggregate_failures do
     run_and_extract
     submission.update!(status: "needs_review")
-    expect { Review.record!(submission, action: "request_information", reason: "r", reviewer: "Ana", channel: "console", checks: [ "PEREYRA" ]) }
+    expect { Review.record!(submission, action: "request_information", reason: "r", reviewer: "Ana", channel: "console", checks: [ "PEREYRA\n\tfrom PEREYRA" ]) }
       .to raise_error(Review::Invalid)
     expect { Review.record!(submission, action: "PEREYRA", reason: "r", reviewer: "Ana", channel: "console") }.to raise_error(Review::Invalid)
 
@@ -63,10 +63,11 @@ RSpec.describe "Submission tracing" do
     run_and_extract
     get "/v1/entities/ar.cuit:30799900013/relationships?kind=officer", headers: api_headers(tenant)
     get "/v1/persons/ar.dni:90000001/roles?name=JUAN+CARLOS+PEREYRA", headers: api_headers(tenant)
+    get "/no/JUAN-CARLOS-PEREYRA", headers: api_headers(tenant)
     exported = SPAN_EXPORTER.finished_spans.map { [ it.name, it.attributes, it.events&.map(&:attributes) ].to_json }.join("\n")
 
     expect(SPAN_EXPORTER.finished_spans.map(&:name)).to include("verification.run", "document.extract")
-    expect(exported).to include("/v1/persons/ar.dni:****/roles", "url.query")
+    expect(exported).to include("/v1/persons/:id/roles")
     identifying.each { expect(exported).not_to include(it) }
   end
 end

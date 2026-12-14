@@ -1,11 +1,11 @@
 module Legajo
-  # Masks identifiers in span names, attributes and events before they leave the process, and drops
-  # query strings and exception messages, which can carry names a pattern cannot recognise
-  # (ADR 0009). The collector masks identifiers again as a second line of defence.
+  # Masks identifiers in span names, attributes and events before they leave the process (ADR 0009).
+  # Query strings, request paths that matched no route, exception messages and stack traces (which
+  # repeat the message) can carry names a pattern cannot recognise, so they are dropped. The
+  # collector masks identifiers again as a second line of defence.
   class RedactingSpanExporter
-    DROPPED_KEYS = %w[url.query exception.message].freeze
-    URL_KEYS = %w[http.target http.url url.full].freeze
-    MASKED_QUERY = "?#{Redactor::MASK}".freeze
+    DROPPED_KEYS = %w[url.query url.full http.url exception.message exception.stacktrace].freeze
+    PATH_KEYS = %w[url.path http.target].freeze
 
     def initialize(exporter)
       @exporter = exporter
@@ -26,26 +26,19 @@ module Legajo
     end
 
     def attributes(attributes)
-      attributes&.to_h do |key, value|
-        [ key, DROPPED_KEYS.include?(key) ? Redactor::MASK : value(key, value) ]
+      return if attributes.nil?
+
+      attributes.except(*DROPPED_KEYS).to_h do |key, value|
+        [ key, PATH_KEYS.include?(key) ? attributes.fetch("http.route", Redactor::MASK) : value(value) ]
       end
     end
 
-    def value(key, value)
+    def value(value)
       case value
-      when String
-        return Redactor.redact(stacktrace(value)) if key == "exception.stacktrace"
-
-        Redactor.redact(URL_KEYS.include?(key) ? value.sub(/\?.*\z/m, MASKED_QUERY) : value)
+      when String then Redactor.redact(value)
       when Array then value.map { it.is_a?(String) ? Redactor.redact(it) : it }
       else value
       end
-    end
-
-    # Ruby writes each exception's message, its causes' included, after the location of its first
-    # frame ("file:12:in 'method': message (Class)"); keep frame locations only.
-    def stacktrace(value)
-      value.each_line.map { it.start_with?("\tfrom ") ? it : "#{it[/\A.*?:\d+:in '[^']*'/]}\n" }.join
     end
   end
 end
