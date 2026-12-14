@@ -19,14 +19,16 @@ class EntityRelationships
     direct + direct.select { it.relationship.kind == "owner" }.flat_map { indirect(it, depth.clamp(1, MAX_DEPTH)) }
   end
 
-  # The current rows of every kind of the company.
+  # The current rows of every kind of the company. The latest listing is chosen among all the facts
+  # of its subject, field and source, edges or not: a newer register whose holders could not be
+  # resolved still replaces the older one, and an IGJ answer about one person only replaces that
+  # person's earlier answer.
   def current(entity)
     @current[entity.id] ||= begin
       rows = Relationship.visible_to(@tenant_id).where(entity:).includes(:fact).to_a
-      remember_document_types(rows.map(&:fact))
-      rows.group_by { [ it.kind, source_of(it.fact) ] }.values.flat_map do |group|
-        group.group_by { listing_of(it.fact) }.values.max_by { |listing| listing.map(&:observed_at).max }
-      end
+      latest = latest_fact_ids(rows.map(&:fact))
+      rows.select { latest.include?(it.fact_id) }
+          .uniq { [ it.kind, it.holder_type, it.holder_id, it.role, it.percentage, source_of(it.fact) ] }
     end
   end
 
@@ -44,8 +46,20 @@ class EntityRelationships
     @document_types.merge!(Document.without_content.where(id: ids).pluck(:id, :document_type).to_h) if ids.any?
   end
 
-  # The facts recorded together: one document, or one connector answer (its snapshot).
-  def listing_of(fact) = fact.document_id || fact.snapshot_sha256 || fact.connector_task_id || fact.id
+  def latest_fact_ids(facts)
+    remember_document_types(facts)
+    keys = facts.map { [ it.subject, it.field, source_of(it) ] }.uniq
+    keys.flat_map do |subject, field, source|
+      candidates = Fact.visible_to(@tenant_id).where(subject:, field:).to_a
+      remember_document_types(candidates)
+      listings = candidates.select { source_of(it) == source }.group_by { listing_of(it) }.values
+      listings.max_by { |listing| [ listing.map(&:observed_at).max, listing.map(&:recorded_at).max ] }.map(&:id)
+    end.to_set
+  end
+
+  # The facts recorded together: one document, or one connector answer (its task; a snapshot can back
+  # many answers).
+  def listing_of(fact) = fact.document_id || fact.connector_task_id || fact.snapshot_sha256 || fact.id
 
   def edge(relationship, depth, path, indirect_share)
     Edge.new(relationship:, holder: holder(relationship), depth:, path:, indirect_share:)

@@ -21,19 +21,25 @@ from `facts`, `identifiers` and `relationships` (ADR 0003's scope keys are those
 
 - Profile (`/entities/{id}`, `/persons/{id}`): `id`, `type`, `identifiers`, and per field the current
   value, `conflict`, and each distinct value with its sources (`source`, `observed_at`, `fact_id`).
-- Relationships (`/entities/{id}/relationships?kind=&depth=`): the current listing of each source
-  (the latest document of a type, or the latest answer of a connector) for each kind. Owners that are
+- Relationships (`/entities/{id}/relationships?kind=&depth=`): for each subject, field and source
+  of the company's relationship facts, the edges of the latest listing (one document, or one
+  connector task's answer), chosen among all the facts of that subject, field and source, so a newer
+  register with unresolved holders still replaces the older one and an IGJ lookup about one person
+  only replaces that person's earlier lookup. Identical edges are listed once. Owners that are
   companies are followed up to `depth` (1 to 8, default 1), multiplying shares into
   `indirect_percentage` along `path`; a cycle stops a path.
-- Facts (`/entities/{id}/facts`): every visible fact about the node, relationship facts included, with
+- Facts (`/entities/{id}/facts`): every visible fact about the node, plus the facts behind its
+  relationships (an IGJ role lookup has the person as subject), with
   source, scope, confidence, times, snapshot digest and, for a document fact, the document's public
   ID, type and span.
-- Changes (`/entities/{id}/changes?since=`): `since` is a date-time or a submission ID (its latest
+- Changes (`/entities/{id}/changes?since=`): `since` is an RFC 3339 date-time with offset and a valid
+  calendar date, or a submission ID (its latest
   decision's time). For each field whose current value differs from the value known then (facts
   recorded until then), `before` and `after`.
 - Roles (`/persons/{id}/roles`): the person's current relationships, with the company's identifier
-  and legal name.
-- History (`/submissions/{id}/history`): status changes from the outbox, decisions with each check's
+  and legal name (or the name the IGJ role lists when nothing else names it).
+- History (`/submissions/{id}/history`): read under the submission's share lock; status changes from
+  the outbox, decisions with each check's
   outcome, and RFIs opened, answered or expired, in time order.
 
 All are OpenAPI-validated in request specs.

@@ -17,6 +17,11 @@ message before writing it.
 - **WHEN** the application logs `lookup 30-71234567-1`
 - **THEN** the written line is JSON whose message reads `lookup ****`
 
+#### Scenario: Identifier after a percent-encoded colon
+
+- **WHEN** the application logs a request to `/v1/persons/ar.dni%3A90000001`
+- **THEN** the number is masked as when the colon is plain
+
 #### Scenario: Short numbers are kept
 
 - **WHEN** the application logs `retry 3 of 250`
