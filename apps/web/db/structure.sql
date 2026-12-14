@@ -56,6 +56,32 @@ CREATE TABLE public.ar_internal_metadata (
 
 
 --
+-- Name: connector_tasks; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.connector_tasks (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    capability character varying NOT NULL,
+    country character varying NOT NULL,
+    identifiers jsonb NOT NULL,
+    idempotency_key character varying NOT NULL,
+    deadline_at timestamp(6) without time zone NOT NULL,
+    trace_context jsonb DEFAULT '{}'::jsonb NOT NULL,
+    status character varying DEFAULT 'pending'::character varying NOT NULL,
+    attempts integer DEFAULT 0 NOT NULL,
+    claimed_at timestamp(6) without time zone,
+    completed_at timestamp(6) without time zone,
+    connector character varying,
+    outcome character varying,
+    result jsonb,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT connector_tasks_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'running'::character varying, 'done'::character varying])::text[])))
+);
+
+
+--
 -- Name: schema_migrations; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -641,6 +667,14 @@ ALTER TABLE ONLY public.ar_internal_metadata
 
 
 --
+-- Name: connector_tasks connector_tasks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.connector_tasks
+    ADD CONSTRAINT connector_tasks_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: schema_migrations schema_migrations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -780,6 +814,27 @@ CREATE INDEX index_api_keys_on_tenant_id ON public.api_keys USING btree (tenant_
 --
 
 CREATE UNIQUE INDEX index_api_keys_on_token_digest ON public.api_keys USING btree (token_digest);
+
+
+--
+-- Name: index_connector_tasks_on_idempotency_key; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_connector_tasks_on_idempotency_key ON public.connector_tasks USING btree (idempotency_key);
+
+
+--
+-- Name: index_connector_tasks_on_tenant_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_connector_tasks_on_tenant_id ON public.connector_tasks USING btree (tenant_id);
+
+
+--
+-- Name: index_connector_tasks_pending; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_connector_tasks_pending ON public.connector_tasks USING btree (created_at) WHERE ((status)::text = 'pending'::text);
 
 
 --
@@ -1046,6 +1101,14 @@ ALTER TABLE ONLY public.submissions
 
 
 --
+-- Name: connector_tasks fk_rails_4743ce669a; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.connector_tasks
+    ADD CONSTRAINT fk_rails_4743ce669a FOREIGN KEY (tenant_id) REFERENCES public.tenants(id);
+
+
+--
 -- Name: solid_queue_blocked_executions fk_rails_4cd34e2228; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1113,6 +1176,7 @@ CREATE POLICY tenant_isolation ON public.submissions TO legajo_api USING (((tena
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261214000003'),
 ('20261214000002'),
 ('20261214000001'),
 ('20261214000000');

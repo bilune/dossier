@@ -1,0 +1,37 @@
+import time
+
+import httpx
+import psycopg
+
+from legajo.common import logging, telemetry
+from legajo.common.settings import settings
+from legajo.connector_sdk.registry import Registry
+from legajo.connectors.ar_arca_ci.connector import ArcaConstancia
+from legajo.connectors.ar_arca_ci.credentials import Credentials
+from legajo.connectors.ar_arca_ci.wsaa import WsaaClient
+from legajo.connectors.system_echo import SystemEcho
+from legajo.workers.connector_worker import run_once
+
+IDLE_SECONDS = 1.0
+
+
+def build_registry(http: httpx.Client) -> Registry:
+    config = settings()
+    wsaa = WsaaClient(http, f"{config.sim_url}/arca/wsaa", Credentials.load(config.arca_credentials_dir))
+    arca = ArcaConstancia(http, f"{config.sim_url}/arca/constancia", wsaa, config.arca_represented_cuit)
+    return Registry([SystemEcho(), arca])
+
+
+def main() -> None:
+    config = settings()
+    logging.configure()
+    telemetry.configure("legajo-worker", config.otel_endpoint)
+    with httpx.Client(timeout=10) as http, psycopg.connect(config.database_url, autocommit=True) as conn:
+        registry = build_registry(http)
+        while True:
+            if not run_once(conn, registry):
+                time.sleep(IDLE_SECONDS)
+
+
+if __name__ == "__main__":
+    main()
