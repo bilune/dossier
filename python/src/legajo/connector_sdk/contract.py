@@ -43,6 +43,10 @@ class Limits:
     breaker_failures: int = 5
     breaker_open_for: timedelta = timedelta(seconds=30)
 
+    def __post_init__(self) -> None:
+        if self.rate_per_sec <= 0 or self.tenant_rate_per_sec <= 0:
+            raise ValueError("token rates must be positive")
+
 
 @dataclass(frozen=True)
 class Manifest:
