@@ -32,6 +32,19 @@ class ResultScope(StrEnum):
 
 
 @dataclass(frozen=True)
+class Limits:
+    """What the resilience guard enforces for a connector. Defaults are conservative until a source
+    publishes quotas (c4.md §6.2)."""
+
+    rate_per_sec: float = 10.0
+    tenant_rate_per_sec: float = 5.0
+    max_concurrency: int = 8
+    max_attempts: int = 3
+    breaker_failures: int = 5
+    breaker_open_for: timedelta = timedelta(seconds=30)
+
+
+@dataclass(frozen=True)
 class Manifest:
     name: str
     version: str
@@ -42,6 +55,7 @@ class Manifest:
     result_scope: ResultScope
     freshness: Mapping[str, timedelta] = dataclasses.field(default_factory=dict[str, timedelta])
     batch_size: int = 1
+    limits: Limits = Limits()
 
 
 @dataclass(frozen=True)

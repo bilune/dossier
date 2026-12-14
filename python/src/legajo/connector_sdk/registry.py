@@ -25,6 +25,9 @@ class Registry:
             raise RegistryError(f"{manifest.name}: already registered")
         self._connectors.append(connector)
 
+    def all(self) -> list[Connector]:
+        return list(self._connectors)
+
     def for_capability(self, capability: str, country: str) -> list[Connector]:
         matches = [
             c
