@@ -67,4 +67,12 @@ RSpec.describe "POST /v1/submissions/{id}/documents" do
     expect(response).to have_http_status(:created)
     expect(Document.count).to eq(1)
   end
+
+  it "refuses an Idempotency-Key reused for the same bytes as another type" do
+    upload(extra: { "Idempotency-Key" => "doc-1" })
+    upload(document_type: "poder", extra: { "Idempotency-Key" => "doc-1" })
+
+    expect(response.parsed_body.dig("error", "code")).to eq("idempotency_key_reused")
+    expect(Document.count).to eq(1)
+  end
 end

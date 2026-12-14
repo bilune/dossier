@@ -23,6 +23,8 @@ module Api
 
       private
 
+      def idempotency_query = [ params[:document_type].to_s ]
+
       def upload_error(content)
         if Document::TYPES.exclude?(params[:document_type])
           { field: "document_type", code: "unsupported_document_type", message: "is not a supported document type" }

@@ -73,6 +73,7 @@ CREATE TABLE public.check_runs (
     completed_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
+    inputs jsonb DEFAULT '[]'::jsonb NOT NULL,
     CONSTRAINT check_runs_outcome CHECK (((outcome)::text = ANY ((ARRAY['pass'::character varying, 'fail'::character varying, 'warn'::character varying, 'unverified'::character varying])::text[]))),
     CONSTRAINT check_runs_state CHECK (((state)::text = ANY ((ARRAY['pending'::character varying, 'running'::character varying, 'completed'::character varying])::text[])))
 );
@@ -151,8 +152,8 @@ CREATE TABLE public.documents (
     status character varying DEFAULT 'pending'::character varying NOT NULL,
     attempts integer DEFAULT 0 NOT NULL,
     next_attempt_at timestamp(6) without time zone,
+    validation jsonb,
     extraction jsonb,
-    rejection jsonb,
     settled_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
@@ -1815,6 +1816,13 @@ ALTER TABLE ONLY public.documents
 --
 
 CREATE POLICY api_inserts_pending_only ON public.connector_tasks AS RESTRICTIVE FOR INSERT TO legajo_api WITH CHECK ((((status)::text = 'pending'::text) AND (attempts = 0) AND (outcome IS NULL) AND (result IS NULL) AND (connector IS NULL) AND (claimed_at IS NULL) AND (completed_at IS NULL) AND (collected_at IS NULL)));
+
+
+--
+-- Name: documents api_inserts_pending_only; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY api_inserts_pending_only ON public.documents AS RESTRICTIVE FOR INSERT TO legajo_api WITH CHECK ((((status)::text = 'pending'::text) AND (attempts = 0) AND (next_attempt_at IS NULL) AND (validation IS NULL) AND (extraction IS NULL) AND (settled_at IS NULL)));
 
 
 --

@@ -2,9 +2,15 @@ default: &default
   dispatchers:
     - polling_interval: 1
       batch_size: 500
+  # Document extraction waits on the pipeline over HTTP; its own worker keeps a slow pipeline from
+  # holding the threads that collect results, fire timers and send webhooks (ADR 0008).
   workers:
-    - queues: "*"
+    - queues: [default]
       threads: 3
+      processes: 1
+      polling_interval: 1
+    - queues: [documents]
+      threads: 1
       processes: 1
       polling_interval: 1
 

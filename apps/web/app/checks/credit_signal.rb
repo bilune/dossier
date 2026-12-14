@@ -8,8 +8,13 @@ module CreditSignal
   def self.evaluate(inputs)
     failed = inputs.values_at(DEBTS, REJECTED_CHECKS).find { !it.answered? }
     return CheckEvaluation.source_failure(failed.outcome) if failed
-    return CheckEvaluation.warn("credit_situation") if situations(inputs.fetch(DEBTS)).any? { it > WORST_ACCEPTED_SITUATION }
-    return CheckEvaluation.warn("rejected_checks_unpaid") if inputs.fetch(REJECTED_CHECKS).values("credit.rejected_checks_unpaid").any?(&:positive?)
+
+    situations = situations(inputs.fetch(DEBTS))
+    unpaid = inputs.fetch(REJECTED_CHECKS).values("credit.rejected_checks_unpaid")
+    # The result schema leaves fact values untyped; anything but integers is a source error.
+    return CheckEvaluation.source_failure("invalid_result") unless (situations + unpaid).all?(Integer)
+    return CheckEvaluation.warn("credit_situation") if situations.any? { it > WORST_ACCEPTED_SITUATION }
+    return CheckEvaluation.warn("rejected_checks_unpaid") if unpaid.any?(&:positive?)
 
     CheckEvaluation.pass
   end

@@ -4,18 +4,17 @@ module CheckPlanner
 
   def self.plan!(submission, pack:, policy:)
     policy.checks.each do |code|
-      check_run = create_check_run!(submission, code)
-      dispatch!(check_run, pack.checks.fetch(code))
+      inputs = pack.checks.fetch(code).map { { capability: it.capability, identifiers: [ SUBJECTS.fetch(it.subject).call(submission) ] } }
+      dispatch!(create_check_run!(submission, code, inputs))
     end
     document_types(submission, policy).each { create_check_run!(submission, CheckRun.document_code(it)) }
   end
 
-  # One task per input of the check's current attempt.
-  def self.dispatch!(check_run, inputs = Legajo::CountryPack.for(check_run.submission.country_code).checks.fetch(check_run.check_code))
-    submission = check_run.submission
-    inputs.each do |input|
-      ConnectorTask.dispatch!(check_run:, capability: input.capability, country: submission.country_code,
-                              identifiers: [ SUBJECTS.fetch(input.subject).call(submission) ])
+  # One task per planned input, for the check's current attempt.
+  def self.dispatch!(check_run)
+    check_run.inputs.each do |input|
+      ConnectorTask.dispatch!(check_run:, capability: input.fetch("capability"), country: check_run.submission.country_code,
+                              identifiers: input.fetch("identifiers"))
     end
   end
 
@@ -24,8 +23,8 @@ module CheckPlanner
     policy.required_documents + (policy.optional_documents & submission.documents.distinct.pluck(:document_type))
   end
 
-  def self.create_check_run!(submission, check_code)
-    CheckRun.create!(tenant_id: submission.tenant_id, submission:, check_code:, state: "running")
+  def self.create_check_run!(submission, check_code, inputs = [])
+    CheckRun.create!(tenant_id: submission.tenant_id, submission:, check_code:, inputs:, state: "running")
   end
   private_class_method :create_check_run!
 end
