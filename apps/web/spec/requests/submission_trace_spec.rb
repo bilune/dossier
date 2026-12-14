@@ -36,7 +36,7 @@ RSpec.describe "Submission tracing" do
 
     expect(traces_of("verification.run")).to eq([ run_trace ])
     expect(docpipe_traces).to eq([ run_trace, run_trace ])
-    %w[document.extract connector_task.collect verification.recheck].each { expect(traces_of(it)).to all(eq(run_trace)) }
+    %w[document.extract connector_task.collect verification.recheck].each { expect(traces_of(it)).to be_present.and all(eq(run_trace)) }
     expect(ConnectorTask.pluck(:trace_context).map { trace_id(it["traceparent"]) }).to all(eq(run_trace))
   end
 
@@ -46,6 +46,17 @@ RSpec.describe "Submission tracing" do
     Review.record!(submission, action: "approve", reason: "Called the company", reviewer: "Ana", channel: "api")
 
     expect(traces_of("case.review")).to eq([ run_trace ])
+  end
+
+  it "keeps exception messages and unknown review actions out of exported spans", :aggregate_failures do
+    run_and_extract
+    submission.update!(status: "needs_review")
+    expect { Review.record!(submission, action: "request_information", reason: "r", reviewer: "Ana", channel: "console", checks: [ "PEREYRA" ]) }
+      .to raise_error(Review::Invalid)
+    expect { Review.record!(submission, action: "PEREYRA", reason: "r", reviewer: "Ana", channel: "console") }.to raise_error(Review::Invalid)
+
+    expect(traces_of("case.review").size).to eq(2)
+    expect(SPAN_EXPORTER.finished_spans.map { [ it.attributes, it.events&.map(&:attributes) ].to_json }.join).not_to include("PEREYRA")
   end
 
   it "exports no CUIT, DNI or name from a case's run or from a query that names them", :aggregate_failures do

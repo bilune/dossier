@@ -115,10 +115,12 @@ module SubmissionRun
     submission.with_lock do
       next submission.transition_to!("needs_review") if submission.status == "pending_rfi"
 
-      submission.check_runs.running.each do |check_run|
-        CheckPlanner.dispatch!(check_run) if check_run.document_type.nil? && check_run.current_tasks.none?
+      in_trace(submission, "verification.repair") do
+        submission.check_runs.running.each do |check_run|
+          CheckPlanner.dispatch!(check_run) if check_run.document_type.nil? && check_run.current_tasks.none?
+        end
+        advance!(submission)
       end
-      advance!(submission)
     end
   end
 

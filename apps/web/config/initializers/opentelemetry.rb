@@ -6,6 +6,8 @@ require_relative "../../lib/legajo/redacting_span_exporter"
 
 # Instrumented everywhere, so specs see the spans production would export; spans leave the process
 # only through the redacting exporter, and only when an endpoint is configured.
+# Without a processor of ours the SDK would install its own unredacted exporter to localhost:4318.
+ENV["OTEL_TRACES_EXPORTER"] = "none" if ENV["OTEL_EXPORTER_OTLP_ENDPOINT"].blank?
 OpenTelemetry::SDK.configure do |config|
   config.service_name = ENV.fetch("OTEL_SERVICE_NAME", "legajo-web")
   config.use_all
