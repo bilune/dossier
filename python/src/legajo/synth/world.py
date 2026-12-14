@@ -136,7 +136,7 @@ FILES = (
             Holding("90000001", "CLASE B", 30_000),
         ),
         poder=Poder(
-            granted_on=date(2023, 11, 2),
+            granted_on=date(2025, 6, 2),
             notary="JORGE ALBERTO PAZ",
             notary_registry="874",
             signed_by="90000006",
@@ -209,5 +209,3 @@ FILES = (
         ),
     ),
 )
-
-FILES_BY_CUIT = {f.cuit: f for f in FILES}

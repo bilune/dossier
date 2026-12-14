@@ -1,6 +1,5 @@
 # Named synthetic cases. Each lists the documents a submission would carry, the simulator failures
 # to inject before running it, and the findings the pipeline is expected to raise.
-as_of: "2026-12-01"
 scenarios:
   - name: pampa_sur_complete
     description: SRL in CABA with every document in order and an attorney with banking powers
