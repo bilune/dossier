@@ -37,5 +37,9 @@ module Legajo
     # Shorter bases make the outage-and-recovery flow watchable in a demo (ADR 0008 sets 15 minutes).
     config.x.recheck_base_delay = Integer(ENV.fetch("LEGAJO_RECHECK_BASE_SECONDS", "900"), 10).seconds
     raise ArgumentError, "LEGAJO_RECHECK_BASE_SECONDS must be positive" unless config.x.recheck_base_delay.positive?
+    # The date runs pin instead of today, so a demo of the synthetic dataset sees its documents as
+    # valid on the dataset's date; never in production.
+    config.x.reference_date = ENV["LEGAJO_REFERENCE_DATE"].presence&.then { Date.iso8601(it) }
+    raise ArgumentError, "LEGAJO_REFERENCE_DATE is not allowed in production" if config.x.reference_date && Rails.env.production?
   end
 end

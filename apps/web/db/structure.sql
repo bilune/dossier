@@ -958,7 +958,8 @@ CREATE TABLE public.tenants (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     name character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    updated_at timestamp(6) without time zone NOT NULL
+    updated_at timestamp(6) without time zone NOT NULL,
+    auto_approve_enabled boolean DEFAULT false NOT NULL
 );
 
 
@@ -2498,6 +2499,7 @@ ALTER TABLE public.webhook_endpoints ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261214000020'),
 ('20261214000019'),
 ('20261214000018'),
 ('20261214000017'),
