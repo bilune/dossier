@@ -47,7 +47,7 @@ class ArcaConstancia:
         input_schemes=frozenset({"ar.cuit"}),
         authority=Authority.AUTHORITATIVE,
         result_scope=ResultScope.PUBLIC,
-        freshness={"entity.status": timedelta(hours=24)},
+        freshness={"decision": timedelta(hours=24), "prefill": timedelta(days=7)},
     )
 
     def __init__(self, http: httpx.Client, url: str, wsaa: WsaaClient, represented_cuit: str) -> None:

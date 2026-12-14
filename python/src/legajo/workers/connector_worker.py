@@ -11,7 +11,7 @@ from psycopg.rows import dict_row
 from pydantic import ValidationError
 from pydantic_core import PydanticSerializationError
 
-from legajo.connector_sdk.contract import Connector, Fact, Outcome, Request, Result, ResultScope
+from legajo.connector_sdk.contract import Connector, Fact, Outcome, Request, Result, ResultScope, Snapshot
 from legajo.connector_sdk.memory_sink import MemorySink
 from legajo.connector_sdk.registry import Registry
 from legajo.connector_sdk.resilience import BREAKER_OPEN, Guard
@@ -19,13 +19,14 @@ from legajo.contracts.connector_result import ConnectorResult
 from legajo.contracts.connector_result import Fact as ContractFact
 from legajo.contracts.connector_result import Snapshot as ContractSnapshot
 from legajo.contracts.connector_task import ConnectorTask
+from legajo.workers import freshness_cache
 
 CLAIM = """
 UPDATE connector_tasks SET status = 'running', claimed_at = now(), attempts = attempts + 1
 WHERE id = (
   SELECT id FROM connector_tasks WHERE status = 'pending' ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1
 )
-RETURNING id, tenant_id, capability, country, identifiers, idempotency_key, deadline_at, trace_context
+RETURNING id, tenant_id, capability, country, identifiers, use, idempotency_key, deadline_at, trace_context
 """
 COMPLETE = """
 UPDATE connector_tasks
@@ -52,7 +53,7 @@ def run_once(conn: psycopg.Connection[Any], registry: Registry, guard: Guard) ->
             connectors = registry.for_capability(task.capability, task.country) if task else []
             # Rails stores datetimes as UTC in columns without a time zone.
             deadline = row["deadline_at"].replace(tzinfo=UTC)
-            name, scope = None, ResultScope.TENANT
+            name, scope, cached = None, ResultScope.TENANT, False
             if task is None or not connectors:
                 result = Result(Outcome.INVALID_INPUT, error_detail="no connector or identifiers")
             elif deadline <= datetime.now(UTC):
@@ -66,10 +67,15 @@ def run_once(conn: psycopg.Connection[Any], registry: Registry, guard: Guard) ->
                     idempotency_key=row["idempotency_key"],
                     trace_context=carrier,
                 )
-                connector, result = execute(guard, connectors, request)
+                hit = freshness_cache.lookup(conn, connectors, request, task.use or "decision")
+                if hit:
+                    connector, result, cached = hit[0], deserialize(hit[1]), True
+                else:
+                    connector, result = execute(guard, connectors, request)
                 name, scope = connector.manifest.name, connector.manifest.result_scope
+            span.set_attribute("legajo.cached", cached)
             try:
-                payload = serialize(result, scope).model_dump_json()
+                payload = serialize(result, scope, cached).model_dump_json()
             except ValidationError, PydanticSerializationError:
                 result = Result(Outcome.PARSE_ERROR, error_detail="connector result breaks its contract")
                 payload = serialize(result, scope).model_dump_json()
@@ -95,15 +101,16 @@ def _task(row: dict[str, Any]) -> ConnectorTask | None:
     """The task's payload columns as the contract model, or None when they break the contract."""
     try:
         return ConnectorTask.model_validate(
-            {key: row[key] for key in ("capability", "country", "identifiers", "trace_context")}
+            {key: row[key] for key in ("capability", "country", "identifiers", "use", "trace_context")}
         )
     except ValidationError:
         return None
 
 
-def serialize(result: Result, scope: ResultScope) -> ConnectorResult:
+def serialize(result: Result, scope: ResultScope, cached: bool = False) -> ConnectorResult:
     return ConnectorResult(
         scope=scope.value,
+        cached=cached,
         facts=[_fact(f) for f in result.facts],
         snapshots=[
             ContractSnapshot(
@@ -116,6 +123,28 @@ def serialize(result: Result, scope: ResultScope) -> ConnectorResult:
             for s in result.snapshots
         ],
         error_detail=result.error_detail,
+    )
+
+
+def deserialize(stored: ConnectorResult) -> Result:
+    """A stored ok result back as the connector's Result, to be written again for another task."""
+    return Result(
+        Outcome.OK,
+        facts=[
+            Fact(
+                subject=(f.subject[0].root, f.subject[1].root),
+                field=f.field,
+                value=f.value,
+                snapshot_sha256=f.snapshot_sha256,
+                country_ext=f.country_ext,
+                confidence=f.confidence,
+            )
+            for f in stored.facts
+        ],
+        snapshots=[
+            Snapshot(s.sha256, s.operation, s.content_type, s.fetched_at, s.connector_version)
+            for s in stored.snapshots
+        ],
     )
 
 

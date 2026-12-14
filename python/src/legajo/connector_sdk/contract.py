@@ -53,6 +53,7 @@ class Manifest:
     input_schemes: frozenset[str]
     authority: Authority
     result_scope: ResultScope
+    # Maximum age of a reusable answer per use (decision, prefill, monitoring); no entry, no reuse.
     freshness: Mapping[str, timedelta] = dataclasses.field(default_factory=dict[str, timedelta])
     batch_size: int = 1
     limits: Limits = Limits()
