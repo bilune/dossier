@@ -13,7 +13,8 @@ from legajo.contracts.connector_result import ConnectorResult
 
 LATEST_OK = """
 SELECT result FROM connector_tasks
-WHERE connector = %(connector)s AND capability = %(capability)s AND identifiers = %(identifiers)s::jsonb
+WHERE connector = %(connector)s AND capability = %(capability)s
+  AND md5(identifiers::text) = md5(%(identifiers)s::jsonb::text) AND identifiers = %(identifiers)s::jsonb
   AND outcome = 'ok' AND result->>'scope' = %(scope)s AND result->>'cached' = 'false'
   AND (%(scope)s = 'public' OR tenant_id::text = %(tenant)s)
 ORDER BY completed_at DESC

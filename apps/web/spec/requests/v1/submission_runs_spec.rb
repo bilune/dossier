@@ -28,6 +28,7 @@ RSpec.describe "POST /v1/submissions/{id}/run" do
 
     payload = task.slice(:capability, :country, :identifiers, :use, :trace_context)
     expect(ConnectorTask::TASK_SCHEMA.valid?(payload)).to be(true)
+    expect(task.use).to eq("decision")
   end
 
   it "takes the submission to a final status once the worker completes the task" do
