@@ -1,0 +1,56 @@
+# How an extracted document becomes facts (c4.md §5.1): the subject it is about and the canonical
+# field each grounded value asserts. Company documents fall back to the submission's CUIT when their
+# subject field is not grounded. A list item becomes one fact whose value holds the item's grounded
+# fields, plus `merge_fields` (scalars of the document) and `merge_lists` (a list flattened to the
+# values of one of its fields).
+documents:
+  constancia_inscripcion_arca:
+    subject: { scheme: ar.cuit, field: cuit, fallback: submission }
+    fields:
+      legal_name: entity.legal_name
+      legal_form: entity.legal_form
+      tax_status: entity.tax_status_text
+      fiscal_address: entity.fiscal_address
+      main_activity: entity.main_activity
+  estatuto:
+    subject: { scheme: ar.cuit, fallback: submission }
+    fields:
+      legal_name: entity.legal_name
+      legal_form: entity.legal_form
+      legal_address: entity.legal_address
+      jurisdiction: entity.jurisdiction
+      registry: entity.registry
+      registration_number: entity.registration_number
+      registered_on: entity.registered_on
+      capital_amount: entity.capital_amount
+      share_count: entity.share_count
+      representation: entity.representation
+  acta_designacion_autoridades:
+    subject: { scheme: ar.cuit, fallback: submission }
+    fields:
+      legal_name: entity.legal_name
+    lists:
+      officers: { field: entity.officer }
+  registro_acciones:
+    subject: { scheme: ar.cuit, fallback: submission }
+    fields:
+      legal_name: entity.legal_name
+      total_shares: entity.share_count
+    lists:
+      holders: { field: entity.owner }
+  poder:
+    subject: { scheme: ar.cuit, field: grantor_cuit, fallback: submission }
+    fields:
+      grantor: entity.legal_name
+    lists:
+      attorneys:
+        field: entity.attorney
+        merge_fields: [granted_on, valid_until, signed_by, acting]
+        merge_lists: { powers: power }
+  dni:
+    subject: { scheme: ar.dni, field: document_number }
+    fields:
+      last_name: person.last_name
+      first_name: person.first_name
+      birth_date: person.birth_date
+      expires_on: person.dni_expires_on
