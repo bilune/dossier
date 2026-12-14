@@ -397,7 +397,13 @@ def summary(api: Api, outcomes: list[Outcome], key: str, seconds: float) -> None
             say(f"     trace     {trace_url(outcome.trace)}")
 
 
+def interrupt(_signum: int, _frame: object) -> None:
+    raise KeyboardInterrupt
+
+
 def main() -> None:
+    # A terminated run cleans up like an interrupted one.
+    signal.signal(signal.SIGTERM, interrupt)
     outcomes = demo()
     say("Services stopped.")
     if any(o.status != o.expected for o in outcomes):
