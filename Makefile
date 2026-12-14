@@ -16,7 +16,7 @@ bootstrap: ## Install pinned tools and git hooks (idempotent)
 ##@ Quality
 
 .PHONY: check-fast
-check-fast: lint-scripts forbidden-terms ## Fast checks to run after every change (target: under 60 s)
+check-fast: lint-scripts forbidden-terms docs-check ## Fast checks to run after every change (target: under 60 s)
 
 .PHONY: check
 check: check-fast ## Full local gate to run before opening a PR
@@ -40,6 +40,23 @@ forbidden-terms: ## Fail if any tracked file contains a term that does not belon
 .PHONY: secrets-history
 secrets-history: ## Scan the whole git history for secrets
 	gitleaks git --no-banner --redact .
+
+.PHONY: docs-check
+docs-check: ## Lint Markdown, check links, ADR records and index, and what AGENTS.md files document
+	python3 scripts/adr.py check
+	python3 scripts/check_docs.py
+	markdownlint-cli2
+
+##@ Decisions
+
+.PHONY: adr-new
+adr-new: ## Create the next ADR: make adr-new TITLE="Use X for Y"
+	@test -n "$(TITLE)" || { echo 'usage: make adr-new TITLE="Use X for Y"' >&2; exit 2; }
+	python3 scripts/adr.py new "$(TITLE)"
+
+.PHONY: adr-index
+adr-index: ## Regenerate docs/adr/index.md
+	python3 scripts/adr.py index
 
 ##@ Workflow
 

@@ -1,6 +1,7 @@
 Review the changes on this branch against main as a senior reviewer of this repository.
 
 Focus on, in order:
+
 1. Correctness: bugs, unhandled edge cases, broken error handling, race conditions.
 2. Design: consistency with the decisions in docs/adr/ and the conventions in AGENTS.md
    (module boundaries, contracts, naming, where things live).

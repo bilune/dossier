@@ -1,4 +1,6 @@
 # Commands run through `mise exec` so hooks use the pinned tools even in shells without mise.
+output:
+  - failure
 pre-commit:
   parallel: true
   commands:

@@ -11,6 +11,7 @@ country packs. Every external integration runs against local simulators; nothing
 
 | Path | Contents |
 |---|---|
+| `docs/` | Architecture, ADRs, glossary, roadmap, runbooks; start at `docs/README.md` |
 | `scripts/` | Workflow and check scripts called by `make` and the git hooks |
 | `.github/` | Pull request template (no CI workflows: every gate runs locally) |
 
@@ -29,6 +30,9 @@ make bootstrap     # pinned tools from mise.toml, git hooks from lefthook.yml
 | `make check-fast` | Fast checks; run after every change |
 | `make check` | Full local gate; run before opening a PR |
 | `make ci` | `make check` plus history-wide scans on a clean tree; records the commit it passed on |
+| `make docs-check` | Markdown lint, relative links, ADR records and index, AGENTS.md commands and layout |
+| `make adr-new TITLE=...` | Creates the next ADR from the template |
+| `make adr-index` | Regenerates `docs/adr/index.md` |
 | `make review` | Codex review of the branch, posted on its PR |
 | `make pr TITLE=... BODY=...` | Opens a PR once the gates pass |
 | `make merge` | Re-checks every gate and rebase-merges the branch's PR |
@@ -65,6 +69,13 @@ make bootstrap     # pinned tools from mise.toml, git hooks from lefthook.yml
   passes `openspec validate --all --strict`, with every task checked and the change archived before
   merge, or state `No-Spec: <reason>`.
 - Merge needs a Codex review of the PR head with every finding answered.
+
+## Where decisions and knowledge live
+
+- Why the system is built this way: ADRs in `docs/adr/` (index in `docs/adr/index.md`); write one with
+  `docs/runbooks/new-adr.md`.
+- The reference architecture: `docs/architecture/`. ADRs and specs win where they differ.
+- Domain and internal vocabulary: `docs/glossary.md`.
 
 ## Code conventions
 

@@ -7,6 +7,7 @@ lefthook = "2.3.2"
 gitleaks = "8.30.1"
 shellcheck = "0.12.0"
 "npm:@fission-ai/openspec" = "2.4.1"
+"npm:markdownlint-cli2" = "0.24.2"
 
 [env]
 _.file = ".env"
