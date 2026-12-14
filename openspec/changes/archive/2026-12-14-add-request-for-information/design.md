@@ -23,8 +23,13 @@ RFI per submission.
 ## Answering
 
 `POST /v1/submissions/{id}/rfi_responses` takes `{ "document_ids": [...] }`. Every listed document
-must belong to the submission, have been uploaded after the RFI opened, and be of a type the RFI
-asked for. Otherwise the endpoint answers `422`. A case not in `pending_rfi` answers `409`.
+must belong to the submission, have been uploaded after the RFI opened, be of a type the RFI asked
+for, and be the latest upload of its type unless the type allows several (DNIs). Otherwise the
+endpoint answers `422`. A case not in `pending_rfi` answers `409`, and so does an answer past the
+deadline, which expires the RFI under the same lock.
+
+Earlier DNIs that fail when evaluated alone are set aside (`documents.superseded_at`) when the
+answer brings new DNIs, so a corrected DNI replaces the bad one while the others still count.
 
 Under the submission lock, the request:
 
@@ -49,5 +54,7 @@ case to `needs_review`.
 
 ## API
 
-`Submission.rfi` is the open RFI (`id`, `items`, `expires_at`) or `null`. Each item has `code`,
+`Submission.rfi` is the open RFI (`id`, `items`, `expires_at`) in `pending_rfi`, `null` otherwise;
+it is optional in the schema because stored payloads from before RFIs are replayed unchanged.
+`GET /v1/submissions/{id}` takes a share lock so the status and the RFI agree. Each item has `code`,
 `check`, `document_type` and `message`. `legajo_api` gains `SELECT, INSERT, UPDATE` on `rfis`.

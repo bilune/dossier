@@ -35,8 +35,7 @@ class TimersJob < ApplicationJob
         rfi = submission.rfis.lock.find(id)
         next unless rfi.status == "open" && rfi.expires_at <= Time.current
 
-        rfi.expire!
-        submission.transition_to!("needs_review")
+        SubmissionRun.expire_rfi!(submission, rfi)
       end
     end
   end

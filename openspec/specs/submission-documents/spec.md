@@ -9,7 +9,7 @@ How documents are uploaded to a submission and extracted through the document pi
 ### Requirement: Upload a document
 
 `POST /v1/submissions/{id}/documents?document_type=<type>` SHALL store an `application/pdf` body of
-1 byte to 20 MB for a pending submission of the caller's tenant and answer `201` with the document
+1 byte to 20 MB for a submission of the caller's tenant in `pending` or `pending_rfi` and answer `201` with the document
 (`doc_` ID, type, status `pending`, SHA-256, size). Other media types SHALL answer `415`, an
 unknown type or a bad size `422`, any other status `409`. It SHALL honour `Idempotency-Key`.
 

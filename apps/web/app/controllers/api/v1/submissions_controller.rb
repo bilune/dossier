@@ -26,8 +26,9 @@ module Api
         render_error(:conflict, "invalid_status", error.message)
       end
 
+      # The share lock waits for a transition in flight, so the status and the open RFI agree.
       def show
-        render json: SubmissionSerializer.call(Submission.find_by_public_id!(params[:id]))
+        render json: SubmissionSerializer.call(Submission.lock("FOR SHARE").find_by_public_id!(params[:id]))
       end
     end
   end

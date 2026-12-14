@@ -183,6 +183,7 @@ CREATE TABLE public.documents (
     settled_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
+    superseded_at timestamp(6) without time zone,
     CONSTRAINT documents_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'extracted'::character varying, 'rejected'::character varying, 'failed'::character varying])::text[])))
 );
 
@@ -1341,6 +1342,13 @@ CREATE INDEX index_decisions_on_submission_id_and_created_at ON public.decisions
 
 
 --
+-- Name: index_decisions_on_tenant_id_and_submission_id_and_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_decisions_on_tenant_id_and_submission_id_and_id ON public.decisions USING btree (tenant_id, submission_id, id);
+
+
+--
 -- Name: index_documents_pending; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1408,6 +1416,13 @@ CREATE INDEX index_outbox_events_unpublished ON public.outbox_events USING btree
 --
 
 CREATE INDEX index_rfis_on_expires_at ON public.rfis USING btree (expires_at) WHERE ((status)::text = 'open'::text);
+
+
+--
+-- Name: index_rfis_on_submission_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_rfis_on_submission_id ON public.rfis USING btree (submission_id);
 
 
 --
@@ -1763,6 +1778,14 @@ ALTER TABLE ONLY public.solid_queue_blocked_executions
 
 
 --
+-- Name: rfis fk_rails_552e79dfa7; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.rfis
+    ADD CONSTRAINT fk_rails_552e79dfa7 FOREIGN KEY (tenant_id, submission_id, decision_id) REFERENCES public.decisions(tenant_id, submission_id, id);
+
+
+--
 -- Name: webhook_deliveries fk_rails_743fb5097d; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1832,14 +1855,6 @@ ALTER TABLE ONLY public.webhook_endpoints
 
 ALTER TABLE ONLY public.facts
     ADD CONSTRAINT fk_rails_955ad4399f FOREIGN KEY (snapshot_sha256) REFERENCES public.source_snapshots(sha256);
-
-
---
--- Name: rfis fk_rails_9c24fc6568; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.rfis
-    ADD CONSTRAINT fk_rails_9c24fc6568 FOREIGN KEY (decision_id) REFERENCES public.decisions(id);
 
 
 --

@@ -2,6 +2,9 @@
 class CreateRfis < ActiveRecord::Migration[8.1]
   def change
     add_column :decisions, :rfi_allowed, :boolean, null: false, default: false
+    add_index :decisions, %i[tenant_id submission_id id], unique: true
+    # A DNI that failed is set aside when an RFI answer brings another one.
+    add_column :documents, :superseded_at, :datetime
 
     create_table :rfis, id: :uuid do |t|
       t.uuid :tenant_id, null: false
@@ -16,10 +19,11 @@ class CreateRfis < ActiveRecord::Migration[8.1]
       t.datetime :expired_at
       t.timestamps
     end
+    add_index :rfis, :submission_id
     add_index :rfis, :submission_id, unique: true, where: "status = 'open'", name: "index_rfis_one_open_per_submission"
     add_index :rfis, :expires_at, where: "status = 'open'"
     add_foreign_key :rfis, :submissions, column: %i[tenant_id submission_id], primary_key: %i[tenant_id id]
-    add_foreign_key :rfis, :decisions
+    add_foreign_key :rfis, :decisions, column: %i[tenant_id submission_id decision_id], primary_key: %i[tenant_id submission_id id]
     add_check_constraint :rfis, "status IN ('open', 'answered', 'expired')", name: "rfis_status"
     add_check_constraint :rfis, "opened_by IN ('rule', 'analyst')", name: "rfis_opened_by"
 

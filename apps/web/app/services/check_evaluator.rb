@@ -30,6 +30,11 @@ module CheckEvaluator
     { "kind" => "documents", "documents" => documents.map { document_json(it) } }
   end
 
+  # How the rule pack judges one document on its own, as when it is the only upload of its type.
+  def self.document_outcome(rule_pack, check_code, document)
+    rule_pack.evaluate(check_code, { "kind" => "documents", "documents" => [ document_json(document) ] }).outcome
+  end
+
   def self.facts_about_subject(task)
     task.facts.where(subject: Fact.subject_key(*task.identifiers.first)).order(:recorded_at, :id).to_a
   end

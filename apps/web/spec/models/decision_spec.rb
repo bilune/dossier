@@ -45,11 +45,14 @@ RSpec.describe Decision do
     expect { incomplete.replay }.to raise_error(Decision::ReplayRefused, /credit_signal/)
   end
 
-  it "records nothing new when the checks settle to the inputs already decided" do
+  it "records nothing new when the checks settle to the inputs already decided", :aggregate_failures do
     decision = decide_case
+    SubmissionRun.expire_rfi!(submission, Rfi.sole)
+    events = OutboxEvent.count
     SubmissionRun.advance!(submission)
 
     expect(described_class.where(submission:).pluck(:id)).to eq([ decision.id ])
+    expect([ Rfi.count, OutboxEvent.count, submission.reload.status ]).to eq([ 1, events, "needs_review" ])
   end
 
   it "cannot be changed once recorded" do

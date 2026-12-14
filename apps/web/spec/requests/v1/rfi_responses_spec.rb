@@ -65,16 +65,50 @@ RSpec.describe "POST /v1/submissions/{id}/rfi_responses" do
     expect(response).to have_http_status(:conflict)
   end
 
-  it "refuses documents uploaded before the RFI, of a type it did not request, or unknown", :aggregate_failures do
-    older = create(:document, :extracted, submission:, document_type: "estatuto")
+  it "refuses a document uploaded before the RFI even of a requested type" do
+    create(:document, :extracted, submission:, document_type: "estatuto", findings: %w[capital_mismatch])
+    run_without_documents
+    expect(Rfi.sole.requested_document_types).to include("estatuto")
+
+    answer([ Document.sole.public_id ])
+    expect(response).to have_http_status(:unprocessable_content)
+  end
+
+  it "refuses an unrequested type, an unknown document, an empty answer or an upload already replaced", :aggregate_failures do
     run_without_documents
     poder = create(:document, submission:, document_type: "poder")
+    replaced = create(:document, :extracted, submission:, document_type: "estatuto")
+    create(:document, :extracted, submission:, document_type: "estatuto", findings: %w[capital_mismatch])
 
-    [ [ older.public_id ], [ poder.public_id ], [ "doc_#{'0' * 32}" ], [] ].each do |ids|
+    [ [ poder.public_id ], [ "doc_#{'0' * 32}" ], [], [ replaced.public_id ] ].each do |ids|
       answer(ids)
       expect(response).to have_http_status(:unprocessable_content)
     end
     expect(Rfi.sole.status).to eq("open")
+  end
+
+  it "expires an RFI answered past its deadline instead of accepting the answer", :aggregate_failures do
+    run_without_documents
+    estatuto = create(:document, :extracted, submission:, document_type: "estatuto")
+    travel_to(Rfi.sole.expires_at + 1.second) { answer([ estatuto.public_id ]) }
+
+    expect(response).to have_http_status(:conflict)
+    expect(response.parsed_body.dig("error", "code")).to eq("rfi_expired")
+    expect([ Rfi.sole.status, submission.reload.status ]).to eq(%w[expired needs_review])
+  end
+
+  it "replaces a failed DNI with the one the answer brings and keeps the others", :aggregate_failures do
+    valid = create(:document, :extracted, submission:, document_type: "dni")
+    failed = create(:document, :extracted, submission:, document_type: "dni", findings: %w[barcode_mismatch])
+    run_without_documents
+    expect(Rfi.sole.items.pluck("code")).to include("rfi.dni_mismatch")
+
+    replacement = create(:document, :extracted, submission:, document_type: "dni")
+    answer([ replacement.public_id ])
+
+    expect(failed.reload.superseded_at).to be_present
+    expect(valid.reload.superseded_at).to be_nil
+    expect(CheckRun.find_by!(check_code: "document_dni")).to have_attributes(attempt: 2, outcome: "pass")
   end
 
   it "accepts uploads while the case waits on the RFI" do

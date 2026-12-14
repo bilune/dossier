@@ -177,7 +177,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: The submission is not in pending_rfi
+          description: The submission is not in pending_rfi, or its RFI expired (code rfi_expired)
           content:
             application/json:
               schema:
@@ -435,7 +435,7 @@ components:
     Submission:
       type: object
       additionalProperties: false
-      required: [id, status, country_code, tax_id, external_id, rfi, created_at, updated_at]
+      required: [id, status, country_code, tax_id, external_id, created_at, updated_at]
       properties:
         id:
           type: string
@@ -450,7 +450,9 @@ components:
         external_id:
           type: [string, "null"]
         rfi:
-          description: The open request for information, present only in pending_rfi.
+          description: >-
+            The open request for information in pending_rfi, null otherwise. Absent from payloads
+            recorded before RFIs existed, which replays return unchanged.
           oneOf:
             - $ref: "#/components/schemas/Rfi"
             - type: "null"

@@ -12,7 +12,10 @@ module Api
         return if performed?
         return render_error(:unprocessable_content, "invalid_request", "the request has invalid fields", fields: contract_errors) if contract_errors.any?
 
-        SubmissionRun.answer_rfi!(submission, body.fetch("document_ids"))
+        unless SubmissionRun.answer_rfi!(submission, body.fetch("document_ids"))
+          return render_error(:conflict, "rfi_expired", "the RFI expired; the submission moved to needs_review")
+        end
+
         render json: SubmissionSerializer.call(submission.reload), status: :accepted
       rescue ActiveRecord::RecordNotFound
         render_error(:not_found, "not_found", "resource not found")

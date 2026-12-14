@@ -11,6 +11,8 @@ GRANT SELECT, INSERT ON check_runs, connector_tasks TO legajo_api;
 -- updates its check runs; documents are uploaded in the tenant scope and extracted by an owner job.
 GRANT UPDATE ON check_runs TO legajo_api;
 GRANT SELECT, INSERT ON documents TO legajo_api;
+-- An RFI answer sets aside the DNIs it replaces; the extraction stays the owner's.
+GRANT UPDATE (superseded_at, updated_at) ON documents TO legajo_api;
 -- A run decided in the request records its decision there; decisions are append-only.
 GRANT SELECT, INSERT ON decisions TO legajo_api;
 -- Answering an RFI happens in the request; a run decided there can open one.

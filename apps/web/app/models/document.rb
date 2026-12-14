@@ -19,7 +19,7 @@ class Document < ApplicationRecord
 
   # The documents that count for a type: every upload of a multi-instance type, else the latest.
   def self.current(submission, document_type)
-    uploads = without_content.where(submission:, document_type:).order(:created_at, :id)
+    uploads = without_content.where(submission:, document_type:, superseded_at: nil).order(:created_at, :id)
     MULTI_INSTANCE_TYPES.include?(document_type) ? uploads.to_a : Array(uploads.last)
   end
 
