@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Data plane of the legajo KYB prototype: connectors, source simulator, LLM gateway, workers"
 requires-python = ">=3.14"
 dependencies = [
+  "boto3>=1.44.23",
   "cryptography>=46",
   "fastapi>=0.120",
   "httpx>=0.28",
@@ -24,6 +25,7 @@ legajo-docpipe = "legajo.docpipe.__main__:main"
 
 [dependency-groups]
 dev = [
+  "boto3-stubs[s3]>=1.44.23",
   "datamodel-code-generator>=0.111.0",
   "import-linter>=2.5",
   "lxml-stubs>=0.5",

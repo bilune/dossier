@@ -7,6 +7,8 @@ import structlog
 
 from legajo.common import logging, telemetry
 from legajo.common.settings import settings
+from legajo.connector_sdk.contract import Manifest, RawSink
+from legajo.connector_sdk.evidence import S3Sink, s3_client
 from legajo.connector_sdk.pg_state import PostgresState
 from legajo.connector_sdk.registry import Registry
 from legajo.connector_sdk.resilience import Guard
@@ -54,9 +56,14 @@ def main() -> None:
         psycopg.connect(config.database_url, autocommit=True) as state_conn,
     ):
         registry, guard = build_registry(http), Guard(PostgresState(state_conn))
+        evidence = s3_client(config.s3_endpoint, config.s3_access_key, config.s3_secret_key)
+
+        def sinks(manifest: Manifest) -> RawSink:
+            return S3Sink(evidence, config.s3_bucket, manifest.name, manifest.version)
+
         threading.Thread(target=probe_forever, args=(registry, config.database_url), daemon=True).start()
         while True:
-            if not run_once(conn, registry, guard):
+            if not run_once(conn, registry, guard, sinks):
                 time.sleep(IDLE_SECONDS)
 
 

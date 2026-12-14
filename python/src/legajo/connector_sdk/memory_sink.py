@@ -14,4 +14,6 @@ class MemorySink:
     def put(self, payload: bytes, operation: str, content_type: str) -> Snapshot:
         digest = hashlib.sha256(payload).hexdigest()
         self.payloads[digest] = payload
-        return Snapshot(digest, operation, content_type, datetime.now(UTC), self.connector_version)
+        return Snapshot(
+            digest, operation, content_type, datetime.now(UTC), self.connector_version, f"memory/{digest}"
+        )

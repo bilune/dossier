@@ -41,6 +41,9 @@ class Snapshot(BaseModel):
     content_type: StrictStr
     fetched_at: Annotated[AwareDatetime, Strict()]
     connector_version: StrictStr
+    blob_key: Annotated[
+        StrictStr, Field(description="Key of the raw bytes in the evidence bucket.", min_length=1)
+    ]
 
 
 class ConnectorResult(BaseModel):

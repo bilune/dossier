@@ -21,7 +21,8 @@
       "operation": "getPersona_v2",
       "content_type": "text/xml",
       "fetched_at": 1765706400,
-      "connector_version": "0.1.0"
+      "connector_version": "0.1.0",
+      "blob_key": "snapshots/ar_arca_ci/9f/9f2c3d1b6a0e4f5c8d7b2a1e0f9c8b7a6d5e4f3c2b1a0e9d8c7b6a5f4e3d2c1b"
     }
   ],
   "error_detail": null,
