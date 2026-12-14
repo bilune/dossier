@@ -11,8 +11,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.serialization import pkcs7
 from lxml import etree
 
-from legajo.connectors.ar_arca_ci.credentials import Credentials
-from legajo.connectors.ar_arca_ci.soap import SoapError, call
+from legajo.connectors.ar_arca.credentials import Credentials
+from legajo.connectors.ar_arca.soap import SoapError, call
 
 
 @dataclass(frozen=True)
