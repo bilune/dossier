@@ -58,6 +58,14 @@ RSpec.describe "POST /v1/submissions/{id}/run" do
     expect(ConnectorTask.count).to eq(1)
   end
 
+  it "keeps an Idempotency-Key used on a 404" do
+    post "/v1/submissions/sub_#{'0' * 32}/run", headers: headers.merge("Idempotency-Key" => "run-1")
+    run_submission("Idempotency-Key" => "run-1")
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(response.parsed_body.dig("error", "code")).to eq("idempotency_key_reused")
+  end
+
   it "answers 404 for another tenant's submission" do
     post "/v1/submissions/#{create(:submission).public_id}/run", headers: headers
 

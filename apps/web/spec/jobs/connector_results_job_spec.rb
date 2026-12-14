@@ -51,6 +51,44 @@ RSpec.describe ConnectorResultsJob do
     expect(CheckRun.sole).to have_attributes(outcome: "unverified", reason_code: "source_error")
   end
 
+  it "does not trust facts on an unsuccessful outcome" do
+    complete_task(task, outcome: "ok", status: "inactive")
+    task.update!(outcome: "unavailable")
+    collect
+
+    expect(Fact.count).to eq(0)
+    expect(submission.reload.status).to eq("needs_review")
+  end
+
+  it "does not trust facts without a snapshot of the same result" do
+    complete_task(task, outcome: "ok", status: "inactive")
+    task.update!(result: task.result.merge("snapshots" => []))
+    collect
+
+    expect(Fact.count).to eq(0)
+    expect(CheckRun.sole).to have_attributes(outcome: "unverified", reason_code: "source_error")
+  end
+
+  it "ignores a status about another CUIT" do
+    complete_task(task, outcome: "ok", status: "active")
+    facts = task.result["facts"].map { it.merge("subject" => [ "ar.cuit", "30712345671" ]) }
+    task.update!(result: task.result.merge("facts" => facts))
+    collect
+
+    expect(CheckRun.sole).to have_attributes(outcome: "unverified", reason_code: "status_unknown")
+  end
+
+  it "keeps identifiers and fact values out of the SQL log" do
+    complete_task(task, outcome: "ok", status: "active")
+    log = StringIO.new
+    original, ActiveRecord::Base.logger = ActiveRecord::Base.logger, ActiveSupport::Logger.new(log)
+    collect
+    ActiveRecord::Base.logger = original
+
+    expect(log.string).to include("INSERT INTO \"facts\"")
+    expect(log.string).not_to include("30799900013")
+  end
+
   it "collects each task once" do
     complete_task(task, outcome: "ok", status: "active")
     2.times { collect }

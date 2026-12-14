@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 
 import pytest
@@ -7,21 +6,24 @@ from pydantic import BaseModel, ValidationError
 from legajo.contracts.connector_result import ConnectorResult
 from legajo.contracts.connector_task import ConnectorTask
 
-EXAMPLES = Path(__file__).parents[3] / "contracts" / "examples"
+CONTRACTS = Path(__file__).parents[3] / "contracts"
 MODELS: dict[str, type[BaseModel]] = {"connector_result": ConnectorResult, "connector_task": ConnectorTask}
-CASES = sorted(EXAMPLES.glob("*/*/*.json"))
+CASES = sorted((CONTRACTS / "examples").glob("*/*/*.json"))
 
 
 @pytest.mark.parametrize("path", CASES, ids=lambda p: "/".join(p.parts[-3:]))
 def test_generated_models_agree_with_the_shared_examples(path: Path) -> None:
     model = MODELS[path.parts[-3]]
-    payload = json.loads(path.read_text())
     if path.parts[-2] == "valid":
-        model.model_validate(payload)
+        model.model_validate_json(path.read_text())
     else:
         with pytest.raises(ValidationError):
-            model.model_validate(payload)
+            model.model_validate_json(path.read_text())
 
 
-def test_every_schema_has_examples() -> None:
-    assert {p.parts[-3] for p in CASES} == set(MODELS)
+def test_every_schema_has_a_model_and_valid_and_invalid_examples() -> None:
+    schemas = {p.stem for p in (CONTRACTS / "schemas").glob("*.json")}
+    assert set(MODELS) == schemas
+    for schema in schemas:
+        for kind in ("valid", "invalid"):
+            assert list((CONTRACTS / "examples" / schema / kind).glob("*.json")), f"{schema}/{kind}"

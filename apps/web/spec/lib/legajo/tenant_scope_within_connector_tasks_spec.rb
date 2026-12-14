@@ -29,6 +29,18 @@ RSpec.describe Legajo::TenantScope, ".within" do
       .to raise_error(ActiveRecord::StatementInvalid, /row-level security/)
   end
 
+  it "refuses to insert a task that is already completed" do
+    expect do
+      scoped do
+        connection.exec_query(<<~SQL, "spec", [ tenant.id, SecureRandom.uuid ])
+          INSERT INTO connector_tasks (tenant_id, capability, country, identifiers, idempotency_key, deadline_at,
+                                       status, outcome, result, completed_at, created_at, updated_at)
+          VALUES ($1, 'system.echo', 'ar', '[]', $2, now(), 'done', 'ok', '{}', now(), now(), now())
+        SQL
+      end
+    end.to raise_error(ActiveRecord::StatementInvalid, /row-level security/)
+  end
+
   it "keeps task completion to the owner" do
     expect { scoped { connection.execute("UPDATE connector_tasks SET status = 'done'") } }
       .to raise_error(ActiveRecord::StatementInvalid, /permission denied/)

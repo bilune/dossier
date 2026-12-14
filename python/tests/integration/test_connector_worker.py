@@ -12,6 +12,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from psycopg.conninfo import make_conninfo
 
+from legajo.connector_sdk.contract import Fact, Outcome, RawSink, Request, Result
 from legajo.connector_sdk.registry import Registry
 from legajo.connectors.system_echo import SystemEcho
 from legajo.contracts.connector_result import ConnectorResult
@@ -119,4 +120,21 @@ def test_the_result_follows_its_contract(conn: psycopg.Connection[Any]) -> None:
 
     row = conn.execute("SELECT result FROM connector_tasks").fetchone()
     assert row
-    assert ConnectorResult.model_validate(row[0]).facts[0].value == "hello"
+    assert ConnectorResult.model_validate_json(json.dumps(row[0])).facts[0].value == "hello"
+
+
+class BrokenEcho(SystemEcho):
+    def fetch(self, req: Request, raw_sink: RawSink) -> Result:
+        return Result(Outcome.OK, facts=[Fact(("system.text", "x"), "system.echo", "x", "not-a-digest")])
+
+
+def test_a_result_that_breaks_its_contract_is_classified_and_does_not_block(
+    conn: psycopg.Connection[Any],
+) -> None:
+    enqueue(conn, "system.echo", [["system.text", "broken"]])
+
+    assert run_once(conn, Registry([BrokenEcho()]))
+    enqueue(conn, "system.echo", [["system.text", "hello"]])
+    assert run_once(conn, Registry([SystemEcho()]))
+
+    assert [row[2] for row in outcomes(conn)] == ["parse_error", "ok"]
