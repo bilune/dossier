@@ -9,7 +9,11 @@ RSpec.describe SubmissionRun do
     manifest.fetch("scenarios").find { it["name"] == "arca_outage_recovers" }
   end
   let(:types) { { "constancia" => "constancia_inscripcion_arca", "acta" => "acta_designacion_autoridades", "registro" => "registro_acciones" } }
-  let(:submission) { create(:submission, tax_id: scenario.fetch("company")) }
+  let(:submission) do
+    create(:submission, tax_id: scenario.fetch("company"),
+                        declared_beneficial_owners: [ { "name" => "JUAN CARLOS PEREYRA", "dni" => "90000001" },
+                                                      { "name" => "MARIA LAURA GOMEZ", "dni" => "90000002" } ])
+  end
   let(:business_existence) { CheckRun.find_by!(submission:, check_code: "business_existence") }
 
   def document_type(id) = id.start_with?("dni-") ? "dni" : types.fetch(id.split("-").last, id.split("-").last)
@@ -31,7 +35,9 @@ RSpec.describe SubmissionRun do
   end
 
   before do
-    scenario.fetch("documents").each { create(:document, :extracted, submission:, document_type: document_type(it), content: it) }
+    scenario.fetch("documents").each do
+      create(:document, :extracted, submission:, document_type: document_type(it), content: it, extraction: label_extraction(it))
+    end
   end
 
   it "goes to review with a re-check while ARCA is down in scenario arca_outage_recovers", :aggregate_failures do
@@ -52,13 +58,13 @@ RSpec.describe SubmissionRun do
     expect(statuses).to eq(%w[processing needs_review])
   end
 
-  # Auto-approve also needs the registry's entity type, and checks not built yet (#23, #24), stubbed
-  # passed here.
+  # Auto-approve also needs the registry's entity type, and checks not built yet (#24), stubbed passed
+  # here.
   def run_approvable_case_during_outage
     policy = Legajo::CountryPack.for("ar").policy.with(auto_approve: true)
     allow(Legajo::CountryPack.for("ar")).to receive(:policy).and_return(policy)
     described_class.start!(submission)
-    %w[applicant_authorization control_proof ownership watchlists].each do |code|
+    %w[applicant_authorization control_proof watchlists].each do |code|
       CheckRun.create!(tenant_id: submission.tenant_id, submission:, check_code: code, state: "completed", outcome: "pass")
     end
     complete_task(tax_status_task(submission), outcome: "unavailable")

@@ -1,5 +1,7 @@
-# Connector checks: each input is a capability asked about a subject of the submission.
-# Document checks (document_<type>) come from the policy's document types.
+# Connector checks: each input is a capability asked about a subject of the submission. Derived
+# checks also name the document types they read and the derivation (app/services/derivations) that
+# turns them into signals; they start once those documents settle. Document checks
+# (document_<type>) come from the policy's document types.
 checks:
   business_existence:
     inputs:
@@ -14,3 +16,9 @@ checks:
     inputs:
       - { capability: credit.debts, subject: business.tax_id }
       - { capability: credit.rejected_checks, subject: business.tax_id }
+  ownership:
+    documents: [registro_acciones, acta_designacion_autoridades]
+    derivation: ownership
+    params:
+      # CUIT prefixes ARCA assigns to legal persons abroad (CUIT país) (verify).
+      foreign_cuit_prefixes: ["50", "51", "55"]

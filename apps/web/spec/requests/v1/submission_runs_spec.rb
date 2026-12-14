@@ -31,7 +31,7 @@ RSpec.describe "POST /v1/submissions/{id}/run" do
     expect(CheckRun.pluck(:check_code)).to contain_exactly(
       "business_existence", "apocryphal_invoicer", "registry_existence", "credit_signal",
       "document_constancia_inscripcion_arca", "document_estatuto", "document_acta_designacion_autoridades",
-      "document_dni", "document_poder"
+      "document_dni", "document_poder", "ownership"
     )
   end
 

@@ -1,6 +1,6 @@
 id: pol_ar_default
 version: 1
-checks: [business_existence, apocryphal_invoicer, registry_existence, credit_signal]
+checks: [business_existence, apocryphal_invoicer, registry_existence, credit_signal, ownership]
 documents:
   required: [constancia_inscripcion_arca, estatuto, acta_designacion_autoridades, dni]
   optional: [registro_acciones, poder]
@@ -10,3 +10,6 @@ auto_approve: false
 rfi:
   max_rounds: 2
   expires_in_days: 7
+# Beneficial owners: natural persons holding at least this percentage, directly or indirectly.
+parameters:
+  ownership_threshold: 10

@@ -1,5 +1,6 @@
 # Requests for information (argentina.md "The pending_rfi loop"): one item per gap, keyed by the
-# check's reason code. Messages are shown to the applicant in Spanish (Argentina).
+# check's reason code. Messages are shown to the applicant in Spanish (Argentina). An item of a check
+# that is not a document check names the document type it requests.
 documents:
   constancia_inscripcion_arca: la constancia de inscripción en ARCA
   estatuto: el estatuto o contrato social
@@ -41,3 +42,11 @@ items:
   barcode_mismatch:
     code: rfi.dni_mismatch
     message: "Los datos del DNI no coinciden con su código de barras."
+  register_missing:
+    code: rfi.shareholder_register_missing
+    document_type: registro_acciones
+    message: "Falta el registro de acciones o la nómina de socios, necesario para identificar a los beneficiarios finales."
+  bo_declaration_mismatch:
+    code: rfi.bo_declaration_mismatch
+    document_type: registro_acciones
+    message: "Los beneficiarios finales declarados no coinciden con el registro de acciones: subí la nómina de socios actualizada."

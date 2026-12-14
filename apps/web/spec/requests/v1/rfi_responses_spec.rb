@@ -31,8 +31,10 @@ RSpec.describe "POST /v1/submissions/{id}/rfi_responses" do
     expect(submission.reload.status).to eq("pending_rfi")
     event = status_events.last
     expect(event["status"]).to eq("pending_rfi")
-    expect(event.dig("rfi", "items")).to all(include("code" => "rfi.document_missing"))
-    expect(event.dig("rfi", "items").pluck("document_type")).to eq(required)
+    documents, ownership = event.dig("rfi", "items").partition { it["check"].start_with?("document_") }
+    expect(documents).to all(include("code" => "rfi.document_missing"))
+    expect(documents.pluck("document_type")).to eq(required)
+    expect(ownership).to contain_exactly(include("code" => "rfi.shareholder_register_missing", "document_type" => "registro_acciones"))
     expect(Rfi.sole).to have_attributes(status: "open", opened_by: "rule", decision: Decision.sole)
   end
 

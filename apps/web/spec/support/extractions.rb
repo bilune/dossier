@@ -12,6 +12,17 @@ module ExtractionHelpers
       "findings" => findings.map { { "code" => it, "field" => nil, "message" => it } } }
   end
 
+  # The extraction the pipeline gives for a synthetic document whose every labelled value is grounded
+  # (fixtures/synthetic/labels).
+  def label_extraction(name)
+    label = JSON.parse(Rails.configuration.x.repository_root.join("fixtures/synthetic/labels/#{name}.json").read)
+    document_type = label.delete("document_type")
+    label.delete("legible")
+    lists, fields = label.partition { |_, value| value.is_a?(Array) }.map(&:to_h)
+    lists = lists.transform_values { |items| items.map { it.is_a?(Hash) ? it : { "power" => it } } }
+    extraction_for(document_type, fields:, lists:)
+  end
+
   def extracted_document(submission, document_type, **extraction)
     create(:document, :extracted, submission:, document_type:, content: "#{document_type} #{SecureRandom.hex(4)}",
                                   extraction: extraction_for(document_type, **extraction))
