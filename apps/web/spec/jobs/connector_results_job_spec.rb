@@ -69,6 +69,15 @@ RSpec.describe ConnectorResultsJob do
     expect(CheckRun.sole).to have_attributes(outcome: "unverified", reason_code: "source_error")
   end
 
+  it "leaves conflicting statuses unknown in either order" do
+    complete_task(task, outcome: "ok", status: "inactive")
+    facts = task.result["facts"]
+    task.update!(result: task.result.merge("facts" => [ facts.first.merge("value" => nil), facts.first ]))
+    collect
+
+    expect(CheckRun.sole).to have_attributes(outcome: "unverified", reason_code: "status_unknown")
+  end
+
   it "ignores a status about another CUIT" do
     complete_task(task, outcome: "ok", status: "active")
     facts = task.result["facts"].map { it.merge("subject" => [ "ar.cuit", "30712345671" ]) }
@@ -80,13 +89,16 @@ RSpec.describe ConnectorResultsJob do
 
   it "keeps identifiers and fact values out of the SQL log" do
     complete_task(task, outcome: "ok", status: "active")
+    facts = task.result["facts"].map { it.merge("value" => "active", "country_ext" => { "ar.cuil" => "20281234561" }) }
+    facts << facts.first.merge("field" => "entity.legal_name", "value" => "PAMPA SUR LOGISTICA S.R.L.")
+    task.update!(result: task.result.merge("facts" => facts))
     log = StringIO.new
     original, ActiveRecord::Base.logger = ActiveRecord::Base.logger, ActiveSupport::Logger.new(log)
     collect
     ActiveRecord::Base.logger = original
 
     expect(log.string).to include("INSERT INTO \"facts\"")
-    expect(log.string).not_to include("30799900013")
+    expect(log.string).not_to include("30799900013", "20281234561", "PAMPA SUR")
   end
 
   it "collects each task once" do

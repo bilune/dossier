@@ -9,6 +9,7 @@ from opentelemetry import trace
 from opentelemetry.propagate import extract
 from psycopg.rows import dict_row
 from pydantic import ValidationError
+from pydantic_core import PydanticSerializationError
 
 from legajo.connector_sdk.contract import Fact, Outcome, Request, Result, ResultScope
 from legajo.connector_sdk.memory_sink import MemorySink
@@ -67,12 +68,12 @@ def run_once(conn: psycopg.Connection[Any], registry: Registry) -> bool:
                 )
                 name, scope = connector.manifest.name, connector.manifest.result_scope
                 result = connector.fetch(request, MemorySink(connector.manifest.version))
+            try:
+                payload = serialize(result, scope).model_dump_json()
+            except ValidationError, PydanticSerializationError:
+                result = Result(Outcome.PARSE_ERROR, error_detail="connector result breaks its contract")
+                payload = serialize(result, scope).model_dump_json()
             span.set_attribute("legajo.outcome", result.outcome.value)
-        try:
-            payload = serialize(result, scope).model_dump_json()
-        except ValidationError:
-            invalid = Result(Outcome.PARSE_ERROR, error_detail="connector result breaks its contract")
-            result, payload = invalid, serialize(invalid, scope).model_dump_json()
         cursor.execute(COMPLETE, (name, result.outcome.value, payload, row["id"]))
     return True
 
