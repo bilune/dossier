@@ -128,7 +128,9 @@ def key(attributes: dict[str, Any]) -> tuple[tuple[str, Any], ...]:
     return tuple(sorted(attributes.items()))
 
 
-def test_tasks_are_counted_and_timed_per_connector_and_outcome(conn: psycopg.Connection[Any], guard: Guard) -> None:
+def test_tasks_are_counted_and_timed_per_connector_and_outcome(
+    conn: psycopg.Connection[Any], guard: Guard
+) -> None:
     reader = InMemoryMetricReader()
     meter = MeterProvider(metric_readers=[reader]).get_meter("test")
     enqueue(conn, "system.echo", [["system.text", "hello"]])
@@ -160,7 +162,9 @@ def test_health_gauges_read_breakers_and_queue_depth(conn: psycopg.Connection[An
         "VALUES ('system_echo', 'open', 5, now(), now())"
     )
 
-    with patch("legajo.workers.health_metrics.metrics.get_meter", MeterProvider(metric_readers=[reader]).get_meter):
+    with patch(
+        "legajo.workers.health_metrics.metrics.get_meter", MeterProvider(metric_readers=[reader]).get_meter
+    ):
         HealthGauges(Registry([SystemEcho()]), lambda: psycopg.connect(TEST_DATABASE, autocommit=True))
         data = reader.get_metrics_data()
 
