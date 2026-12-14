@@ -14,8 +14,8 @@ class ConnectorTask < ApplicationRecord
 
   # The idempotency key names the lookup (ADR 0005, c4.md §4.1): a redelivery of the same check
   # attempt reuses it, a re-check (a new attempt) gets a new one.
-  def self.dispatch!(check_run:, capability:, country:, identifiers:)
-    payload = { capability:, country:, identifiers:, trace_context: Legajo::Tracing.carrier }
+  def self.dispatch!(check_run:, capability:, country:, identifiers:, use: "decision")
+    payload = { capability:, country:, identifiers:, use:, trace_context: Legajo::Tracing.carrier }
     errors = TASK_SCHEMA.validate(payload.deep_stringify_keys).map { it["error"] }
     raise ArgumentError, "connector task breaks its contract: #{errors.join('; ')}" if errors.any?
 

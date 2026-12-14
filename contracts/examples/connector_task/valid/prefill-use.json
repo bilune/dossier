@@ -1,0 +1,7 @@
+{
+  "capability": "entity.tax_status",
+  "country": "ar",
+  "identifiers": [["ar.cuit", "30799900013"]],
+  "use": "prefill",
+  "trace_context": {}
+}

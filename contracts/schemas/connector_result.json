@@ -22,6 +22,10 @@
     "error_detail": {
       "description": "Classified failure detail; never contains the requested identifier.",
       "type": ["string", "null"]
+    },
+    "cached": {
+      "description": "True when the worker reused a fresh earlier result.",
+      "type": "boolean"
     }
   },
   "$defs": {

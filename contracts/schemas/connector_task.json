@@ -21,6 +21,10 @@
       "minItems": 1,
       "items": { "$ref": "#/$defs/Identifier" }
     },
+    "use": {
+      "description": "What the answer is for; picks the freshness window. Defaults to decision.",
+      "enum": ["decision", "prefill", "monitoring"]
+    },
     "trace_context": {
       "description": "W3C trace context carrier (traceparent, tracestate).",
       "type": "object",
