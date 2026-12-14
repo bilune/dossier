@@ -1,4 +1,5 @@
 import dataclasses
+import time
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -17,6 +18,12 @@ from legajo.connectors.ar_arca_ci.wsaa import WsaaClient
 from legajo.connectors.system_echo import SystemEcho
 from legajo.sim.app import create_app
 from legajo.sim.wsaa import fingerprint
+
+TICKET = (
+    "&lt;loginTicketResponse&gt;&lt;header&gt;&lt;expirationTime&gt;2099-01-01T00:00:00+00:00"
+    "&lt;/expirationTime&gt;&lt;/header&gt;&lt;credentials&gt;&lt;token&gt;t&lt;/token&gt;"
+    "&lt;sign&gt;s&lt;/sign&gt;&lt;/credentials&gt;&lt;/loginTicketResponse&gt;"
+)
 
 
 def lookup(arca: ArcaConstancia, cuit: str, deadline: timedelta = timedelta(seconds=5)) -> Result:
@@ -69,12 +76,7 @@ def test_rejected_ticket_is_evicted(credentials: Credentials) -> None:
 def test_response_for_another_taxpayer_is_a_parse_error(credentials: Credentials, tmp_path: Path) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/wsaa":
-            ticket = (
-                "&lt;loginTicketResponse&gt;&lt;header&gt;&lt;expirationTime&gt;2099-01-01T00:00:00+00:00"
-                "&lt;/expirationTime&gt;&lt;/header&gt;&lt;credentials&gt;&lt;token&gt;t&lt;/token&gt;"
-                "&lt;sign&gt;s&lt;/sign&gt;&lt;/credentials&gt;&lt;/loginTicketResponse&gt;"
-            )
-            return httpx.Response(200, text=envelope(f"<loginCmsReturn>{ticket}</loginCmsReturn>"))
+            return httpx.Response(200, text=envelope(f"<loginCmsReturn>{TICKET}</loginCmsReturn>"))
         other = "<datosGenerales><idPersona>30799900021</idPersona><razonSocial>X</razonSocial>"
         return httpx.Response(
             200, text=envelope(f"{other}<estadoClave>ACTIVO</estadoClave></datosGenerales>")
@@ -109,3 +111,19 @@ def test_contract_suite_rejects_facts_about_another_subject() -> None:
 
 def envelope(body: str) -> str:
     return f'<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body>{body}</soap:Body></soap:Envelope>'
+
+
+def test_login_counts_against_the_deadline(credentials: Credentials) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        time.sleep(0.05)
+        return httpx.Response(200, text=envelope(f"<loginCmsReturn>{TICKET}</loginCmsReturn>"))
+
+    http = httpx.Client(transport=httpx.MockTransport(handler), base_url="http://source")
+    arca = ArcaConstancia(http, "/constancia", WsaaClient(http, "/wsaa", credentials), "30799900013")
+    result = lookup(arca, "30799900013", deadline=timedelta(milliseconds=20))
+    assert (result.outcome, result.error_detail) == (Outcome.UNAVAILABLE, "deadline_exceeded")
+
+
+def test_rate_limited_probe_is_unhealthy(arca: ArcaConstancia, sim: TestClient) -> None:
+    sim.post("/_control/inject", json={"service": "constancia", "failure": "rate_limited"})  # pyright: ignore[reportUnknownMemberType]
+    assert not arca.probe().healthy

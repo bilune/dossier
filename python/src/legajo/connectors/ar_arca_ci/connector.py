@@ -23,6 +23,19 @@ SERVICE = "ws_sr_constancia_inscripcion"
 NAMESPACE = "http://a5.soap.ws.server.puc.sr/"
 STATUS = {"ACTIVO": "active", "INACTIVO": "inactive"}
 TICKET_REJECTED = "Token invalido"
+CALL_TIMEOUT_SECONDS = 10.0
+
+
+class DeadlineExceededError(Exception):
+    pass
+
+
+def _budget(deadline: datetime) -> float:
+    """Timeout for the next call: what is left of the deadline, capped per call."""
+    remaining = (deadline - datetime.now(UTC)).total_seconds()
+    if remaining <= 0:
+        raise DeadlineExceededError
+    return min(remaining, CALL_TIMEOUT_SECONDS)
 
 
 class ArcaConstancia:
@@ -45,17 +58,16 @@ class ArcaConstancia:
         cuit = normalize(value) if scheme == "ar.cuit" else None
         if cuit is None:
             return Result(Outcome.INVALID_INPUT, error_detail="identifier is not a valid CUIT")
-        remaining = (req.deadline - datetime.now(UTC)).total_seconds()
-        if remaining <= 0:
-            return Result(Outcome.UNAVAILABLE, error_detail="deadline_exceeded")
         try:
-            ticket = self._wsaa.ticket(SERVICE)
+            ticket = self._wsaa.ticket(SERVICE, timeout=_budget(req.deadline))
             body = (
                 f'<a5:getPersona_v2 xmlns:a5="{NAMESPACE}"><token>{ticket.token}</token>'
                 f"<sign>{ticket.sign}</sign><cuitRepresentada>{self._represented}</cuitRepresentada>"
                 f"<idPersona>{cuit}</idPersona></a5:getPersona_v2>"
             )
-            response = call(self._http, self._url, body, timeout=remaining)
+            response = call(self._http, self._url, body, timeout=_budget(req.deadline))
+        except DeadlineExceededError:
+            return Result(Outcome.UNAVAILABLE, error_detail="deadline_exceeded")
         except RateLimitedError:
             return Result(Outcome.RATE_LIMITED, error_detail="HTTP 429")
         except SoapFault as fault:
@@ -93,7 +105,7 @@ class ArcaConstancia:
         started = time.monotonic()
         try:
             response = call(self._http, self._url, f'<a5:dummy xmlns:a5="{NAMESPACE}"/>').root
-        except (TransportError, SoapError) as error:
+        except (TransportError, SoapError, RateLimitedError) as error:
             return Health(False, int((time.monotonic() - started) * 1000), type(error).__name__)
         servers = [response.findtext(f".//{name}") for name in ("appserver", "authserver", "dbserver")]
         return Health(
