@@ -30,6 +30,7 @@ legajo-mirrors = "legajo.workers.mirrors:cli"
 legajo-docpipe = "legajo.docpipe.__main__:main"
 legajo-synth = "legajo.synth.generate:main"
 legajo-evals = "legajo.evals.run:main"
+legajo-demo = "legajo.demo.__main__:main"
 
 [dependency-groups]
 dev = [

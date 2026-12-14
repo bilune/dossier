@@ -14,9 +14,10 @@ pipeline, in one `legajo` package. Root conventions in [../AGENTS.md](../AGENTS.
 | `src/legajo/workers/` | Connector worker claiming `connector_tasks`; mirror refresh job (`legajo-mirrors`) |
 | `src/legajo/llm/` | Provider protocol, fake, replay and recording providers |
 | `src/legajo/docpipe/` | Document pipeline service: PDF reading, instant validation, classifier, extraction schemas (constancia, DNI, estatuto, acta, registro, poder), grounding verifier and Argentine validators, fake model responders (`LEGAJO_LLM_MODE` picks fake or replay) |
+| `src/legajo/demo/` | `make demo`: starts the services on a fresh `legajo_demo` database and runs four narrated cases through the public API |
 | `src/legajo/evals/` | Extraction evals: per-field scorer and the `make evals` runner over `fixtures/synthetic/` |
 | `src/legajo/contracts/` | Pydantic models generated from `contracts/schemas` by `make contracts`; never edit by hand |
-| `src/legajo/common/` | Settings (`LEGAJO_` prefix), JSON logging with redaction, telemetry, CUIT check digit, DNI barcode payload, capability catalog, Spanish name matching |
+| `src/legajo/common/` | Settings (`LEGAJO_` prefix), JSON logging with redaction, telemetry and span redaction, CUIT check digit, DNI barcode payload, capability catalog, Spanish name matching |
 | `tests/unit/`, `tests/integration/` | Integration tests need `make up` and are marked `integration` |
 
 ## Running
