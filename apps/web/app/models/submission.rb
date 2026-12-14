@@ -25,7 +25,7 @@ class Submission < ApplicationRecord
 
   validates :status, inclusion: { in: STATUSES }
   validates :external_id, length: { maximum: 255 }, format: { without: /\u0000/ }
-  validate :declared_names_storable
+  validate :declared_owners_well_formed
   validate :country_code_supported
   validate :tax_id_valid
 
@@ -64,11 +64,13 @@ class Submission < ApplicationRecord
     end
   end
 
-  # Postgres cannot store a null byte in jsonb.
-  def declared_names_storable
-    return if declared_beneficial_owners.to_json.exclude?("\\u0000")
+  # The contract's pattern anchors lines, not the whole value, and Postgres cannot store a null byte
+  # in jsonb, so both are checked on the decoded values.
+  def declared_owners_well_formed
+    owners = Array(declared_beneficial_owners)
+    return if owners.all? { it.is_a?(Hash) && it["dni"].to_s.match?(/\A\d{7,8}\z/) && it["name"].to_s.exclude?("\u0000") }
 
-    errors.add(:declared_beneficial_owners, :invalid_format)
+    errors.add(:declared_beneficial_owners, :invalid_owner)
   end
 
   # Only `ar` is supported, so every tax ID is a CUIT.

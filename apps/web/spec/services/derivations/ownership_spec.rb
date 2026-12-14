@@ -85,7 +85,7 @@ RSpec.describe Derivations::Ownership do
     it "treats a holder's latest register with an unidentified row as incomplete" do
       known_register("30799900072", holder("MARIA LAURA GOMEZ", "90000002", 100.0))
       travel 1.minute
-      known_register("30799900072", holder("MARIA LAURA GOMEZ", "90000002", 70.0), holder("SIN DOCUMENTO", rejected_field, 30.0))
+      known_register("30799900072", holder("MARIA LAURA GOMEZ", "90000002", 99.8), holder("SIN DOCUMENTO", rejected_field, 0.2))
 
       expect(evaluate).to eq(%w[warn ownership_chain_incomplete])
     end
