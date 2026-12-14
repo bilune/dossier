@@ -59,6 +59,8 @@ class UnConsolidatedFeed:
         root = etree.fromstring(download.payload)
         if root.tag != "CONSOLIDATED_LIST":
             raise MalformedListError(f"unexpected root {root.tag}")
+        if root.find("INDIVIDUALS") is None or root.find("ENTITIES") is None:
+            raise MalformedListError("INDIVIDUALS or ENTITIES section missing")
         entries = [
             Entry(
                 node.findtext("DATAID") or "",
@@ -67,7 +69,10 @@ class UnConsolidatedFeed:
                     " ".join(
                         filter(
                             None,
-                            (node.findtext(part) for part in ("FIRST_NAME", "SECOND_NAME", "THIRD_NAME")),
+                            (
+                                node.findtext(part)
+                                for part in ("FIRST_NAME", "SECOND_NAME", "THIRD_NAME", "FOURTH_NAME")
+                            ),
                         )
                     ),
                     *(alias.text or "" for alias in node.iterfind(".//ALIAS_NAME") if alias.text),

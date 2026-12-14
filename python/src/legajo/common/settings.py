@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     s3_bucket: str = "evidence"
     arca_credentials_dir: Path = Path(".local/arca")
     arca_represented_cuit: str = "30799900013"
+    capability_catalog: Path | None = None
 
 
 @cache

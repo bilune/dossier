@@ -1,21 +1,28 @@
+import json
+import re
+import uuid
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
+import httpx
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from legajo.common.settings import database_url_from_pg_env
+from legajo.common.settings import database_url_from_pg_env, settings
 from legajo.connector_sdk import contract_suite
-from legajo.connector_sdk.contract import Connector, Fact, Outcome, Request
+from legajo.connector_sdk.contract import Connector, Fact, Outcome, Request, Result
 from legajo.connector_sdk.contract_suite import Inject
 from legajo.connector_sdk.memory_sink import MemorySink
-from legajo.connector_sdk.mirror import Feed, refresh
-from legajo.connector_sdk.resilience import Guard, MemoryState
+from legajo.connector_sdk.mirror import MIRROR_EMPTY, Download, Feed, refresh
+from legajo.connector_sdk.resilience import BREAKER_OPEN, BreakerState, Guard, MemoryState
+from legajo.connectors.ar_arca.credentials import generate_development
 from legajo.connectors.sanctions.connector import CAPABILITY, ar_repet, un_sc_list, us_ofac_sdn
-from legajo.connectors.sanctions.feeds import OfacSdnFeed, RepetFeed, UnConsolidatedFeed
-from legajo.workers.connector_worker import execute_all
+from legajo.connectors.sanctions.feeds import MalformedListError, OfacSdnFeed, RepetFeed, UnConsolidatedFeed
+from legajo.workers.__main__ import build_registry
+from legajo.workers.connector_worker import execute_all, run_once
 
 pytestmark = pytest.mark.integration
 TEST_DATABASE = database_url_from_pg_env("legajo_test")
@@ -98,6 +105,8 @@ def test_an_alias_and_a_cross_listed_person_hit_every_list_they_are_on(
         "ar_repet",
         "un_sc_list",
     ]
+    _, _, facts, _ = screen(lists, "person.name", "Ramiros Quintanas")
+    assert "un_sc_list" in [f.value["list"] for f in facts if f.field == "screening.sanctions_hit"]
     _, _, facts, _ = screen(lists, "entity.name", "F.A.R.")
     assert [f.value["entry_id"] for f in facts if f.field == "screening.sanctions_hit"] == ["6900101"]
 
@@ -132,3 +141,79 @@ def test_one_unavailable_list_leaves_screening_unverified(
     assert (outcome, facts, detail) == (Outcome.UNAVAILABLE, [], "list_unavailable: us_ofac_sdn")
     _, outcome, _, _ = screen(lists, "ar.cuit", "30799900013")
     assert outcome is Outcome.INVALID_INPUT
+
+
+def test_an_incomplete_un_list_is_refused(conn: psycopg.Connection[Any], sim: TestClient) -> None:
+    first = refresh(conn, UnConsolidatedFeed(sim, "/un/consolidated.xml"), MemorySink("un"))
+
+    class WithoutEntities(UnConsolidatedFeed):
+        def download(self) -> Download:
+            real = super().download()
+            payload = re.sub(rb"<ENTITIES>.*</ENTITIES>", b"", real.payload)
+            return Download(payload, real.operation, real.content_type, real.source_date)
+
+    with pytest.raises(MalformedListError):
+        refresh(conn, WithoutEntities(sim, "/un/consolidated.xml"), MemorySink("un"))
+    assert conn.execute("SELECT load_id FROM mirror_current").fetchone() == (first,)
+
+
+@pytest.mark.parametrize("index", [0, 1, 2])
+def test_the_guard_opens_on_an_empty_list_and_closes_once_it_loads(
+    conn: psycopg.Connection[Any], feeds: list[Feed], lists: list[Connector], index: int
+) -> None:
+    connector, feed = lists[index], feeds[index]
+    now = [datetime.now(UTC)]
+    guard = Guard(MemoryState(), clock=lambda: now[0], sleep=lambda _: None)
+    limits = connector.manifest.limits
+
+    def call() -> Result:
+        request = Request(
+            CAPABILITY, [("person.name", "Bruno Villegas")], "t", now[0] + timedelta(seconds=5), "k"
+        )
+        return guard.call(connector, request, MemorySink("t"))
+
+    assert call().error_detail == MIRROR_EMPTY
+    for _ in range(limits.breaker_failures):
+        call()
+    assert call().error_detail == BREAKER_OPEN
+    refresh(conn, feed, MemorySink("list"))
+    now[0] += limits.breaker_open_for + timedelta(seconds=1)
+    assert call().outcome is Outcome.OK
+    assert guard.state.breaker(connector.manifest.name).state is BreakerState.CLOSED
+
+
+def test_the_worker_routes_screening_to_every_registered_list(
+    conn: psycopg.Connection[Any], feeds: list[Feed], monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    generate_development(tmp_path)
+    monkeypatch.setattr(settings(), "arca_credentials_dir", tmp_path)
+    monkeypatch.setattr(settings(), "database_url", TEST_DATABASE)
+    for feed in feeds:
+        refresh(conn, feed, MemorySink(feed.version))
+    conn.execute("DELETE FROM connector_tasks")
+    conn.execute("DELETE FROM tenants WHERE name = 'sanctions-test'")
+    tenant = conn.execute(
+        "INSERT INTO tenants (name, created_at, updated_at) "
+        "VALUES ('sanctions-test', now(), now()) RETURNING id"
+    ).fetchone()
+    assert tenant
+    conn.execute(
+        """
+        INSERT INTO connector_tasks (id, tenant_id, capability, country, identifiers, idempotency_key,
+                                     deadline_at, trace_context, created_at, updated_at)
+        VALUES (%s, %s, 'screening.sanctions', 'ar', %s, %s, now() + interval '1 minute', '{}', now(), now())
+        """,
+        (uuid.uuid4(), tenant[0], json.dumps([["person.name", "Hector Daniel Sosa"]]), str(uuid.uuid4())),
+    )
+    with httpx.Client() as http:
+        assert run_once(conn, build_registry(http), Guard(MemoryState(), sleep=lambda _: None))
+    row = conn.execute("SELECT outcome, connector, result FROM connector_tasks").fetchone()
+    assert row is not None
+    outcome, connector, result = row
+    assert (outcome, connector, result["scope"]) == ("ok", "ar_repet,un_sc_list,us_ofac_sdn", "tenant")
+    assert len(result["snapshots"]) == 3
+    assert [f["value"]["entry_id"] for f in result["facts"] if f["field"] == "screening.sanctions_hit"] == [
+        "39001"
+    ]
+    conn.execute("DELETE FROM connector_tasks")
+    conn.execute("DELETE FROM tenants WHERE name = 'sanctions-test'")

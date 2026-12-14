@@ -1,7 +1,7 @@
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
-from legajo.common.names import keys
+from legajo.common.names import block_keys
 from legajo.connector_sdk.mirror import Record
 
 KIND = "entry"
@@ -17,8 +17,8 @@ class Entry:
 
 
 def records(entries: Sequence[Entry]) -> Iterator[Record]:
-    """One record per entry and phonetic token of any of its names, so a lookup fetches only the
-    entries that share a token with the screened name."""
+    """One record per entry and block key of any of its names, so a lookup fetches only the entries
+    that share a block with the screened name."""
     for entry in entries:
         data = {
             "id": entry.id,
@@ -27,5 +27,5 @@ def records(entries: Sequence[Entry]) -> Iterator[Record]:
             "programs": list(entry.programs),
             "listed_on": entry.listed_on,
         }
-        for key in sorted({k for name in entry.names for k in keys(name)}):
+        for key in sorted({k for name in entry.names for k in block_keys(name)}):
             yield Record(KIND, key, data)

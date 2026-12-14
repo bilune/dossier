@@ -7,6 +7,7 @@ import re
 import unicodedata
 
 HIT_THRESHOLD = 0.85
+BLOCK = 3
 PARTICLES = frozenset({"DE", "DEL", "LA", "LAS", "LOS", "Y", "DA", "DI", "VON", "VAN", "EL"})
 # Legal-form suffixes say nothing about which organization a name is.
 LEGAL_FORMS = frozenset({"SA", "SRL", "SAS", "SAU", "SAIC", "SACI", "SC", "SE", "LTD", "LLC", "INC", "CORP"})
@@ -31,9 +32,12 @@ PHONETIC = (
 
 
 def tokens(name: str) -> list[str]:
-    """Upper-case ASCII tokens without particles or legal forms."""
-    ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().upper()
-    words = NON_LETTERS.sub(" ", ascii_name.replace(".", "")).split()
+    """Upper-case ASCII tokens without particles or legal forms. Dots join (S.R.L. is SRL); any other
+    punctuation, symbol or space separates, before non-ASCII characters are dropped."""
+    decomposed = unicodedata.normalize("NFKD", name.replace(".", ""))
+    spaced = "".join(" " if unicodedata.category(c)[0] in "PSZ" else c for c in decomposed)
+    ascii_name = spaced.encode("ascii", "ignore").decode().upper()
+    words = NON_LETTERS.sub(" ", ascii_name).split()
     return [w for w in words if w not in PARTICLES and w not in LEGAL_FORMS]
 
 
@@ -45,9 +49,15 @@ def phonetic(token: str) -> str:
 
 
 def keys(name: str) -> list[str]:
-    """Phonetic keys of a name's tokens: what a list indexes its entries under for candidate lookup.
-    A candidate needs at least one token whose key matches exactly."""
+    """Phonetic keys of a name's tokens."""
     return sorted({phonetic(t) for t in tokens(name)})
+
+
+def block_keys(name: str) -> list[str]:
+    """What a list indexes its entries under for candidate lookup: the first letters of each phonetic
+    key. Hits differ from the name mostly at token ends (plurals, endings, one letter), so a hit
+    shares at least one block with it."""
+    return sorted({key[:BLOCK] for key in keys(name)})
 
 
 def score(query: str, candidate: str) -> float:
