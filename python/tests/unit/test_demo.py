@@ -1,9 +1,15 @@
 """The demo builds its cases from the synthetic dataset and links each one to its trace."""
 
 import json
+import os
+import signal
+import subprocess
+import time
 from urllib.parse import parse_qs, urlparse
 
-from legajo.demo.__main__ import load_case, trace_url
+import pytest
+
+from legajo.demo.__main__ import environment, group_alive, load_case, stop, trace_url
 
 
 def test_a_case_comes_from_the_manifest_and_the_document_labels() -> None:
@@ -26,3 +32,27 @@ def test_the_trace_link_opens_the_trace_in_grafana_explore() -> None:
     assert (url.netloc, url.path) == ("localhost:3001", "/explore")
     assert left["queries"][0]["query"] == "0af7651916cd43dd8448eb211c80319c"
     assert left["queries"][0]["datasource"]["uid"] == "tempo"
+
+
+def test_the_demo_database_cannot_be_redirected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PRIMARY_DATABASE_URL", "postgres://localhost/legajo_development")
+    monkeypatch.setenv("LEGAJO_LLM_MODE", "replay")
+
+    env = environment()
+
+    assert "PRIMARY_DATABASE_URL" not in env
+    assert env["DATABASE_URL"].endswith("/legajo_demo")
+    assert env["LEGAJO_LLM_MODE"] == "fake"
+    assert env["LEGAJO_REFERENCE_DATE"] == "2026-12-01"
+
+
+def test_stopping_a_service_stops_what_outlived_its_wrapper() -> None:
+    service = subprocess.Popen(["sh", "-c", "sleep 60 & wait"], start_new_session=True)  # noqa: S607
+    time.sleep(0.2)
+    os.kill(service.pid, signal.SIGKILL)
+    service.wait()
+    assert group_alive(service.pid)
+
+    stop(service)
+
+    assert not group_alive(service.pid)

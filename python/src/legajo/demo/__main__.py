@@ -1,6 +1,7 @@
 """`make demo`: starts the services on a fresh demo database, runs four narrated cases through the
 public API against the source simulator, prints where to look and stops everything it started."""
 
+import contextlib
 import json
 import os
 import signal
@@ -37,6 +38,7 @@ COLLECTOR = "http://localhost:4318"
 RECHECK_SECONDS = "3"
 CASE_TIMEOUT = 120.0
 STARTUP_TIMEOUT = 120.0
+STOP_TIMEOUT = 15.0
 POLL_SECONDS = 0.5
 AUTO_APPROVE = "pol_ar_auto_approve"
 SETTLED = ("approved", "rejected", "needs_review", "pending_rfi")
@@ -83,8 +85,11 @@ def say(text: str = "") -> None:
 def environment() -> dict[str, str]:
     url = database_url_from_pg_env(DATABASE)
     pg = conninfo_to_dict(url)
+    # Active Record prefers PRIMARY_DATABASE_URL to DATABASE_URL: an inherited one would point the
+    # drop at another database.
+    inherited = {k: v for k, v in os.environ.items() if k != "PRIMARY_DATABASE_URL"}
     return {
-        **os.environ,
+        **inherited,
         "RAILS_ENV": "development",
         "DATABASE_URL": f"postgres://{pg['user']}:{pg['password']}@{pg['host']}:{pg['port']}/{DATABASE}",
         # With DATABASE_URL set Rails leaves the test database alone; this makes it explicit.
@@ -92,6 +97,11 @@ def environment() -> dict[str, str]:
         "LEGAJO_DATABASE_URL": url,
         "LEGAJO_ARCA_CREDENTIALS_DIR": str(ROOT / ".local" / "arca"),
         "LEGAJO_RECHECK_BASE_SECONDS": RECHECK_SECONDS,
+        # The synthetic documents are valid on the dataset's date, not on any day the demo runs.
+        "LEGAJO_REFERENCE_DATE": json.loads((FIXTURES / "manifest.json").read_text())["as_of"],
+        "LEGAJO_SIM_URL": SIM,
+        "LEGAJO_DOCPIPE_URL": DOCPIPE,
+        "LEGAJO_LLM_MODE": "fake",
         "OTEL_EXPORTER_OTLP_ENDPOINT": os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT") or COLLECTOR,
     }
 
@@ -177,14 +187,32 @@ def services(env: dict[str, str]) -> Generator[None]:
 
 
 def stop(process: subprocess.Popen[bytes]) -> None:
-    if process.poll() is not None:
-        return
-    os.killpg(process.pid, signal.SIGTERM)
+    """Stops the whole process group, which outlives its leader when a `uv run` wrapper exits before
+    the service it started."""
+    signal_group(process.pid, signal.SIGTERM)
+    deadline = time.monotonic() + STOP_TIMEOUT
+    while group_alive(process.pid) and time.monotonic() < deadline:
+        process.poll()
+        time.sleep(0.1)
+    signal_group(process.pid, signal.SIGKILL)
+    process.wait()
+
+
+# macOS answers EPERM for a group left with zombies only.
+GONE = (ProcessLookupError, PermissionError)
+
+
+def signal_group(group: int, signum: signal.Signals) -> None:
+    with contextlib.suppress(*GONE):
+        os.killpg(group, signum)
+
+
+def group_alive(group: int) -> bool:
     try:
-        process.wait(timeout=15)
-    except subprocess.TimeoutExpired:
-        os.killpg(process.pid, signal.SIGKILL)
-        process.wait()
+        os.killpg(group, 0)
+    except GONE:
+        return False
+    return True
 
 
 class Api:
@@ -298,10 +326,11 @@ class Demo:
             "The simulator fails ARCA's constancia service; the check turns unverified, a timer re-checks it "
             "and the case moves on once ARCA answers.",
         )
-        for injection in case.inject:
-            httpx.post(f"{SIM}/_control/inject", json=injection).raise_for_status()
-            service, failure, count = injection["service"], injection["failure"], injection["count"]
-            self.step(f"simulator: {service} {failure} for the next {count} calls")
+        # Down until the check has failed, so the worker's health probes cannot use up the outage.
+        outages = [{"service": i["service"], "failure": i["failure"]} for i in case.inject]
+        for outage in outages:
+            httpx.post(f"{SIM}/_control/inject", json=outage).raise_for_status()
+            self.step(f"simulator: {outage['service']} {outage['failure']}")
         submission = self.submit(case, case.documents)
         wait_until(
             lambda: self.api.check(submission, "business_existence").get("outcome") == "unverified",
@@ -311,6 +340,9 @@ class Demo:
         check = self.api.check(submission, "business_existence")
         self.step(f"business_existence unverified ({check.get('reason_code')}), re-check scheduled")
         self.step(f"the case waits in {self.api.wait_for(submission, SETTLED)} while ARCA is down")
+        for outage in outages:
+            httpx.post(f"{SIM}/_control/clear", json={"service": outage["service"]}).raise_for_status()
+        self.step("simulator: ARCA answers again")
         self.api.wait_for(submission, ("approved", "rejected"))
         check = self.api.check(submission, "business_existence")
         self.step(f"attempt {check['attempt']} reached ARCA: business_existence {check['outcome']}")
@@ -388,7 +420,7 @@ def summary(api: Api, outcomes: list[Outcome], key: str, seconds: float) -> None
     say()
     say("Where to look")
     say(f"  Review console  {WEB}/console (sign in with the API key {key} and any name)")
-    say(f"  Dashboards      {GRAFANA}/dashboards/f/legajo")
+    say(f"  Dashboards      {GRAFANA}/dashboards/f/legajo/")
     for number, outcome in enumerate(outcomes, 1):
         report = OUT / f"report-{number}.html"
         report.write_text(api.call("GET", f"/submissions/{outcome.submission}/report"))
