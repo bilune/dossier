@@ -1,6 +1,7 @@
 from lxml import etree
 
 SOAP_ENV = "http://schemas.xmlsoap.org/soap/envelope/"
+XML = "text/xml; charset=utf-8"
 
 
 def envelope(body: str) -> str:
@@ -29,3 +30,7 @@ def local_text(element: etree._Element, name: str) -> str:
     if found is None:
         found = element.find(f".//{name}")
     return (found.text or "") if found is not None else ""
+
+
+def local_name(tag: str) -> str:
+    return tag.rsplit("}", 1)[-1]
