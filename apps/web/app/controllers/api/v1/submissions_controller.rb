@@ -18,15 +18,15 @@ module Api
       # Errors are rendered here rather than raised, so an idempotent retry replays them too.
       def run
         submission = Submission.find_by_public_id!(params[:id])
-        SubmissionRun.start!(submission)
+        SubmissionRun.start!(submission, auto_approve_enabled: current_tenant.auto_approve_enabled)
         render json: SubmissionSerializer.call(submission), status: :accepted
       rescue ActiveRecord::RecordNotFound
         render_error(:not_found, "not_found", "resource not found")
       rescue SubmissionRun::InvalidStatus => error
         render_error(:conflict, "invalid_status", error.message)
-      rescue SubmissionRun::UnknownPolicy => error
+      rescue SubmissionRun::InvalidPolicy => error
         render_error(:unprocessable_content, "invalid_request", "the request has invalid fields",
-                     fields: [ { field: "policy_id", code: "unknown_policy", message: error.message } ])
+                     fields: [ { field: "policy_id", code: error.code, message: error.message } ])
       end
 
       # Under the same share lock as show, so no transition commits between the timeline's reads.

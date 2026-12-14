@@ -69,7 +69,7 @@ RSpec.describe SubmissionRun do
   def run_approvable_case_during_outage
     policy = Legajo::CountryPack.for("ar").policy.with(auto_approve: true)
     allow(Legajo::CountryPack.for("ar")).to receive(:policy).and_return(policy)
-    described_class.start!(submission)
+    described_class.start!(submission, auto_approve_enabled: true)
     complete_task(tax_status_task(submission), outcome: "unavailable")
     registration = ConnectorTask.find_by!(capability: "entity.registration", status: "pending")
     complete_task(registration, outcome: "ok", facts: { "entity.legal_name" => "PAMPA SUR S.A.", "entity.type" => "SOCIEDAD ANONIMA" })
