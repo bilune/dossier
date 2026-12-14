@@ -31,6 +31,22 @@ def test_vendor_passes_the_contract_suite(vendor: VendorScreening, injector: Cal
     assert vendor.probe().healthy
 
 
+@pytest.mark.parametrize(
+    ("failure", "outcome"),
+    [
+        ("rate_limited", Outcome.RATE_LIMITED),
+        ("unavailable", Outcome.UNAVAILABLE),
+        ("malformed", Outcome.PARSE_ERROR),
+    ],
+)
+def test_vendor_failures_are_classified(
+    vendor: VendorScreening, injector: Callable[[str], Inject], failure: str, outcome: Outcome
+) -> None:
+    injector("vendor")(failure, None)
+    contract_suite.check_outcome(vendor, ("person.name", "Carlos Alberto Ferreyra"), outcome)
+    assert not vendor.probe().healthy
+
+
 def test_a_seeded_pep_matches_with_category_and_score(vendor: VendorScreening) -> None:
     result = ask(vendor, PEP, ("person.name", "Maria Benitez"), ("person.birth_year", "1969"))
     (match,) = values(result.facts, "screening.pep_match")
@@ -87,10 +103,25 @@ def test_outages_and_rejected_keys_leave_screening_unverified(
         [("person.name", "  ")],
         [("person.name", "Maria Benitez"), ("ar.dni", "12a")],
         [("person.name", "Maria Benitez"), ("ar.cuit", "30799900013")],
+        [("person.name", "---")],
+        [("person.name", "Carlos Alberto Ferreyra"), ("ar.dni", "90001022"), ("ar.dni", "90009999")],
     ],
-    ids=["no-name", "blank-name", "bad-dni", "unknown-refinement"],
+    ids=["no-name", "blank-name", "bad-dni", "unknown-refinement", "punctuation-only", "two-dnis"],
 )
 def test_identifiers_that_do_not_fit_are_invalid(
     vendor: VendorScreening, identifiers: list[tuple[str, str]]
 ) -> None:
     assert ask(vendor, PEP, *identifiers).outcome is Outcome.INVALID_INPUT
+
+
+@pytest.mark.parametrize("bad", ['"NaN"', "1e400", "1.5", '"high"'])
+def test_unusable_vendor_scores_are_unreadable(bad: str) -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        candidate = (
+            f'{{"id": "X", "dataset": "pep", "name": "Maria Benitez", "score": {bad}, "details": {{}}}}'
+        )
+        return httpx.Response(200, content=f'{{"candidates": [{candidate}]}}'.encode())
+
+    with httpx.Client(transport=httpx.MockTransport(answer), base_url="http://vendor") as http:
+        result = ask(VendorScreening(http, "http://vendor", "key"), PEP, ("person.name", "Maria Benitez"))
+    assert (result.outcome, len(result.snapshots)) == (Outcome.PARSE_ERROR, 1)

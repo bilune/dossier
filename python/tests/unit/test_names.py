@@ -60,3 +60,10 @@ def test_unrelated_names_are_not_hits(query: str, candidate: str) -> None:
 def test_keys_are_the_phonetic_tokens() -> None:
     assert keys("Héctor Daniel Sosa") == ["DANYEL", "EKTOR", "SOSA"]
     assert score("", "ANYONE") == 0.0
+
+
+def test_token_order_and_initials_as_written_do_not_change_the_score() -> None:
+    assert score("Juan José Pérez", "J. Josep Pérez") == score("José Juan Pérez", "J. Josep Pérez")
+    assert score("H. Sosa", "SOSA, Hector Danilo") == score("E. Sosa", "SOSA, Ernesto Danilo")
+    assert score("H. Sosa", "SOSA, Hector Danilo") >= HIT_THRESHOLD
+    assert score("R. Q.", "RAMIRO QUINTANA") == 0.0
