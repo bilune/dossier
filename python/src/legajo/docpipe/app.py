@@ -29,6 +29,14 @@ DocumentType = Literal[
 ]
 
 
+# Types with an extraction schema (`docpipe.schemas`).
+ExtractableType = Literal["constancia_inscripcion_arca", "estatuto", "acta_designacion_autoridades", "dni"]
+
+
+def refused(rejection: DocumentValidation) -> JSONResponse:
+    return JSONResponse(rejection.model_dump(mode="json"), status_code=422)
+
+
 @dataclass(frozen=True)
 class Upload:
     sha256: str
@@ -78,21 +86,21 @@ def create_app(provider: Provider) -> FastAPI:
     )
     async def extract(  # pyright: ignore[reportUnusedFunction]
         request: Request,
-        document_type: Annotated[DocumentType, Query()],
+        document_type: Annotated[ExtractableType, Query()],
         as_of: Annotated[date | None, Query()] = None,
     ) -> DocumentExtraction | JSONResponse:
         """Extracts the fields of a PDF of the given type; an upload intake rejects answers 422 with
         the intake's errors. Expiry findings are relative to `as_of`, today by default."""
         upload = await bounded_body(request)
         if upload.oversized:
-            rejection = intake.oversized(upload.sha256, upload.data, None)
-        else:
-            rejection = await run_in_threadpool(intake.rejection, upload.data)
-        if rejection is not None:
-            return JSONResponse(rejection.model_dump(mode="json"), status_code=422)
+            return refused(intake.oversized(upload.sha256, upload.data, None))
+        try:
+            document = await run_in_threadpool(intake.readable, upload.data)
+        except intake.Rejected as rejection:
+            return refused(intake.rejected(upload.sha256, None, rejection))
         reference = as_of or datetime.now(UTC).date()
         return await run_in_threadpool(
-            extraction.extract, upload.data, upload.sha256, document_type, provider, reference
+            extraction.extract, document, upload.data, upload.sha256, document_type, provider, reference
         )
 
     return app

@@ -5,6 +5,8 @@ codes, text in upper case."""
 import re
 import unicodedata
 from datetime import date
+from decimal import Decimal
+from typing import Literal
 
 from legajo.common import cuit as cuit_digit
 
@@ -32,14 +34,17 @@ MONTHS = {
 SLASH_DATE = re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b")
 # "14 de marzo de 2025", "14 MAR 2025" and the deed style "14 dias del mes de marzo de 2025".
 WORD_DATE = re.compile(r"\b(\d{1,2})\s+(?:dias del mes\s+)?(?:de\s+)?([a-z]+)\s+(?:de\s+)?(\d{4})\b")
-NUMBER = re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?|\d+(?:,\d+)?")
+NUMBER = re.compile(r"(?<![\d.,])(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?(?![\d.,]\d)")
+# An identifier as printed: digits, possibly grouped by dots or hyphens (90.000.001, 30-79990001-3).
+IDENTIFIER = re.compile(r"(?<![\d.\-])\d+(?:[.\-]\d+)*(?![\d.\-]*\d)")
+MAX_DIGITS = 18
 # Longer abbreviations first: "S.A." is inside "S.A.S.".
 LEGAL_FORMS = {
     "SAS": ("SOCIEDAD POR ACCIONES SIMPLIFICADA", "S.A.S."),
     "SRL": ("SOCIEDAD DE RESPONSABILIDAD LIMITADA", "S.R.L."),
     "SA": ("SOCIEDAD ANONIMA", "S.A."),
 }
-KINDS = ("text", "date", "integer", "number", "cuit", "digits", "legal_form")
+Kind = Literal["text", "date", "integer", "cuit", "digits", "legal_form"]
 
 
 def fold(text: str) -> str:
@@ -71,9 +76,26 @@ def _date(year: int, month: int, day: int) -> list[date]:
         return []
 
 
-def numbers(text: str) -> list[float]:
-    """Numbers written the Argentine way: dots group thousands, a comma marks decimals."""
-    return [float(n.replace(".", "").replace(",", ".")) for n in NUMBER.findall(text)]
+def numbers(text: str) -> list[Decimal]:
+    """Whole numbers written the Argentine way: dots group thousands, a comma marks decimals. Exact,
+    and bounded so a run of digits cannot pose as an amount."""
+    found = (n.replace(".", "").replace(",", ".") for n in NUMBER.findall(text))
+    return [Decimal(n) for n in found if len(n) <= MAX_DIGITS]
+
+
+def integers(text: str) -> list[int]:
+    return [int(n) for n in numbers(text) if n == n.to_integral_value()]
+
+
+def identifiers(text: str) -> list[str]:
+    """Every identifier in the text, as its digits."""
+    return [digits(token) for token in IDENTIFIER.findall(text)]
+
+
+def contains_words(text: str, phrase: str) -> bool:
+    """Whether `phrase` occurs in `text` as whole words, case and accents aside."""
+    folded = fold(phrase)
+    return bool(folded) and re.search(rf"(?<!\w){re.escape(folded)}(?!\w)", fold(text)) is not None
 
 
 def legal_form(text: str) -> str | None:
@@ -84,38 +106,37 @@ def legal_form(text: str) -> str | None:
     return None
 
 
-def supports(kind: str, value: str | float, quote: str) -> bool:
-    """Whether `quote` states `value`, read as `kind`."""
+def supports(kind: Kind, value: str | int, quote: str) -> bool:
+    """Whether `quote` states `value`, read as `kind`: text as whole words, numbers and identifiers
+    as whole tokens."""
     match kind:
         case "text":
-            return isinstance(value, str) and bool(value.strip()) and fold(value) in fold(quote)
+            return isinstance(value, str) and contains_words(quote, value)
         case "date":
             return isinstance(value, str) and value in {d.isoformat() for d in dates(quote)}
-        case "integer" | "number":
-            return not isinstance(value, str) and float(value) in numbers(quote)
+        case "integer":
+            return isinstance(value, int) and value in integers(quote)
         case "cuit" | "digits":
-            return isinstance(value, str) and value.isdigit() and value in digits(quote)
+            return isinstance(value, str) and value in identifiers(quote)
         case "legal_form":
             return isinstance(value, str) and legal_form(quote) == value
-        case _:
-            raise ValueError(f"unknown kind {kind!r}")
 
 
-def well_formed(kind: str, value: str | float) -> bool:
+def well_formed(kind: Kind, value: object) -> bool:
     """Whether a value has the canonical shape of its kind."""
     match kind:
         case "date":
             return isinstance(value, str) and bool(_iso(value))
         case "integer":
-            return isinstance(value, int) and not isinstance(value, bool)
-        case "number":
-            return isinstance(value, int | float) and not isinstance(value, bool)
+            return (
+                isinstance(value, int) and not isinstance(value, bool) and len(str(abs(value))) <= MAX_DIGITS
+            )
         case "cuit" | "digits":
             return isinstance(value, str) and value.isdigit()
         case "legal_form":
             return value in LEGAL_FORMS
-        case _:
-            return isinstance(value, str)
+        case "text":
+            return isinstance(value, str) and bool(value.strip())
 
 
 def _iso(value: str) -> list[date]:

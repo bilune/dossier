@@ -1,25 +1,34 @@
 """Reading the PDF417 barcode printed on the front of a DNI."""
 
 import io
-from typing import cast
+from typing import Any, cast
 
 import zxingcpp
 from PIL import Image
-from pypdf import PdfReader
+from pypdf import PageObject, PdfReader
 
 from legajo.common.dni import DniBarcode
+from legajo.docpipe.pdf import painted_images
 
 PDF417 = zxingcpp.BarcodeFormats(zxingcpp.BarcodeFormat.PDF417)
 
 
 def read_dni_barcode(data: bytes) -> DniBarcode | None:
-    """The first DNI front payload among the document's images, or None when there is none."""
+    """The first DNI front payload among the images the document paints, or None when none reads.
+    An image that cannot be decoded is skipped: the barcode is then reported unreadable."""
     for page in PdfReader(io.BytesIO(data)).pages:
-        for file in page.images:
-            image = cast(Image.Image | None, file.image)  # pyright: ignore[reportUnknownMemberType]
-            if image is None:
-                continue
-            for result in zxingcpp.read_barcodes(image, formats=PDF417):  # pyright: ignore[reportUnknownMemberType]
-                if barcode := DniBarcode.decode(result.text):
-                    return barcode
+        for painted in painted_images(page):
+            if painted.key is not None and (image := _image(page, painted.key)) is not None:
+                for result in zxingcpp.read_barcodes(image, formats=PDF417):  # pyright: ignore[reportUnknownMemberType]
+                    if barcode := DniBarcode.decode(result.text):
+                        return barcode
     return None
+
+
+def _image(page: PageObject, key: tuple[str, ...]) -> Image.Image | None:
+    lookup: Any = key[0] if len(key) == 1 else key
+    try:
+        return cast(Image.Image | None, page.images[lookup].image)  # pyright: ignore[reportUnknownMemberType]
+    # Images that passed intake can still fail to decode (truncated or malformed data).
+    except Exception:
+        return None

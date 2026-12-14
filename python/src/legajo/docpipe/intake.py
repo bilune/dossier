@@ -60,15 +60,6 @@ def too_large() -> Rejected:
     )
 
 
-def rejection(data: bytes) -> DocumentValidation | None:
-    """The rejection of an upload that cannot be processed, or None when it can."""
-    try:
-        readable(data)
-    except Rejected as rejected_upload:
-        return rejected(hashlib.sha256(data).hexdigest(), None, rejected_upload)
-    return None
-
-
 def validate(data: bytes, declared_type: str | None, provider: Provider) -> DocumentValidation:
     sha256 = hashlib.sha256(data).hexdigest()
     base = {"sha256": sha256, "declared_type": declared_type}
