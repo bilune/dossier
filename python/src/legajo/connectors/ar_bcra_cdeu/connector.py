@@ -34,7 +34,7 @@ STATUS = {
     6: "irrecoverable_technical",
 }
 THOUSAND = Decimal(1000)
-NO_DATA = "No se encontr"
+NO_DATA = "datos para la identificaci"
 
 
 class MalformedAnswerError(Exception):
@@ -52,8 +52,8 @@ class BcraCentralDeudores:
         result_scope=ResultScope.PUBLIC,
         freshness={"decision": timedelta(hours=24), "prefill": timedelta(days=7)},
         # The API throttles by IP without publishing a quota. A tenant's burst covers one call and the
-        # guard's retries of it.
-        limits=Limits(rate_per_sec=3.0, tenant_rate_per_sec=3.0, max_concurrency=2),
+        # guard's retries of it, and stays below the connector's so one tenant cannot drain it.
+        limits=Limits(rate_per_sec=6.0, tenant_rate_per_sec=3.0, max_concurrency=2),
     )
 
     def __init__(self, http: httpx.Client, base_url: str, probe_cuit: str) -> None:
@@ -104,11 +104,11 @@ class BcraCentralDeudores:
         try:
             body = response.json()
             if response.status_code == 200:
-                _results(body, self._probe_cuit)
+                _debts(("ar.cuit", self._probe_cuit), _results(body, self._probe_cuit), "probe")
                 healthy = True
             else:
                 healthy = response.status_code == 404 and _no_data(body)
-        except ValueError, KeyError, TypeError, AttributeError, MalformedAnswerError:
+        except ValueError, KeyError, TypeError, AttributeError, ArithmeticError, MalformedAnswerError:
             healthy = False
         return Health(healthy, elapsed, f"HTTP {response.status_code}")
 
@@ -163,7 +163,7 @@ def _no_data(body: Any) -> bool:
     messages = envelope.get("errorMessages")
     if envelope.get("status") != 404 or not isinstance(messages, list):
         return False
-    return any(isinstance(m, str) and m.startswith(NO_DATA) for m in cast("list[Any]", messages))
+    return any(isinstance(m, str) and NO_DATA in m for m in cast("list[Any]", messages))
 
 
 def _none_reported(capability: str, subject: tuple[str, str], body: Any, sha256: str) -> list[Fact]:
@@ -227,7 +227,7 @@ def _rejected_checks(subject: tuple[str, str], results: dict[str, Any], sha256: 
             "number": detail["nroCheque"],
             "rejected_on": detail["fechaRechazo"],
             # Unlike debts, check amounts are face values in pesos.
-            "amount_ars": float(Decimal(str(detail["monto"]))),
+            "amount_ars": _finite(Decimal(str(detail["monto"]))),
             "paid_on": detail["fechaPago"],
         }
         for cause in results["causales"]
@@ -239,6 +239,12 @@ def _rejected_checks(subject: tuple[str, str], results: dict[str, Any], sha256: 
         Fact(subject, "credit.rejected_checks_unpaid", sum(1 for c in checks if not c["paid_on"]), sha256),
         *(Fact(subject, "credit.rejected_check", check, sha256) for check in checks),
     ]
+
+
+def _finite(amount: Decimal) -> float:
+    if not amount.is_finite():
+        raise MalformedAnswerError("non-finite amount")
+    return float(amount)
 
 
 def _pesos(thousands: Decimal) -> int:
