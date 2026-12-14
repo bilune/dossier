@@ -102,8 +102,8 @@ paths:
       operationId: uploadDocument
       summary: Upload a PDF document to a pending submission
       description: >-
-        Stores the PDF sent as the body; the document pipeline then classifies and extracts it in
-        the background.
+        Stores the PDF sent as the body; once the submission runs, the document pipeline classifies
+        and extracts it in the background.
       parameters:
         - $ref: "#/components/parameters/SubmissionId"
         - $ref: "#/components/parameters/IdempotencyKey"
