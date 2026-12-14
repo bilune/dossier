@@ -33,6 +33,10 @@ lint-scripts: ## Lint workflow scripts
 	shellcheck scripts/*.sh
 	python3 -m py_compile scripts/*.py
 
+.PHONY: test-scripts
+test-scripts: ## Unit-test workflow scripts
+	python3 -m unittest discover -s scripts/tests
+
 .PHONY: forbidden-terms
 forbidden-terms: ## Fail if any tracked file contains a term that does not belong in the repository
 	python3 scripts/check_forbidden_terms.py
