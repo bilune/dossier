@@ -55,19 +55,56 @@ class Scripted:
         return ()
 
 
-def request(tenant: str = "t") -> Request:
-    return Request("entity.tax_status", [("ar.cuit", "30799900013")], tenant, NOW + timedelta(minutes=1), "k")
+def request(tenant: str = "t", deadline: timedelta = timedelta(minutes=1)) -> Request:
+    return Request("entity.tax_status", [("ar.cuit", "30799900013")], tenant, NOW + deadline, "k")
 
 
 def guard(state: MemoryState | None = None) -> Guard:
     return Guard(state or MemoryState(), clock=lambda: NOW, sleep=lambda _: None, rng=lambda: 0.5)
 
 
-def test_an_empty_tenant_bucket_limits_locally_without_calling_the_source() -> None:
-    connector = Scripted("a", limits=Limits(tenant_rate_per_sec=1, max_attempts=2))
-    subject = guard()
+class SteppingClock:
+    """A clock that only moves when the guard sleeps."""
+
+    def __init__(self) -> None:
+        self.now, self.slept = NOW, 0.0
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += timedelta(seconds=seconds)
+        self.slept += seconds
+
+
+def stepping_guard(clock: SteppingClock) -> Guard:
+    return Guard(MemoryState(), clock=clock, sleep=clock.sleep, rng=lambda: 0.5)
+
+
+def test_a_burst_within_the_deadline_waits_for_tokens_and_reaches_the_source() -> None:
+    connector = Scripted("a", limits=Limits(tenant_rate_per_sec=2, max_attempts=1))
+    clock = SteppingClock()
+    subject = stepping_guard(clock)
+    results = [subject.call(connector, request(), MemorySink("1")) for _ in range(6)]
+    assert [r.outcome for r in results] == [Outcome.OK] * 6
+    assert connector.calls == 6
+    assert clock.slept > 0
+
+
+def test_waiting_for_a_token_does_not_spend_the_retry_budget() -> None:
+    connector = Scripted("a", [Outcome.UNAVAILABLE], Limits(tenant_rate_per_sec=1, max_attempts=2))
+    clock = SteppingClock()
+    subject = stepping_guard(clock)
     assert subject.call(connector, request(), MemorySink("1")).outcome is Outcome.OK
-    result = subject.call(connector, request(), MemorySink("1"))
+    assert connector.calls == 2
+
+
+def test_an_empty_bucket_until_the_deadline_limits_locally_without_calling_the_source() -> None:
+    connector = Scripted("a", limits=Limits(tenant_rate_per_sec=1, max_attempts=2))
+    clock = SteppingClock()
+    subject = stepping_guard(clock)
+    assert subject.call(connector, request(), MemorySink("1")).outcome is Outcome.OK
+    result = subject.call(connector, request(deadline=timedelta(milliseconds=200)), MemorySink("1"))
     assert (result.outcome, result.error_detail, connector.calls) == (
         Outcome.RATE_LIMITED,
         LOCAL_RATE_LIMIT,
@@ -142,7 +179,8 @@ def test_only_one_caller_wins_the_half_open_move() -> None:
 def test_a_throttled_tenant_never_spends_the_connector_bucket() -> None:
     connector = Scripted("a", limits=Limits(rate_per_sec=2, tenant_rate_per_sec=1, max_attempts=1))
     subject = guard()
-    outcomes = [subject.call(connector, request("noisy"), MemorySink("1")).outcome for _ in range(5)]
+    noisy = request("noisy", deadline=timedelta(milliseconds=200))
+    outcomes = [subject.call(connector, noisy, MemorySink("1")).outcome for _ in range(5)]
     assert outcomes == [Outcome.OK] + [Outcome.RATE_LIMITED] * 4
     assert subject.call(connector, request("quiet"), MemorySink("1")).outcome is Outcome.OK
 

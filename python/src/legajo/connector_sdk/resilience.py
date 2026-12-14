@@ -14,6 +14,7 @@ from legajo.connector_sdk.contract import (
     Connector,
     EvidenceUnavailableError,
     Health,
+    Limits,
     Outcome,
     RawSink,
     Request,
@@ -151,6 +152,11 @@ class MemoryState:
         self.health[connector] = health
 
 
+def refill_interval(limits: Limits) -> float:
+    """Seconds until the slower of the connector and tenant buckets gains a token."""
+    return 1 / min(limits.rate_per_sec, limits.tenant_rate_per_sec)
+
+
 def utcnow() -> datetime:
     return datetime.now(UTC)
 
@@ -168,17 +174,30 @@ class Guard:
     def call(self, connector: Connector, request: Request, sink: RawSink) -> Result:
         limits = connector.manifest.limits
         result = Result(Outcome.UNAVAILABLE, error_detail=DEADLINE_EXCEEDED)
-        for attempt in range(limits.max_attempts):
+        attempt = 0
+        while attempt < limits.max_attempts:
             if attempt:
                 cap = min(MAX_BACKOFF_SECONDS, BASE_BACKOFF_SECONDS * 2 ** (attempt - 1))
-                delay = self._rng() * cap
-                if self._clock() + timedelta(seconds=delay) >= request.deadline:
+                if not self._sleep_before(self._rng() * cap, request):
                     break
-                self._sleep(delay)
             result = self._attempt(connector, request, sink)
+            if result.error_detail == LOCAL_RATE_LIMIT:
+                # Our own bucket is empty, which says nothing about the source: wait for the next
+                # token instead of spending an attempt.
+                if self._sleep_before(refill_interval(limits) * (0.5 + self._rng()), request):
+                    continue
+                break
+            attempt += 1
             if result.outcome not in RETRYABLE or result.error_detail in NEVER_RETRIED:
                 break
         return result
+
+    def _sleep_before(self, seconds: float, request: Request) -> bool:
+        """Sleeps unless waking up would reach the deadline; says whether it slept."""
+        if self._clock() + timedelta(seconds=seconds) >= request.deadline:
+            return False
+        self._sleep(seconds)
+        return True
 
     def is_open(self, connector: Connector) -> bool:
         breaker = self.state.breaker(connector.manifest.name)

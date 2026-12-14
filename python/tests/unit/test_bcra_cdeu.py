@@ -182,12 +182,24 @@ def test_a_non_finite_check_amount_is_a_parse_error() -> None:
 
 
 def test_one_tenant_cannot_drain_the_connector_budget(bcra: BcraCentralDeudores) -> None:
-    now = datetime.now(UTC)
-    guard = Guard(MemoryState(), clock=lambda: now, sleep=lambda _: None)
+    start = datetime.now(UTC)
+    clock = [start]
+    waited: list[str] = []
 
-    def call(tenant: str) -> Outcome:
-        request = Request(DEBTS, [("ar.cuit", "30799900013")], tenant, now + timedelta(seconds=5), "k")
+    def sleep(seconds: float) -> None:
+        waited.append(tenant)
+        clock[0] += timedelta(seconds=seconds)
+
+    guard = Guard(MemoryState(), clock=lambda: clock[0], sleep=sleep, rng=lambda: 0.5)
+    tenant = "a"
+
+    def call() -> Outcome:
+        request = Request(DEBTS, [("ar.cuit", "30799900013")], tenant, clock[0] + timedelta(seconds=5), "k")
         return guard.call(bcra, request, MemorySink("t")).outcome
 
-    assert [call("a") for _ in range(4)] == [Outcome.OK] * 3 + [Outcome.RATE_LIMITED]
-    assert call("b") is Outcome.OK
+    assert [call() for _ in range(4)] == [Outcome.OK] * 4
+    assert waited
+    assert set(waited) == {"a"}
+    tenant, waits_so_far = "b", len(waited)
+    assert call() is Outcome.OK
+    assert len(waited) == waits_so_far
