@@ -43,6 +43,20 @@ class AdrCheckTest(unittest.TestCase):
         self.write("0001-old.md", record("0001", status="superseded", **{"superseded-by": "0009"}))
         self.assertTrue(any("does not list 0001" in e for e in adr.errors()))
 
+    def test_rejects_self_and_forward_supersession(self) -> None:
+        self.write("0001-a.md", record("0001", status="superseded", supersedes="[0002]", **{"superseded-by": "0002"}))
+        self.write("0002-b.md", record("0002", status="superseded", supersedes="[0001]", **{"superseded-by": "0001"}))
+        self.assertTrue(any("only supersede earlier" in e for e in adr.errors()))
+
+    def test_rejects_compact_and_week_dates(self) -> None:
+        for date in ("20261214", "2026-W25-1"):
+            self.write("0001-x.md", record("0001", date=date))
+            self.assertTrue(any("real YYYY-MM-DD" in e for e in adr.errors()), date)
+
+    def test_escapes_pipes_in_index_titles(self) -> None:
+        self.write("0001-x.md", record("0001", title="Use a | b"))
+        self.assertIn("| Use a \\| b |", adr.render_index())
+
     def test_rejects_malformed_metadata(self) -> None:
         self.write("0001-x.md", record("0001", deciders="[", date="2026-02-30"))
         problems = " ".join(adr.errors())

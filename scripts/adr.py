@@ -37,6 +37,16 @@ def heading(path: Path) -> tuple[str, str] | None:
     return (match.group(1), match.group(2)) if match else None
 
 
+def is_date(value: str) -> bool:
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        return False
+    try:
+        datetime.date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
+
+
 def adr_numbers(value: str) -> list[str]:
     return re.findall(r"\d{4}", value)
 
@@ -48,7 +58,7 @@ def render_index() -> str:
         superseded_by = meta.get("superseded-by", "null")
         parsed = heading(path)
         rows.append(
-            f"| [{path.name[:4]}]({path.name}) | {parsed[1] if parsed else ''} | {meta.get('status', '')} "
+            f"| [{path.name[:4]}]({path.name}) | {parsed[1].replace('|', '\\|') if parsed else ''} | {meta.get('status', '')} "
             f"| {meta.get('date', '')} | {'' if superseded_by == 'null' else superseded_by} |"
         )
     header = "| ADR | Title | Status | Date | Superseded by |\n|---|---|---|---|---|"
@@ -70,16 +80,16 @@ def metadata_errors(path: Path, meta: dict[str, str], by_number: dict[str, dict[
     number, found = path.name[:4], []
     if meta["status"] not in STATUSES:
         found.append(f"status '{meta['status']}' is not one of {STATUSES}")
-    try:
-        datetime.date.fromisoformat(meta["date"])
-    except ValueError:
+    if not is_date(meta["date"]):
         found.append("date must be a real YYYY-MM-DD date")
     if not DECIDERS.match(meta["deciders"]):
         found.append("deciders must be a list like [maintainers]")
     if not ADR_LIST.match(meta["supersedes"]):
         found.append("supersedes must be a list of ADR numbers like [0003]")
     for old in adr_numbers(meta["supersedes"]):
-        if by_number.get(old, {}).get("superseded-by") != number:
+        if old >= number:
+            found.append(f"supersedes {old}, but a record can only supersede earlier ones")
+        elif by_number.get(old, {}).get("superseded-by") != number:
             found.append(f"supersedes {old}, but {old} is not superseded-by {number}")
     replacement = meta["superseded-by"]
     if replacement != "null" and not re.fullmatch(r"\d{4}", replacement):
