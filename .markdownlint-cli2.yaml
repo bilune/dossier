@@ -1,0 +1,17 @@
+config:
+  default: true
+  MD013: false        # line length: prose wraps naturally, tables cannot
+  MD024:
+    siblings_only: true
+  MD033: false        # inline HTML: PR template comments and markers
+  MD041: false        # PR template starts with a level-2 heading
+  MD060: false        # table column style: compact tables are fine
+globs:
+  - "**/*.md"
+ignores:
+  - "**/node_modules/**"
+  - ".claude/skills/openspec*/**"
+  - ".agents/skills/openspec*/**"
+  - "apps/web/vendor/**"
+  - "python/.venv/**"
+  - "tmp/**"

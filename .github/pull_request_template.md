@@ -23,7 +23,7 @@ Spec change: <!-- openspec change name, archived in this PR before merge -->
 <!-- Exact commands and their results. -->
 
 - `make ci`:
-- 
+-
 
 ## Checklist
 
