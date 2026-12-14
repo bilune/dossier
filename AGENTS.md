@@ -12,6 +12,7 @@ country packs. Every external integration runs against local simulators; nothing
 | Path | Contents |
 |---|---|
 | `apps/web/` | Rails control plane; see `apps/web/AGENTS.md` |
+| `python/` | Data plane: connectors, source simulator, worker, LLM gateway; see `python/AGENTS.md` |
 | `contracts/` | OpenAPI document of the public API |
 | `infra/` | Postgres init scripts, evidence bucket setup, OpenTelemetry collector config |
 | `compose.yaml` | Local stack: Postgres 18, S3-compatible evidence store, collector, Grafana LGTM |
@@ -26,7 +27,7 @@ country packs. Every external integration runs against local simulators; nothing
 
 ```sh
 brew bundle        # mise and libpq
-make bootstrap     # pinned tools, git hooks, Ruby gems
+make bootstrap     # pinned tools, git hooks, Ruby gems, Python environment
 make up            # local stack; Grafana on http://localhost:3001
 ```
 
@@ -44,6 +45,9 @@ change ports.
 | `make up` / `make down` | Start or stop the local stack |
 | `make test-ruby` | Rails specs (needs `make up`) |
 | `make lint-ruby` | RuboCop, Brakeman, bundler-audit |
+| `make lint-py` / `make test-py` | Ruff, pyright, import-linter / Python unit tests |
+| `make test-py-integration` | Python tests against the local stack |
+| `make sim` / `make worker` / `make docpipe` | Run the source simulator, connector worker, document pipeline |
 | `make docs-check` | Markdown lint, relative links, ADR records and index, AGENTS.md commands and layout |
 | `make spec-check` | `openspec validate --all --strict` |
 | `make spec-archive NAME=...` | Archives a finished OpenSpec change and syncs its issue |

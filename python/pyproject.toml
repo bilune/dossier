@@ -1,0 +1,84 @@
+[project]
+name = "legajo"
+version = "0.1.0"
+description = "Data plane of the legajo KYB prototype: connectors, source simulator, LLM gateway, workers"
+requires-python = ">=3.14"
+dependencies = [
+  "cryptography>=46",
+  "fastapi>=0.120",
+  "httpx>=0.28",
+  "lxml>=6",
+  "opentelemetry-exporter-otlp-proto-http>=1.38",
+  "opentelemetry-sdk>=1.38",
+  "psycopg[binary]>=3.2",
+  "pydantic>=2.12",
+  "pydantic-settings>=2.11",
+  "structlog>=25",
+  "uvicorn>=0.38",
+]
+
+[project.scripts]
+legajo-sim = "legajo.sim.__main__:main"
+legajo-worker = "legajo.workers.__main__:main"
+legajo-docpipe = "legajo.docpipe.__main__:main"
+
+[dependency-groups]
+dev = [
+  "import-linter>=2.5",
+  "lxml-stubs>=0.5",
+  "pyright>=1.1.400",
+  "pytest>=8.4",
+  "ruff>=0.14",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 110
+target-version = "py314"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "PT", "S", "N"]
+ignore = ["S101", "N818"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106"]
+
+[tool.pyright]
+include = ["src", "tests"]
+typeCheckingMode = "strict"
+pythonVersion = "3.14"
+venvPath = "."
+venv = ".venv"
+# lxml names its element type _Element.
+reportPrivateUsage = "none"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: needs the local stack (make up)"]
+addopts = "-m 'not integration'"
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`"]
+
+[tool.importlinter]
+root_package = "legajo"
+
+[[tool.importlinter.contracts]]
+name = "Connectors depend on the SDK, never the reverse"
+type = "forbidden"
+source_modules = ["legajo.connector_sdk"]
+forbidden_modules = ["legajo.connectors", "legajo.sim", "legajo.workers"]
+
+[[tool.importlinter.contracts]]
+name = "The simulator is independent of connectors and workers"
+type = "forbidden"
+source_modules = ["legajo.sim"]
+forbidden_modules = ["legajo.connectors", "legajo.connector_sdk", "legajo.workers", "legajo.llm"]
+
+[[tool.importlinter.contracts]]
+name = "Production code never imports the simulator"
+type = "forbidden"
+source_modules = ["legajo.connectors", "legajo.workers", "legajo.llm", "legajo.docpipe"]
+forbidden_modules = ["legajo.sim"]

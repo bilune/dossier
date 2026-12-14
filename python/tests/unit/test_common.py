@@ -1,0 +1,30 @@
+import json
+
+import pytest
+import structlog
+
+from legajo.common import logging
+from legajo.common.cuit import is_valid
+from legajo.common.redaction import redact
+
+
+@pytest.mark.parametrize(
+    ("cuit", "valid"),
+    [("30-79990001-3", True), ("30799900021", True), ("30799900014", False), ("3079", False)],
+)
+def test_cuit_check_digit(cuit: str, valid: bool) -> None:
+    assert is_valid(cuit) is valid
+
+
+def test_redaction_masks_identifiers_only() -> None:
+    assert (
+        redact("cuit 30-71234567-1, dni 28.123.456, retry 3 of 250") == "cuit ****, dni ****, retry 3 of 250"
+    )
+
+
+def test_logs_are_json_without_identifiers(capsys: pytest.CaptureFixture[str]) -> None:
+    logging.configure()
+    structlog.get_logger().info("lookup", cuit="20281234561")
+    line = json.loads(capsys.readouterr().out)
+    assert line["cuit"] == "****"
+    assert line["event"] == "lookup"
