@@ -1,4 +1,5 @@
-Review the changes on this branch against main as a senior reviewer of this repository.
+Review the changes on this branch as a senior reviewer of this repository. The change under review is
+`git diff origin/main...HEAD`; read surrounding files as needed, but only report on that diff.
 
 Focus on, in order:
 

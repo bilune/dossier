@@ -17,6 +17,7 @@ log="tmp/reviews/pr-${number}-${head:0:12}.log"
 git fetch --quiet origin main
 echo "running Codex review of PR #${number} at ${head:0:12} (log: $log)"
 # The effort override matters: the global default never finishes, and stdin must be closed.
-codex review --base origin/main -c model_reasoning_effort="high" \
+# --base cannot be combined with custom instructions, so the instructions name the diff.
+codex review -c model_reasoning_effort="high" \
   "$(cat scripts/review_instructions.md)" < /dev/null > "$log" 2>&1 || die "codex review failed; see $log"
 python3 scripts/post_review.py --pr "$number" --head "$head" --log "$log"
