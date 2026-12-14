@@ -1,6 +1,7 @@
 import os
 from functools import cache
 from pathlib import Path
+from typing import Literal
 
 from psycopg.conninfo import make_conninfo
 from pydantic import AliasChoices, Field
@@ -26,7 +27,9 @@ class Settings(BaseSettings):
 
     database_url: str = Field(default_factory=database_url_from_pg_env)
     sim_url: str = "http://localhost:8090"
-    llm_mode: str = "fake"
+    llm_mode: Literal["fake", "replay"] = "fake"
+    llm_replay_dir: Path = Path("fixtures/llm")
+    llm_replay_model: str = "fake"
     otel_endpoint: str | None = Field(
         default=None, validation_alias=AliasChoices("LEGAJO_OTEL_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT")
     )
