@@ -31,12 +31,21 @@ def parse_igj(entities: str, authorities: str) -> list[object]:
 @pytest.mark.parametrize(
     ("entities", "authorities"),
     [
-        (ENTITIES + ",SA,X,30799900013\n", AUTHORITIES + ",A,PRESIDENTE,DNI,90000001\n"),
+        (ENTITIES + ",SA,X,30799900013\n", AUTHORITIES),
+        (ENTITIES + "1,SA,X,30799900013\n", AUTHORITIES + ",A,PRESIDENTE,DNI,90000001\n"),
+        (ENTITIES + "1,SA,X,30799900013\n2,SA,X,30-79990001-3\n", AUTHORITIES),
         (ENTITIES + "1,SA,X,30799900013\n1,SA,Y,30799900021\n", AUTHORITIES),
         (ENTITIES + "1,SA,X,30799900013\n", "numero_correlativo,apellido_nombre,tipo_administrador\n1,A,P\n"),
         (ENTITIES + "1,SA,X,30799900013\n", AUTHORITIES + "1,A,PRESIDENTE\n"),
     ],
-    ids=["missing-correlativo", "repeated-correlativo", "missing-document-columns", "short-row"],
+    ids=[
+        "entity-without-correlativo",
+        "authority-without-correlativo",
+        "repeated-cuit",
+        "repeated-correlativo",
+        "missing-document-columns",
+        "short-row",
+    ],
 )
 def test_ambiguous_or_incomplete_igj_archives_are_refused(entities: str, authorities: str) -> None:
     with pytest.raises(IgjMalformed):

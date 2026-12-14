@@ -54,6 +54,9 @@ class IgjFeed:
         correlativos = [entity["numero_correlativo"] for entity in entities]
         if "" in correlativos or len(set(correlativos)) != len(correlativos):
             raise MalformedDatasetError("entities with a missing or repeated numero_correlativo")
+        cuits = [cuit for entity in entities if (cuit := normalize(entity["cuit"]))]
+        if len(set(cuits)) != len(cuits):
+            raise MalformedDatasetError("entities with a repeated CUIT")
         if any(not row["numero_correlativo"] for row in authorities):
             raise MalformedDatasetError("authorities without numero_correlativo")
         by_correlativo: dict[str, list[dict[str, str]]] = defaultdict(list)

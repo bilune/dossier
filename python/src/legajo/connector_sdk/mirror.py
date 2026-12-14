@@ -225,7 +225,13 @@ class Mirror:
         if refusal := self._refusal(load):
             return refusal
         assert load is not None
-        facts = answer(load, records)
+        try:
+            facts = answer(load, records)
+        except KeyError, TypeError, ValueError:
+            # A record in a shape this version does not read, such as one loaded by an older feed.
+            return Result(
+                Outcome.PARSE_ERROR, snapshots=[load.snapshot], error_detail="unreadable mirror record"
+            )
         if facts is None:
             return Result(Outcome.NOT_FOUND, snapshots=[load.snapshot])
         return Result(Outcome.OK, facts=[_cite(fact, load) for fact in facts], snapshots=[load.snapshot])
