@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://legajo.test/schemas/document_validation.json",
+  "title": "DocumentValidation",
+  "description": "The document pipeline's instant answer to an upload: accepted or rejected, the classified type, and problems with actionable messages.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "sha256",
+    "status",
+    "page_count",
+    "document_type",
+    "confidence",
+    "declared_type",
+    "errors",
+    "warnings"
+  ],
+  "properties": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "status": {
+      "enum": [
+        "accepted",
+        "rejected"
+      ]
+    },
+    "page_count": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "document_type": {
+      "description": "Classified type; null when the upload was rejected before classification.",
+      "enum": [
+        "constancia_inscripcion_arca",
+        "estatuto",
+        "acta_designacion_autoridades",
+        "registro_acciones",
+        "poder",
+        "dni",
+        "unknown",
+        null
+      ]
+    },
+    "confidence": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1
+    },
+    "declared_type": {
+      "description": "The type the uploader declared, if any.",
+      "enum": [
+        "constancia_inscripcion_arca",
+        "estatuto",
+        "acta_designacion_autoridades",
+        "registro_acciones",
+        "poder",
+        "dni",
+        null
+      ]
+    },
+    "errors": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Problem"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Problem"
+      }
+    }
+  },
+  "$defs": {
+    "Problem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "message",
+        "page"
+      ],
+      "properties": {
+        "code": {
+          "enum": [
+            "unsupported_type",
+            "too_large",
+            "encrypted",
+            "unreadable",
+            "empty",
+            "too_many_pages",
+            "illegible",
+            "unclassified",
+            "type_mismatch"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
+        "page": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

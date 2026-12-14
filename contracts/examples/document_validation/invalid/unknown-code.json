@@ -1,0 +1,2 @@
+{"sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "status": "rejected", "page_count": 0, "document_type": null, "confidence": null,
+ "declared_type": null, "errors": [{"code": "too_blurry", "message": "x", "page": null}], "warnings": []}
