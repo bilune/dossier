@@ -1,0 +1,43 @@
+# Requests for information (argentina.md "The pending_rfi loop"): one item per gap, keyed by the
+# check's reason code. Messages are shown to the applicant in Spanish (Argentina).
+documents:
+  constancia_inscripcion_arca: la constancia de inscripción en ARCA
+  estatuto: el estatuto o contrato social
+  acta_designacion_autoridades: el acta de designación de autoridades
+  registro_acciones: el registro de acciones o la nómina de socios
+  poder: el poder
+  dni: el DNI
+items:
+  document_missing:
+    code: rfi.document_missing
+    message: "Falta %{document}."
+  document_unreadable:
+    code: rfi.document_unreadable
+    message: "No pudimos leer %{document}: subilo de nuevo en PDF legible."
+  document_type_mismatch:
+    code: rfi.document_type_mismatch
+    message: "El archivo subido como %{document} parece ser otro documento."
+  extraction_unavailable:
+    code: rfi.document_unreadable
+    message: "No pudimos procesar %{document}: subilo de nuevo."
+  poder_expired:
+    code: rfi.poder_expired
+    message: "El poder está vencido: subí un poder vigente."
+  mandate_expired:
+    code: rfi.acta_designacion_expired
+    message: "El mandato de las autoridades está vencido: subí el acta de designación vigente."
+  mandate_order:
+    code: rfi.acta_designacion_inconsistent
+    message: "Las fechas del mandato en el acta de designación no son coherentes."
+  shareholding_gap:
+    code: rfi.shareholding_gap
+    message: "Las participaciones del registro de acciones no suman el capital: subí el registro completo."
+  capital_mismatch:
+    code: rfi.capital_mismatch
+    message: "El capital del registro de acciones no coincide con el del estatuto."
+  barcode_unreadable:
+    code: rfi.dni_unreadable
+    message: "No pudimos leer el código de barras del DNI: subí una imagen nítida del dorso."
+  barcode_mismatch:
+    code: rfi.dni_mismatch
+    message: "Los datos del DNI no coinciden con su código de barras."
