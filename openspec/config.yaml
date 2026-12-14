@@ -1,0 +1,16 @@
+schema: spec-driven
+skillsScope: project
+
+context: |
+  KYB verification platform prototype. Rails control plane in apps/web, Python data plane in python/,
+  shared contracts in contracts/ and country packs in country_packs/. Every external source runs
+  against a local simulator; LLM calls use fake or replay providers only. Only synthetic data.
+  Architecture decisions live in docs/adr/; specs must not contradict an accepted ADR.
+
+rules:
+  proposal:
+    - Start with a line "Issue: #<number>" naming the GitHub issue the change implements.
+    - State what is out of scope.
+  tasks:
+    - Each task is small enough to finish and verify in one commit.
+    - End with a task that runs make check and records the result.

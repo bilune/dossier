@@ -12,6 +12,9 @@ country packs. Every external integration runs against local simulators; nothing
 | Path | Contents |
 |---|---|
 | `docs/` | Architecture, ADRs, glossary, roadmap, runbooks; start at `docs/README.md` |
+| `openspec/` | Behaviour specs (`specs/`) and changes in flight or archived (`changes/`) |
+| `.claude/` | Claude Code skills (OpenSpec workflow) |
+| `.agents/` | Codex skills (OpenSpec workflow) |
 | `scripts/` | Workflow and check scripts called by `make` and the git hooks |
 | `.github/` | Pull request template (no CI workflows: every gate runs locally) |
 
@@ -31,6 +34,8 @@ make bootstrap     # pinned tools from mise.toml, git hooks from lefthook.yml
 | `make check` | Full local gate; run before opening a PR |
 | `make ci` | `make check` plus history-wide scans on a clean tree; records the commit it passed on |
 | `make docs-check` | Markdown lint, relative links, ADR records and index, AGENTS.md commands and layout |
+| `make spec-check` | `openspec validate --all --strict` |
+| `make spec-archive NAME=...` | Archives a finished OpenSpec change and syncs its issue |
 | `make adr-new TITLE=...` | Creates the next ADR from the template |
 | `make adr-index` | Regenerates `docs/adr/index.md` |
 | `make review` | Codex review of the branch, posted on its PR |
@@ -38,15 +43,29 @@ make bootstrap     # pinned tools from mise.toml, git hooks from lefthook.yml
 | `make merge` | Re-checks every gate and rebase-merges the branch's PR |
 | `make sync-tasks` | Mirrors OpenSpec `tasks.md` checklists into linked issues |
 
+## Picking work
+
+The backlog is the GitHub Project "legajo" (<https://github.com/users/bilune/projects/2>). Each issue
+names its problem, scope, acceptance criteria, references and the expected OpenSpec change.
+
+1. Take an issue with Status `Ready`, lowest Phase first. Issues labelled `parallel-safe` can run
+   alongside others in the same Phase.
+2. Assign yourself and set Status to `In progress`
+   (`gh issue edit <n> --add-assignee @me`, then the Status field in the project).
+3. Follow "How to make a change"; the PR moves the issue to `In review`, the merge closes it.
+
 ## How to make a change
 
 1. Branch from `main` as `<type>/<short-scope>` (for example `feat/arca-connector`).
 2. Behaviour changes start with an OpenSpec change under `openspec/changes/<name>/` (proposal,
-   spec deltas, `tasks.md`) before code. Chores, docs and refactors without behaviour change skip it.
+   spec deltas, `tasks.md`) before code; the proposal's first line is `Issue: #<n>`. Chores, docs and
+   refactors without behaviour change skip it.
 3. Implement in small Conventional Commits; `make check-fast` after each change.
-4. Check off `tasks.md` and archive the change in the same branch.
+4. Check off `tasks.md`, then `make spec-archive NAME=<change>` in the same branch. The issue body
+   mirrors `tasks.md` (`make sync-tasks`); edit the file, never the mirrored block. If a change ever
+   needs its tasks split across agents, use sub-issues for it (ADR 0019).
 5. `make ci`, then `make pr TITLE="type(scope): subject" BODY=tmp/pr-body.md` with the body written
-   from `.github/pull_request_template.md`.
+   from `.github/pull_request_template.md`, including `Closes #<n>`.
 6. `make review`, then triage each finding (rules below). Findings outside the diff get one PR comment
    containing `<!-- codex-response head=<sha> -->`.
 7. `make merge`.
