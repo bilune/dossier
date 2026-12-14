@@ -1,0 +1,29 @@
+<% content_for :title, "Cases" %>
+<h1>Cases</h1>
+<nav class="tabs" aria-label="Filter by status">
+  <% Submission::STATUSES.each do |status| %>
+    <%= link_to console_submissions_path(status:), class: ["tab", (status == @status && "tab-active")], aria: { current: (status == @status ? "page" : nil) } do %>
+      <%= status.humanize %> <span class="count"><%= @counts.fetch(status, 0) %></span>
+    <% end %>
+  <% end %>
+</nav>
+<% if @submissions.empty? %>
+  <p class="empty">No cases in <%= @status.humanize.downcase %>.</p>
+<% else %>
+  <table class="table">
+    <thead>
+      <tr><th>Case</th><th>CUIT</th><th>External ID</th><th>Status</th><th>Updated</th></tr>
+    </thead>
+    <tbody>
+      <% @submissions.each do |submission| %>
+        <tr>
+          <td><%= link_to submission.public_id, console_submission_path(submission.public_id), class: "mono" %></td>
+          <td class="mono"><%= submission.tax_id %></td>
+          <td><%= submission.external_id || tag.span("–", class: "muted") %></td>
+          <td><%= status_badge(submission.status) %></td>
+          <td><%= timestamp(submission.updated_at) %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+<% end %>

@@ -1,0 +1,11 @@
+<tr>
+  <td class="mono"><%= name %></td>
+  <td>
+    <% if field["status"] == "grounded" %>
+      <%= link_to fact_value(field["value"]), console_document_path(document.public_id, page: field["page"], start: field["start"], end: field["end"], anchor: "cited") %>
+    <% else %>
+      <span class="muted"><%= field["status"] %><%= " (#{field['reason']})" if field["reason"] %></span>
+    <% end %>
+  </td>
+  <td class="muted"><%= "p. #{field['page']}" if field["page"] %></td>
+</tr>

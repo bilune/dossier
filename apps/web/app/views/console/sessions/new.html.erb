@@ -1,0 +1,12 @@
+<% content_for :title, "Sign in" %>
+<section class="card narrow">
+  <h1>Sign in to review cases</h1>
+  <p class="muted">Use an API key of your tenant. Your name is recorded with every decision you make.</p>
+  <%= form_with url: console_sign_in_path, class: "form" do |form| %>
+    <%= form.label :reviewer, "Your name" %>
+    <%= form.text_field :reviewer, required: true, maxlength: Review::MAX_REVIEWER_LENGTH, autocomplete: "name", value: params[:reviewer] %>
+    <%= form.label :api_key, "API key" %>
+    <%= form.password_field :api_key, required: true, autocomplete: "off" %>
+    <%= form.submit "Sign in", class: "button button-primary" %>
+  <% end %>
+</section>
