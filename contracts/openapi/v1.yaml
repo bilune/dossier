@@ -432,6 +432,26 @@ components:
           type: [string, "null"]
           maxLength: 255
           description: The client's own reference for the submission.
+        declared_beneficial_owners:
+          $ref: "#/components/schemas/DeclaredBeneficialOwners"
+    DeclaredBeneficialOwners:
+      type: [array, "null"]
+      maxItems: 20
+      description: >-
+        The applicant's declaration of beneficial owners. An empty list declares that no person
+        reaches the threshold; null or absent means nothing was declared.
+      items:
+        type: object
+        additionalProperties: false
+        required: [name, dni]
+        properties:
+          name:
+            type: string
+            minLength: 1
+            maxLength: 255
+          dni:
+            type: string
+            pattern: "^[0-9]{7,8}$"
     Submission:
       type: object
       additionalProperties: false
@@ -449,6 +469,8 @@ components:
           description: Normalized tax ID, digits only.
         external_id:
           type: [string, "null"]
+        declared_beneficial_owners:
+          $ref: "#/components/schemas/DeclaredBeneficialOwners"
         rfi:
           description: >-
             The open request for information in pending_rfi, null otherwise. Absent from payloads
