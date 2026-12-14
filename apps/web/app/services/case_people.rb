@@ -1,23 +1,17 @@
-# The people of a case and the company's name, as screening needs them (argentina.md §2.6): the
-# applicant, the acta's officers, the register's natural-person holders, the poder's attorneys and
-# the declared and derived beneficial owners, read from the case's current documents.
+# The people of a case and the company's name, as screening needs them (argentina.md §2.6): the acta's
+# officers, the register's natural-person holders, the poder's attorneys, the derived and declared
+# beneficial owners and the applicant, read from the documents the case accepted.
 module CasePeople
   Person = Data.define(:name, :dni)
 
-  DOCUMENT_TYPES = %w[constancia_inscripcion_arca estatuto acta_designacion_autoridades registro_acciones poder].freeze
-
-  # Merged by DNI, else by normalized name; a person without a matchable name cannot be screened.
-  def self.for(submission, pack)
-    context = context(submission)
+  # One entry per DNI and name: a person known under two names is screened under both, so a name the
+  # customer typed never hides the one grounded in a document. A person without a matchable name
+  # cannot be screened.
+  def self.for(context, pack)
     people = candidates(context, pack).filter_map do |name, dni|
       Person.new(name: name.to_s.strip, dni: Derivations.dni(dni)) if Legajo::Names.tokens(name.to_s).any?
     end
-    people.group_by { it.dni || "name:#{Legajo::Names.normalize(it.name)}" }.values.map(&:first)
-  end
-
-  def self.context(submission)
-    documents = DOCUMENT_TYPES.index_with { Document.current(submission, it) }
-    Derivations::Context.new(submission:, documents:, inputs: {}, params: {}, policy: nil)
+    people.uniq { [ it.dni, Legajo::Names.normalize(it.name) ] }
   end
 
   # The legal name grounded in the constancia, else in the estatuto.
@@ -30,15 +24,20 @@ module CasePeople
   end
 
   def self.candidates(context, pack)
-    applicant = context.submission.applicant
+    submission = context.submission
     [
-      *([ [ applicant["name"], applicant["dni"] ] ] if applicant),
       *rows(context, "acta_designacion_autoridades", "officers").map { [ it["name"], it["dni"] ] },
-      *rows(context, "registro_acciones", "holders").select { it["id_type"] == "dni" }.map { [ it["name"], it["id"] ] },
+      *natural_holders(context),
       *rows(context, "poder", "attorneys").map { [ it["name"], it["dni"] ] },
-      *Array(context.submission.declared_beneficial_owners).map { [ it["name"], it["dni"] ] },
-      *beneficial_owners(context, pack).map { [ it["name"], it["dni"] ] }
+      *beneficial_owners(context, pack).map { [ it["name"], it["dni"] ] },
+      *Array(submission.declared_beneficial_owners).map { [ it["name"], it["dni"] ] },
+      *([ [ submission.applicant["name"], submission.applicant["dni"] ] ] if submission.applicant)
     ]
+  end
+
+  # Holders identified by DNI, CUIL or a personal CUIT, whatever their share.
+  def self.natural_holders(context)
+    Derivations::Ownership.register_holders(context.extracted("registro_acciones")).select(&:person?).map { [ it.name, it.identifier ] }
   end
 
   def self.rows(context, type, list)
@@ -51,5 +50,5 @@ module CasePeople
     ownership = context.with(params: check.params, policy: pack.policy(context.submission.policy_id))
     Derivations::Ownership.call(ownership)["beneficial_owners"]
   end
-  private_class_method :candidates, :rows, :beneficial_owners
+  private_class_method :candidates, :natural_holders, :rows, :beneficial_owners
 end

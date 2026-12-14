@@ -39,6 +39,16 @@ RSpec.describe SubmissionRun do
     expect(CheckRun.find_by!(submission:, check_code: "document_registro_acciones")).to have_attributes(state: "completed")
   end
 
+  it "starts a running derived check again when an RFI answer brings one of its documents", :aggregate_failures do
+    run_with_sources_answered
+    ownership.update!(state: "running", outcome: nil, reason_code: nil)
+    register = create(:document, :extracted, submission:, document_type: "registro_acciones",
+                                             extraction: label_extraction("30799900013-registro"))
+    described_class.answer_rfi!(submission, [ register.public_id ])
+
+    expect(ownership.reload).to have_attributes(attempt: 2, state: "completed", reason_code: "bo_declaration_mismatch")
+  end
+
   it "reads only the documents an RFI answer brought", :aggregate_failures do
     run_with_sources_answered
     create(:document, :extracted, submission:, document_type: "registro_acciones", extraction: label_extraction("30799900013-registro"))

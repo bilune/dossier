@@ -1,6 +1,6 @@
 class CheckRun < ApplicationRecord
   OUTCOMES = %w[pass fail warn unverified].freeze
-  TRANSITIONS = { "pending" => %w[running], "running" => %w[completed], "completed" => %w[running pending] }.freeze
+  TRANSITIONS = { "pending" => %w[running], "running" => %w[completed pending], "completed" => %w[running pending] }.freeze
   DOCUMENT_PREFIX = "document_".freeze
   CLEARED = { next_run_at: nil, outcome: nil, reason_code: nil, evidence_refs: [], evaluated_inputs: nil, completed_at: nil }.freeze
 

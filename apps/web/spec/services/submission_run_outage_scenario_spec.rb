@@ -4,8 +4,8 @@ require "rails_helper"
 # ARCA constancia service fails, then recovers. The worker and the document pipeline are simulated
 # with the outcomes they give for this scenario.
 RSpec.describe SubmissionRun do
+  let(:manifest) { JSON.parse(Rails.configuration.x.repository_root.join("fixtures/synthetic/manifest.json").read) }
   let(:scenario) do
-    manifest = JSON.parse(Rails.configuration.x.repository_root.join("fixtures/synthetic/manifest.json").read)
     manifest.fetch("scenarios").find { it["name"] == "arca_outage_recovers" }
   end
   let(:types) { { "constancia" => "constancia_inscripcion_arca", "acta" => "acta_designacion_autoridades", "registro" => "registro_acciones" } }
@@ -37,7 +37,9 @@ RSpec.describe SubmissionRun do
     ConnectorResultsJob.perform_now
   end
 
+  # The documents are valid on the dataset's date, not on any day the suite runs.
   before do
+    travel_to(Time.zone.parse(manifest.fetch("as_of")).change(hour: 12))
     scenario.fetch("documents").each do
       create(:document, :extracted, submission:, document_type: document_type(it), content: it, extraction: label_extraction(it))
     end

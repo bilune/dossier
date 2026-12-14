@@ -42,14 +42,11 @@ module SubmissionRun
       rescue Legajo::CountryPack::VersionMismatch => error
         next Rails.logger.error("pack_version_mismatch submission=#{submission.public_id} #{error.message}")
       end
-      submission.check_runs.waiting.order(:check_code).each { CheckPlanner.start_when_ready!(it, pack) }
-      # Document checks first: a derived check reads the documents they accept.
-      submission.check_runs.running.order(:check_code).sort_by { it.document_type ? 0 : 1 }.each do |check_run|
-        result = CheckEvaluator.call(check_run, pack.rule_pack, pack) or next
-        check_run.complete!(outcome: result.evaluation.outcome, reason_code: result.evaluation.reason_code,
-                            evidence_refs: result.evidence_refs, evaluated_inputs: result.inputs,
-                            next_run_at: Recheck.next_run_at(check_run.attempt, result.evaluation))
-      end
+      # Document checks first: a derived check starts from, and reads, the documents they accept.
+      document_checks, others = submission.check_runs.running.order(:check_code).partition(&:document_type)
+      document_checks.each { evaluate!(it, pack) }
+      started = submission.check_runs.waiting.order(:check_code).select { CheckPlanner.start_when_ready!(it, pack) }
+      (others + started).each { evaluate!(it, pack) }
       decide!(submission)
     end
   end
@@ -143,6 +140,14 @@ module SubmissionRun
 
   # The document checks of the answered types run again (an optional type answered for the first time
   # gets one), and every derived check reading one of them waits to be started from the new documents.
+  def self.evaluate!(check_run, pack)
+    result = CheckEvaluator.call(check_run, pack.rule_pack, pack) or return
+    check_run.complete!(outcome: result.evaluation.outcome, reason_code: result.evaluation.reason_code,
+                        evidence_refs: result.evidence_refs, evaluated_inputs: result.inputs,
+                        next_run_at: Recheck.next_run_at(check_run.attempt, result.evaluation))
+  end
+
+  # A derived check reading an answered type starts again from the new documents, even mid re-check.
   def self.replan_checks!(submission, pack, types)
     existing = submission.check_runs.where(check_code: types.map { CheckRun.document_code(it) }).to_a
     existing.each(&:restart!)
@@ -150,7 +155,7 @@ module SubmissionRun
       CheckRun.create!(tenant_id: submission.tenant_id, submission:, check_code: CheckRun.document_code(type), state: "running")
     end
     derived = pack.checks.select { |_, check| check.derived? && check.documents.intersect?(types) }.keys
-    submission.check_runs.where(check_code: derived, state: "completed").find_each(&:replan!)
+    submission.check_runs.where(check_code: derived, state: %w[completed running]).find_each(&:replan!)
   end
 
   def self.response_documents(submission, rfi, document_ids)
@@ -193,5 +198,5 @@ module SubmissionRun
     { "legajo.submission_id" => submission.public_id, "legajo.tenant_id" => submission.tenant_id,
       "legajo.country" => submission.country_code }
   end
-  private_class_method :decide!, :waiting?, :replan_checks!, :response_documents, :supersede_failed_uploads!, :pinned_pack!, :span_attributes
+  private_class_method :decide!, :waiting?, :evaluate!, :replan_checks!, :response_documents, :supersede_failed_uploads!, :pinned_pack!, :span_attributes
 end

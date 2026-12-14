@@ -73,6 +73,56 @@ RSpec.describe Derivations::ApplicantAuthorization do
     expect(outcome(submission)).to eq(%w[warn poder_validity_unknown])
   end
 
+  it "does not use an acta of another company" do
+    submission = case_for("30799900072", "90000001", %w[30799900072-estatuto 30799900013-acta])
+    expect(outcome(submission)).to eq(%w[warn acta_company_mismatch])
+  end
+
+  it "asks IGJ when the estatuto names no registry, and reads the abbreviation as IGJ", :aggregate_failures do
+    submission = case_for("30799900013", "90000001", %w[30799900013-acta])
+    estatuto = label_extraction("30799900013-estatuto")
+    estatuto["fields"].merge!("registry" => rejected_field, "jurisdiction" => rejected_field)
+    document = create(:document, :extracted, submission:, document_type: "estatuto", extraction: estatuto)
+    expect(outcome(submission)).to eq(%w[warn officer_not_in_registry])
+
+    estatuto["fields"].merge!("registry" => grounded("IGJ"), "jurisdiction" => grounded("Provincia de Mendoza"))
+    document.update!(extraction: estatuto)
+    expect(derive("applicant_authorization", submission)["registry"]).to eq("igj")
+  end
+
+  it "tells an expired mandate from one whose dates could not be read or that has not started", :aggregate_failures do
+    submission = case_for("30799900013", "90000001", %w[30799900013-estatuto])
+    acta = label_extraction("30799900013-acta")
+    acta["lists"]["officers"][0]["mandate_end"] = rejected_field
+    document = create(:document, :extracted, submission:, document_type: "acta_designacion_autoridades", extraction: acta)
+    expect(outcome(submission)).to eq(%w[warn mandate_unverified])
+
+    acta["lists"]["officers"][0].merge!("mandate_start" => grounded("2027-01-01"), "mandate_end" => grounded("2030-01-01"))
+    document.update!(extraction: acta)
+    expect(outcome(submission)).to eq(%w[warn mandate_unverified])
+  end
+
+  it "does not accept a poder granted after the reference date" do
+    submission = case_for("30799900013", "90000007", %w[30799900013-estatuto 30799900013-acta])
+    poder = label_extraction("30799900013-poder")
+    poder["fields"]["granted_on"] = grounded("2027-01-01")
+    create(:document, :extracted, submission:, document_type: "poder", extraction: poder)
+
+    expect(outcome(submission)).to eq(%w[warn poder_validity_unknown])
+  end
+
+  it "needs the poder's grantor to be the company", :aggregate_failures do
+    submission = case_for("30799900013", "90000007", %w[30799900013-estatuto 30799900013-acta])
+    poder = label_extraction("30799900013-poder")
+    poder["fields"].merge!("grantor_cuit" => rejected_field, "grantor" => grounded("ANDES MINERA DEL SUR S.A."))
+    document = create(:document, :extracted, submission:, document_type: "poder", extraction: poder)
+    expect(outcome(submission)).to eq(%w[warn poder_grantor_unverified])
+
+    poder["fields"]["grantor"] = grounded("PAMPA SUR LOGISTICA S.R.L.")
+    document.update!(extraction: poder)
+    expect(outcome(submission)).to eq([ "pass" ])
+  end
+
   it "leaves the check unverified without an applicant" do
     expect(outcome(case_for("30799900013", nil, pampa))).to eq(%w[unverified applicant_unknown])
   end

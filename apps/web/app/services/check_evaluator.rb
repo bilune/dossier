@@ -45,6 +45,8 @@ module CheckEvaluator
       "inputs" => connector["inputs"], "signals" => JSON.parse(signals.to_json) }
   end
 
+  # The document versions the case's document checks accepted, per type; nil while one of those
+  # checks has not settled.
   def self.evaluated_documents(submission, types)
     checks = submission.check_runs.where(check_code: types.map { CheckRun.document_code(it) }).index_by(&:document_type)
     return if checks.values.any? { it.state != "completed" }
@@ -89,6 +91,6 @@ module CheckEvaluator
     facts = inputs.fetch("inputs", {}).values.flat_map { it["facts"] }.map { it.slice("fact_id", "snapshot_sha256") }
     documents + facts
   end
-  private_class_method :connector_inputs, :derived_inputs, :evaluated_documents, :document_inputs, :facts_about_subject, :fact_json, :document_json,
+  private_class_method :connector_inputs, :derived_inputs, :document_inputs, :facts_about_subject, :fact_json, :document_json,
                        :evidence
 end

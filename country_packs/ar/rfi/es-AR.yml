@@ -59,12 +59,20 @@ items:
   poder_grantor_unverified:
     code: rfi.poder_grantor_unverified
     document_type: poder
-    message: "No pudimos confirmar que quien firmó el poder fuera autoridad de la sociedad al otorgarlo: subí el acta de designación de esa fecha o un poder otorgado por las autoridades vigentes."
+    message: "No pudimos confirmar que la sociedad otorgara el poder por medio de una autoridad vigente: subí un poder otorgado por las autoridades vigentes."
   poder_validity_unknown:
     code: rfi.poder_validity_unknown
     document_type: poder
-    message: "No pudimos leer la vigencia del poder: subilo de nuevo en PDF legible."
+    message: "No pudimos confirmar la fecha de otorgamiento o la vigencia del poder: subí un poder vigente en PDF legible."
   no_authority:
     code: rfi.applicant_authority_missing
     document_type: poder
     message: "Quien presenta el trámite no figura como autoridad vigente ni como apoderado: subí un poder a su nombre."
+  acta_company_mismatch:
+    code: rfi.acta_company_mismatch
+    document_type: acta_designacion_autoridades
+    message: "El acta de designación no corresponde a la sociedad: subí el acta de designación de autoridades de la sociedad."
+  mandate_unverified:
+    code: rfi.acta_designacion_unverified
+    document_type: acta_designacion_autoridades
+    message: "No pudimos confirmar el período del mandato en el acta de designación: subí el acta vigente."
