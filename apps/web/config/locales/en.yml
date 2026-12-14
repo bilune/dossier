@@ -5,3 +5,4 @@ en:
       unsupported_country: "is not a supported country code"
       invalid_format: "must have 11 digits, hyphens allowed"
       invalid_check_digit: "has an invalid check digit"
+      invalid_url: "must be an absolute http or https URL"

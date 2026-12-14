@@ -37,4 +37,5 @@ end
 
 group :test do
   gem "committee-rails"
+  gem "webmock"
 end

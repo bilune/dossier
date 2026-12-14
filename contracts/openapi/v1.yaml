@@ -66,8 +66,112 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/webhook_endpoints:
+    post:
+      operationId: createWebhookEndpoint
+      summary: Register a webhook endpoint
+      description: The signing secret is returned only in this response.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookEndpointCreate"
+      responses:
+        "201":
+          description: The endpoint was registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookEndpointWithSecret"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /v1/events/{id}/replay:
+    post:
+      operationId: replayEvent
+      summary: Send an event again to the tenant's active endpoints, with the same event ID
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^evt_[0-9a-f]{32}$"
+      responses:
+        "202":
+          description: The event was scheduled for delivery
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookEvent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+webhooks:
+  submission.created:
+    post:
+      summary: A submission was created
+      parameters:
+        - $ref: "#/components/parameters/WebhookEventId"
+        - $ref: "#/components/parameters/WebhookTimestamp"
+        - $ref: "#/components/parameters/WebhookSignature"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookEvent"
+      responses:
+        "200":
+          description: Any 2xx marks the delivery as delivered; anything else is retried with backoff
+  submission.status_updated:
+    post:
+      summary: A submission changed status, including after a re-check
+      parameters:
+        - $ref: "#/components/parameters/WebhookEventId"
+        - $ref: "#/components/parameters/WebhookTimestamp"
+        - $ref: "#/components/parameters/WebhookSignature"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WebhookEvent"
+      responses:
+        "200":
+          description: Any 2xx marks the delivery as delivered; anything else is retried with backoff
 components:
   parameters:
+    WebhookEventId:
+      name: Legajo-Event-Id
+      in: header
+      required: true
+      description: Event ID; repeated deliveries and replays carry the same ID, so consumers dedupe on it.
+      schema:
+        type: string
+        pattern: "^evt_[0-9a-f]{32}$"
+    WebhookTimestamp:
+      name: Legajo-Timestamp
+      in: header
+      required: true
+      description: Unix time in seconds when the request was signed.
+      schema:
+        type: string
+        pattern: "^[0-9]+$"
+    WebhookSignature:
+      name: Legajo-Signature
+      in: header
+      required: true
+      description: "v1= followed by the hex HMAC-SHA256 of '<Legajo-Timestamp>.<raw body>' keyed with the endpoint's secret."
+      schema:
+        type: string
+        pattern: "^v1=[0-9a-f]{64}$"
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -117,6 +221,55 @@ components:
       in: header
       name: apiKey
   schemas:
+    WebhookEndpointCreate:
+      type: object
+      required: [url]
+      properties:
+        url:
+          type: string
+          maxLength: 2048
+          description: Absolute http or https URL.
+          example: https://hooks.example.test/legajo
+    WebhookEndpointWithSecret:
+      type: object
+      additionalProperties: false
+      required: [id, url, secret, created_at]
+      properties:
+        id:
+          type: string
+          pattern: "^whe_[0-9a-f]{32}$"
+        url:
+          type: string
+        secret:
+          type: string
+          pattern: "^whsec_"
+          description: Signing secret; returned only when the endpoint is registered.
+        created_at:
+          type: string
+          format: date-time
+    WebhookEvent:
+      type: object
+      additionalProperties: false
+      required: [id, type, created_at, data]
+      properties:
+        id:
+          type: string
+          pattern: "^evt_[0-9a-f]{32}$"
+        type:
+          type: string
+          description: Event type; clients must ignore types they do not know.
+          example: submission.status_updated
+        created_at:
+          type: string
+          format: date-time
+        data:
+          type: object
+          required: [submission]
+          properties:
+            submission:
+              $ref: "#/components/schemas/Submission"
+            previous_status:
+              $ref: "#/components/schemas/SubmissionStatus"
     SubmissionCreate:
       type: object
       required: [country_code, tax_id]
