@@ -26,7 +26,7 @@ RSpec.describe "POST /v1/submissions/{id}/run" do
     run_submission
     task = ConnectorTask.sole
 
-    payload = task.slice(:capability, :country, :identifiers, :trace_context)
+    payload = task.slice(:capability, :country, :identifiers, :use, :trace_context)
     expect(ConnectorTask::TASK_SCHEMA.valid?(payload)).to be(true)
   end
 
