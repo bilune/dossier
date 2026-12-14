@@ -7,7 +7,6 @@ from typing import Any
 from legajo.contracts.document_extraction import DocumentExtraction
 from legajo.docpipe import pdf, validators
 from legajo.docpipe.barcode import read_dni_barcode
-from legajo.docpipe.intake import MAX_PAGES
 from legajo.docpipe.schemas import SCHEMAS, Schema
 from legajo.docpipe.verify import ground_group
 from legajo.llm.provider import Prompt, Provider
@@ -29,11 +28,10 @@ def prompt(document: pdf.Pdf, document_sha256: str, schema: Schema) -> Prompt:
 
 
 def extract(
-    data: bytes, document_sha256: str, document_type: str, provider: Provider, as_of: date
+    document: pdf.Pdf, data: bytes, document_sha256: str, document_type: str, provider: Provider, as_of: date
 ) -> DocumentExtraction:
-    """Reads a document that passed intake. Raises `pdf.UnreadablePdf` and friends otherwise."""
+    """Reads a document that passed intake (`intake.readable`), of a type with a schema."""
     schema = SCHEMAS[document_type]
-    document = pdf.read(data, MAX_PAGES)
     pages = [p.text for p in document.pages]
     output = provider.complete(prompt(document, document_sha256, schema)).output
     fields = ground_group(schema.fields, output.get("fields"), pages)

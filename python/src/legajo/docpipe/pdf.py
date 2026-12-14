@@ -73,27 +73,25 @@ def _page(number: int, page: PageObject) -> Page:
     return Page(number, page.extract_text() or "", _drawn_image_dpi(page))
 
 
-def _drawn_image_dpi(page: PageObject) -> float | None:
-    """The resolution of the page's scan: among the images its content paints (directly, through form
-    XObjects or inline) that hold data and cover at least half the page, the best one's pixels over
-    rendered inches, on the worse of its two axes. A logo or stamp never vouches for a page."""
-    box = page.mediabox
-    unit = float(page.user_unit)
-    page_area = float(box.width) * float(box.height) * unit * unit
+@dataclass(frozen=True)
+class PaintedImage:
+    key: tuple[str, ...] | None  # resource path of an image XObject (forms first); None when inline
+    width: int  # pixels
+    height: int
+    matrix: tuple[float, ...]  # user space transformation it was painted under
+
+
+def painted_images(page: PageObject) -> list[PaintedImage]:
+    """The images the page's content actually paints, directly, through form XObjects or inline, that
+    hold data. Images merely listed in the resources are not painted."""
     contents = page.get_contents()
-    if contents is None or page_area <= 0:
-        return None
-    dpis: list[float] = []
+    if contents is None:
+        return []
+    found: list[PaintedImage] = []
 
-    def paint(matrix: tuple[float, ...], width: int, height: int) -> None:
-        a, b, c, d = matrix[:4]
-        width_in = math.hypot(a, b) * unit / POINTS_PER_INCH
-        height_in = math.hypot(c, d) * unit / POINTS_PER_INCH
-        covered = abs(a * d - b * c) * unit * unit
-        if width_in > 0 and height_in > 0 and covered >= MIN_SCAN_COVERAGE * page_area:
-            dpis.append(min(width / width_in, height / height_in))
-
-    def walk(stream: Any, resources: DictionaryObject, start: tuple[float, ...], depth: int) -> None:
+    def walk(
+        stream: Any, resources: DictionaryObject, start: tuple[float, ...], path: tuple[str, ...]
+    ) -> None:
         xobjects = cast(DictionaryObject, resources.get("/XObject") or DictionaryObject())
         matrix, stack = start, list[tuple[float, ...]]()
         operations: list[tuple[Any, bytes]] = ContentStream(stream, page.pdf).operations
@@ -109,20 +107,51 @@ def _drawn_image_dpi(page: PageObject) -> float | None:
                 if operands["data"]:
                     width = settings.get("/W", settings.get("/Width"))
                     height = settings.get("/H", settings.get("/Height"))
-                    paint(matrix, int(cast(int, width)), int(cast(int, height)))
+                    found.append(PaintedImage(None, int(cast(int, width)), int(cast(int, height)), matrix))
             elif operator == b"Do":
-                xobject = cast(StreamObject | None, xobjects.get(operands[0]))
+                name = str(operands[0])
+                xobject = cast(StreamObject | None, xobjects.get(name))
                 if xobject is None:
                     continue
                 xobject = cast(StreamObject, xobject.get_object())
-                if xobject.get("/Subtype") == "/Image" and xobject.get_data():
-                    paint(matrix, int(cast(int, xobject["/Width"])), int(cast(int, xobject["/Height"])))
-                elif xobject.get("/Subtype") == "/Form" and depth < MAX_FORM_DEPTH:
+                if xobject.get("/Subtype") == "/Image" and _has_data(xobject):
+                    width, height = int(cast(int, xobject["/Width"])), int(cast(int, xobject["/Height"]))
+                    found.append(PaintedImage((*path, name), width, height, matrix))
+                elif xobject.get("/Subtype") == "/Form" and len(path) < MAX_FORM_DEPTH:
                     form = tuple(float(v) for v in cast(list[Any], xobject.get("/Matrix") or IDENTITY))
                     inner = cast(DictionaryObject, xobject.get("/Resources") or resources)
-                    walk(xobject, inner, _multiply(form, matrix), depth + 1)
+                    walk(xobject, inner, _multiply(form, matrix), (*path, name))
 
-    walk(contents, cast(DictionaryObject, page.get("/Resources") or DictionaryObject()), IDENTITY, 0)
+    walk(contents, cast(DictionaryObject, page.get("/Resources") or DictionaryObject()), IDENTITY, ())
+    return found
+
+
+def _has_data(image: StreamObject) -> bool:
+    """Whether an image stream decodes to any data; a damaged one counts as no image, not as an
+    unreadable document."""
+    try:
+        return bool(image.get_data())
+    except Exception:
+        return False
+
+
+def _drawn_image_dpi(page: PageObject) -> float | None:
+    """The resolution of the page's scan: among the painted images that cover at least half the page,
+    the best one's pixels over rendered inches, on the worse of its two axes. A logo or stamp never
+    vouches for a page."""
+    box = page.mediabox
+    unit = float(page.user_unit)
+    page_area = float(box.width) * float(box.height) * unit * unit
+    if page_area <= 0:
+        return None
+    dpis: list[float] = []
+    for image in painted_images(page):
+        a, b, c, d = image.matrix[:4]
+        width_in = math.hypot(a, b) * unit / POINTS_PER_INCH
+        height_in = math.hypot(c, d) * unit / POINTS_PER_INCH
+        covered = abs(a * d - b * c) * unit * unit
+        if width_in > 0 and height_in > 0 and covered >= MIN_SCAN_COVERAGE * page_area:
+            dpis.append(min(image.width / width_in, image.height / height_in))
     return max(dpis, default=None)
 
 

@@ -1,15 +1,17 @@
 """Extraction schemas: for each document type, the scalar fields and the repeated groups to read, with
-the kind each value is read as (`values.KINDS`). The version changes whenever a field does."""
+the kind each value is read as (`values.Kind`). The version changes whenever a field does."""
 
 from dataclasses import dataclass
+
+from legajo.docpipe.values import Kind
 
 
 @dataclass(frozen=True)
 class Schema:
     document_type: str
     version: int
-    fields: dict[str, str]
-    lists: dict[str, dict[str, str]]
+    fields: dict[str, Kind]
+    lists: dict[str, dict[str, Kind]]
 
     @property
     def name(self) -> str:
@@ -27,7 +29,7 @@ class Schema:
             },
         }
 
-        def group(fields: dict[str, str]) -> dict[str, object]:
+        def group(fields: dict[str, Kind]) -> dict[str, object]:
             return {
                 "type": "object",
                 "properties": {name: answer | {"x-kind": kind} for name, kind in fields.items()},

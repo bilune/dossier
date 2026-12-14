@@ -73,9 +73,9 @@ FIELD_PATTERNS: dict[str, dict[str, tuple[re.Pattern[str], ...]]] = {
         "registry": (words(r"inscripta en (?P<v>[\s\S]+?) bajo el número"),),
         "registration_number": (words(r"bajo el número (?P<v>\d+)"),),
         "registered_on": (words(r"bajo el número \d+ el (?P<v>\d+ de \w+ de \d{4})"),),
-        "capital_amount": (words(r"capital social es de \$ (?P<v>[\d.]+)"),),
-        "share_count": (words(r"representado por (?P<v>[\d.]+) (?:cuotas|acciones)"),),
-        "par_value": (words(r"valor nominal \$ (?P<v>[\d.]+)"),),
+        "capital_amount": (words(r"capital social es de \$ (?P<v>\d[\d.,]*\d|\d)"),),
+        "share_count": (words(r"representado por (?P<v>\d[\d.,]*\d|\d) (?:cuotas|acciones)"),),
+        "par_value": (words(r"valor nominal \$ (?P<v>\d[\d.,]*\d|\d)"),),
         "mandate_years": (words(r"dura (?P<v>\d+) ejercicios"),),
         "representation": (words(r"corresponde a (?P<v>[\s\S]+?)\.$"),),
     },
@@ -104,7 +104,7 @@ LIST_PATTERNS: dict[str, dict[str, tuple[re.Pattern[str], ...]]] = {
 }
 
 
-def canonical(kind: str, raw: str) -> str | int | float | None:
+def canonical(kind: str, raw: str) -> str | int | None:
     """The value a careful model would answer for the text it read."""
     text = " ".join(raw.split())
     match kind:
@@ -112,10 +112,7 @@ def canonical(kind: str, raw: str) -> str | int | float | None:
             found = values.dates(text)
             return found[0].isoformat() if found else None
         case "integer":
-            found = values.numbers(text)
-            return int(found[0]) if found else None
-        case "number":
-            found = values.numbers(text)
+            found = values.integers(text)
             return found[0] if found else None
         case "cuit" | "digits":
             return values.digits(text) or None

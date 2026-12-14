@@ -2,7 +2,7 @@
 and states the value. Nothing the model says is passed on without that check."""
 
 import re
-from typing import Any
+from typing import Any, cast
 
 from legajo.contracts.document_extraction import ExtractedField
 from legajo.docpipe import values
@@ -11,11 +11,13 @@ ABSENT = ExtractedField(status="absent", value=None, page=None, start=None, end=
 
 
 def locate(quote: str, text: str) -> tuple[int, int] | None:
-    """The span of `quote` in `text`, ignoring differences in whitespace (line wrapping)."""
+    """The span of `quote` in `text`, ignoring differences in whitespace (line wrapping). The quote
+    must not be clipped out of a longer word or number ("ACTIVO" in "INACTIVO", "2.000" in "2.000,50")."""
     words = quote.split()
     if not words:
         return None
-    match = re.search(r"\s+".join(re.escape(w) for w in words), text)
+    body = r"\s+".join(re.escape(w) for w in words)
+    match = re.search(rf"(?<!\w)(?<!\d[.,]){body}(?!\w)(?![.,]\d)", text)
     return (match.start(), match.end()) if match else None
 
 
@@ -25,7 +27,7 @@ def rejected(reason: str, page: int | None = None) -> ExtractedField:
     )
 
 
-def ground(kind: str, answer: Any, pages: list[str]) -> ExtractedField:
+def ground(kind: values.Kind, answer: Any, pages: list[str]) -> ExtractedField:
     """Checks one answer `{value, page, quote}` against the document's page texts."""
     if not isinstance(answer, dict) or answer.get("value") is None:  # pyright: ignore[reportUnknownMemberType]
         return ABSENT
@@ -35,20 +37,20 @@ def ground(kind: str, answer: Any, pages: list[str]) -> ExtractedField:
         or not isinstance(page, int)
         or not 1 <= page <= len(pages)
         or not isinstance(quote, str)
-        or not isinstance(value, str | int | float)
-        or not values.well_formed(kind, value)
+        or not values.well_formed(kind, cast(object, value))
     ):
         return rejected("invalid_value")
     span = locate(quote, pages[page - 1])
     if span is None:
         return rejected("quote_not_found", page)
-    if not values.supports(kind, value, quote):
+    stated = cast(str | int, value)
+    if not values.supports(kind, stated, quote):
         return rejected("not_in_quote", page)
-    if kind == "cuit" and not values.valid_cuit(value):  # pyright: ignore[reportArgumentType]
+    if kind == "cuit" and not values.valid_cuit(str(stated)):
         return rejected("invalid_check_digit", page)
-    return ExtractedField(status="grounded", value=value, page=page, start=span[0], end=span[1], reason=None)
+    return ExtractedField(status="grounded", value=stated, page=page, start=span[0], end=span[1], reason=None)
 
 
-def ground_group(kinds: dict[str, str], answers: Any, pages: list[str]) -> dict[str, ExtractedField]:
+def ground_group(kinds: dict[str, values.Kind], answers: Any, pages: list[str]) -> dict[str, ExtractedField]:
     group: dict[str, Any] = answers if isinstance(answers, dict) else {}  # pyright: ignore[reportUnknownVariableType]
     return {name: ground(kind, group.get(name), pages) for name, kind in kinds.items()}
