@@ -1,0 +1,50 @@
+# The orchestrator (#21): documents a run extracts, the check attempt each connector task belongs to,
+# the policy and pack a run pinned, and the invariant checker's repair stamp.
+class AddOrchestration < ActiveRecord::Migration[8.1]
+  def change
+    change_table :submissions, bulk: true do |t|
+      t.string :policy_id
+      t.string :pack_version
+      t.datetime :repaired_at
+    end
+
+    add_column :connector_tasks, :run_generation, :integer, null: false, default: 1
+    add_index :check_runs, :next_run_at, where: "next_run_at IS NOT NULL"
+    add_index :connector_tasks, :deadline_at, where: "status = 'pending'", name: "index_connector_tasks_pending_deadline"
+
+    # The PDF bytes stay in Postgres in the prototype instead of the evidence bucket (ADR 0017).
+    create_table :documents, id: :uuid do |t|
+      t.uuid :tenant_id, null: false
+      t.uuid :submission_id, null: false
+      t.string :document_type, null: false
+      t.string :sha256, null: false
+      t.integer :byte_size, null: false
+      t.binary :content, null: false
+      t.string :status, null: false, default: "pending"
+      t.integer :attempts, null: false, default: 0
+      t.datetime :next_attempt_at
+      t.jsonb :extraction
+      t.jsonb :rejection
+      t.datetime :settled_at
+      t.timestamps
+    end
+    add_index :documents, %i[submission_id document_type created_at]
+    add_index :documents, :next_attempt_at, where: "status = 'pending'", name: "index_documents_pending"
+    add_foreign_key :documents, :submissions, column: %i[tenant_id submission_id], primary_key: %i[tenant_id id]
+    add_check_constraint :documents, "status IN ('pending', 'extracted', 'rejected', 'failed')", name: "documents_status"
+
+    reversible do |direction|
+      direction.up do
+        execute <<~SQL
+          ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
+          CREATE POLICY tenant_isolation ON documents TO legajo_api
+            USING (tenant_id::text = current_setting('app.tenant_id', true))
+            WITH CHECK (tenant_id::text = current_setting('app.tenant_id', true));
+        SQL
+      end
+      direction.down do
+        execute "DROP POLICY tenant_isolation ON documents;"
+      end
+    end
+  end
+end

@@ -5,6 +5,8 @@ Rails.application.routes.draw do
     get "_ping", to: "ping#show"
     resources :submissions, only: %i[create show] do
       post :run, on: :member
+      resources :documents, only: :create
+      resources :checks, only: :index
     end
     resources :webhook_endpoints, only: :create
     post "events/:id/replay", to: "events#replay", as: :event_replay

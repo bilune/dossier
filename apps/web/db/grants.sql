@@ -7,6 +7,10 @@ GRANT SELECT, INSERT, UPDATE ON submissions, idempotency_keys TO legajo_api;
 -- A run plans check runs and dispatches connector tasks inside the tenant scope (ADR 0020); the
 -- owner-run collector completes them.
 GRANT SELECT, INSERT ON check_runs, connector_tasks TO legajo_api;
+-- Advancing a case in the request (the run evaluates checks whose documents are already extracted)
+-- updates its check runs; documents are uploaded in the tenant scope and extracted by an owner job.
+GRANT UPDATE ON check_runs TO legajo_api;
+GRANT SELECT, INSERT ON documents TO legajo_api;
 -- Facts are written by owner-run jobs only; the API reads public facts and its own tenant's.
 GRANT SELECT ON facts TO legajo_api;
 -- Webhooks: requests register endpoints and write outbox events and replay deliveries; the owner-run
