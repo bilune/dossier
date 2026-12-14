@@ -110,8 +110,8 @@ manifest's `max_attempts`, never past the deadline. Guard state SHALL live behin
 
 #### Scenario: Local rate limit
 
-- **WHEN** the connector's or the tenant's token bucket is empty on every attempt
-- **THEN** the guard returns `rate_limited` without calling the source
+- **WHEN** the connector's or the tenant's token bucket stays empty until the task deadline
+- **THEN** the guard returns `rate_limited` with `local_rate_limit` without calling the source
 
 #### Scenario: Bulkhead full
 
@@ -417,3 +417,14 @@ with the score and the PEP category or article.
 
 - **WHEN** the vendor is unavailable
 - **THEN** the result is `unavailable`, which leaves the screening check unverified
+
+### Requirement: An empty token bucket delays the call
+
+When a token bucket is empty, the guard SHALL wait for the next token, with jitter and outside the
+bulkhead slot, and try again without spending one of the manifest's attempts. It SHALL return
+`rate_limited` with `local_rate_limit` only when the wait would pass the task deadline.
+
+#### Scenario: Burst within the deadline waits for tokens
+
+- **WHEN** more calls arrive than the tenant's bucket holds and the deadline leaves time to refill
+- **THEN** every call reaches the source and none returns `local_rate_limit`
