@@ -30,7 +30,7 @@ class VerificationReport
       profile_field = case_file.fields[field]
       next if profile_field.nil? || profile_field.conflict
 
-      Line.new(label:, value: format_value(profile_field.value), citations: profile_field.values.flat_map(&:facts).map { cite(it) })
+      Line.new(label:, value: format_value(profile_field.value), citations: profile_field.values.flat_map(&:facts).map { cite(it) }.uniq)
     end
   end
 
@@ -62,7 +62,7 @@ class VerificationReport
       CheckLine.new(code: check_run.check_code, label: texts.dig("checks", check_run.check_code) || check_run.check_code,
                     outcome: check_run.outcome, outcome_label: texts.dig("outcomes", check_run.outcome) || "En curso",
                     reason_code: check_run.reason_code,
-                    citations: case_file.evidence(check_run).map { it.is_a?(Document) ? cite_document(it) : cite(it) })
+                    citations: case_file.evidence(check_run).map { it.is_a?(Document) ? cite_document(it) : cite(it) }.uniq)
     end
   end
 
@@ -87,7 +87,7 @@ class VerificationReport
       reference = [ document&.public_id, (page && "p. #{page}") ].compact.join(", ")
       Citation.new(source: document_label(document&.document_type), observed_at: fact.observed_at, reference:)
     else
-      Citation.new(source: texts.dig("sources", fact.source) || fact.source, observed_at: fact.observed_at,
+      Citation.new(source: source_name(fact.source), observed_at: fact.observed_at,
                    reference: fact.snapshot_sha256 && "SHA-256 #{fact.snapshot_sha256.first(16)}")
     end
   end
@@ -96,6 +96,9 @@ class VerificationReport
     Citation.new(source: document_label(document.document_type), observed_at: document.settled_at || document.created_at,
                  reference: "#{document.public_id}, SHA-256 #{document.sha256.first(16)}")
   end
+
+  # A screening across several lists names its connectors joined by commas.
+  def source_name(source) = source.split(",").map { texts.dig("sources", it) || it }.join(", ")
 
   def document_label(type) = "Documento: #{texts.dig('documents', type) || type}"
 
