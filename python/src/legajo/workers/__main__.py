@@ -1,5 +1,6 @@
 import threading
 import time
+from typing import Any
 
 import httpx
 import psycopg
@@ -15,6 +16,7 @@ from legajo.connector_sdk.resilience import Guard
 from legajo.connectors.ar_arca.credentials import Credentials
 from legajo.connectors.ar_arca.wsaa import WsaaClient
 from legajo.connectors.ar_arca_a13.connector import ArcaPadronA13
+from legajo.connectors.ar_arca_apoc.connector import ArcaApocrifos
 from legajo.connectors.ar_arca_ci.connector import ArcaConstancia
 from legajo.connectors.system_echo import SystemEcho
 from legajo.workers.connector_worker import run_once
@@ -24,7 +26,8 @@ IDLE_SECONDS = 1.0
 PROBE_SECONDS = 60.0
 
 
-def build_registry(http: httpx.Client) -> Registry:
+def build_registry(http: httpx.Client, mirrors: psycopg.Connection[Any]) -> Registry:
+    """`mirrors` is an autocommit connection the mirror lookups read through."""
     config = settings()
     wsaa = WsaaClient(http, f"{config.sim_url}/arca/wsaa", Credentials.load(config.arca_credentials_dir))
     represented = config.arca_represented_cuit
@@ -33,6 +36,7 @@ def build_registry(http: httpx.Client) -> Registry:
             SystemEcho(),
             ArcaConstancia(http, f"{config.sim_url}/arca/constancia", wsaa, represented),
             ArcaPadronA13(http, f"{config.sim_url}/arca/a13", wsaa, represented),
+            ArcaApocrifos(mirrors),
         ]
     )
 
@@ -61,8 +65,9 @@ def main() -> None:
         httpx.Client(timeout=10) as http,
         psycopg.connect(config.database_url, autocommit=True) as conn,
         psycopg.connect(config.database_url, autocommit=True) as state_conn,
+        psycopg.connect(config.database_url, autocommit=True) as mirror_conn,
     ):
-        registry, guard = build_registry(http), Guard(PostgresState(state_conn))
+        registry, guard = build_registry(http, mirror_conn), Guard(PostgresState(state_conn))
         evidence = s3_client(config.s3_endpoint, config.s3_access_key, config.s3_secret_key)
 
         def sinks(manifest: Manifest) -> RawSink:

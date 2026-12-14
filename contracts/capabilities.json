@@ -2,28 +2,44 @@
   "capabilities": {
     "system.echo": {
       "description": "Returns its input; proves the task pipeline without a source.",
-      "subject_schemes": ["system.text"],
+      "subject_schemes": [
+        "system.text"
+      ],
       "extra_schemes": [],
-      "fields": ["system.echo"],
+      "fields": [
+        "system.echo"
+      ],
       "routing": "first"
     },
     "entity.tax_status": {
       "description": "Legal name and tax key status of a CUIT.",
-      "subject_schemes": ["ar.cuit"],
+      "subject_schemes": [
+        "ar.cuit"
+      ],
       "extra_schemes": [],
-      "fields": ["entity.legal_name", "entity.status"],
+      "fields": [
+        "entity.legal_name",
+        "entity.status"
+      ],
       "routing": "first"
     },
     "person.tax_ids": {
       "description": "CUIT or CUIL keys registered for a DNI.",
-      "subject_schemes": ["ar.dni"],
+      "subject_schemes": [
+        "ar.dni"
+      ],
       "extra_schemes": [],
-      "fields": ["person.tax_id"],
+      "fields": [
+        "person.tax_id"
+      ],
       "routing": "first"
     },
     "person.identity": {
       "description": "Name, document, key status and deceased flag of a person's CUIL or CUIT.",
-      "subject_schemes": ["ar.cuil", "ar.cuit"],
+      "subject_schemes": [
+        "ar.cuil",
+        "ar.cuit"
+      ],
       "extra_schemes": [],
       "fields": [
         "person.last_name",
@@ -33,6 +49,19 @@
         "person.status",
         "person.deceased",
         "person.deceased_on"
+      ],
+      "routing": "first"
+    },
+    "tax.apocryphal": {
+      "description": "Whether a CUIT or CUIL is on ARCA's apócrifos list, and since when.",
+      "subject_schemes": [
+        "ar.cuit",
+        "ar.cuil"
+      ],
+      "extra_schemes": [],
+      "fields": [
+        "tax.apocryphal",
+        "tax.apocryphal_since"
       ],
       "routing": "first"
     }
