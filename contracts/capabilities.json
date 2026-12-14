@@ -64,6 +64,46 @@
         "tax.apocryphal_since"
       ],
       "routing": "first"
+    },
+    "entity.registration": {
+      "description": "National registry record of a legal person: name, type, incorporation, registration number and addresses.",
+      "subject_schemes": [
+        "ar.cuit"
+      ],
+      "extra_schemes": [],
+      "fields": [
+        "entity.legal_name",
+        "entity.type",
+        "entity.incorporated_on",
+        "entity.registration_number",
+        "entity.fiscal_address",
+        "entity.fiscal_address_status",
+        "entity.legal_address"
+      ],
+      "routing": "first"
+    },
+    "entity.officers": {
+      "description": "Authorities registered for a company, with role and document.",
+      "subject_schemes": [
+        "ar.cuit"
+      ],
+      "extra_schemes": [],
+      "fields": [
+        "entity.igj_correlativo",
+        "entity.officer"
+      ],
+      "routing": "first"
+    },
+    "person.roles": {
+      "description": "Companies where a document number holds a registered role.",
+      "subject_schemes": [
+        "ar.dni"
+      ],
+      "extra_schemes": [],
+      "fields": [
+        "person.role"
+      ],
+      "routing": "first"
     }
   }
 }
