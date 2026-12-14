@@ -68,6 +68,12 @@ RSpec.describe "POST /v1/submissions/{id}/documents" do
     expect(Document.count).to eq(1)
   end
 
+  it "answers 422 for a binary body declared with a non-ASCII type under an Idempotency-Key" do
+    upload("%PDF-\xFF\xFE".b, document_type: CGI.escape("pódér"), extra: { "Idempotency-Key" => "doc-1" })
+
+    expect(response).to have_http_status(:unprocessable_content)
+  end
+
   it "refuses an Idempotency-Key reused for the same bytes as another type" do
     upload(extra: { "Idempotency-Key" => "doc-1" })
     upload(document_type: "poder", extra: { "Idempotency-Key" => "doc-1" })

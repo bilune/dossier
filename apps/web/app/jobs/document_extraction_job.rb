@@ -1,6 +1,6 @@
 # Runs every second as the database owner (config/recurring.yml), on its own queue: sends each
 # pending document of a submission that has started running to the document pipeline and applies the
-# answer. Extraction waits for the run so expiry findings are relative to the run's date. The call
+# answer. Extraction waits for the run so expiry findings are relative to the date the run pinned. The call
 # runs outside any transaction; the claim pushes the next attempt past the call's deadline, and an
 # answer from a claim that a later one superseded is dropped.
 class DocumentExtractionJob < ApplicationJob
@@ -20,7 +20,7 @@ class DocumentExtractionJob < ApplicationJob
     claimed = claim or return false
     answer = if claimed.attempts <= MAX_ATTEMPTS
       Legajo::Tracing.tracer.in_span("document.extract", attributes: { "legajo.document_type" => claimed.document_type }) do
-        DocpipeClient.call(claimed)
+        DocpipeClient.call(claimed, as_of: claimed.submission.reference_date)
       end
     end
     apply(claimed, answer)

@@ -89,6 +89,15 @@ RSpec.describe DocumentExtractionJob do
       expect(document.reload).to have_attributes(status: "pending", attempts: 2)
     end
 
+    it "extracts against the date the run pinned, even after midnight" do
+      answer
+      travel 1.day
+      perform
+
+      expect(a_request(:post, "http://localhost:8091/documents/extract?as_of=#{submission.reload.reference_date.iso8601}&document_type=poder"))
+        .to have_been_made
+    end
+
     it "evaluates the document's check once it settles" do
       answer(extraction: build(:document, :extracted, document_type: "poder", content: document.content, findings: [ "poder_expired" ]).extraction)
       perform
@@ -103,10 +112,13 @@ RSpec.describe DocumentExtractionJob do
     answer(extraction:)
     log = StringIO.new
     original, ActiveRecord::Base.logger = ActiveRecord::Base.logger, ActiveSupport::Logger.new(log)
-    perform
-    ActiveRecord::Base.logger = original
+    begin
+      perform
+    ensure
+      ActiveRecord::Base.logger = original
+    end
 
-    expect(log.string).to include("UPDATE \"documents\"")
+    expect(document.reload.extraction.dig("fields", "name", "value")).to eq("QUIROGA")
     expect(log.string).not_to include("QUIROGA")
   end
 end
