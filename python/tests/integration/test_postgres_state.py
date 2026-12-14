@@ -57,7 +57,21 @@ def test_buckets_refill_at_their_rate(conn: psycopg.Connection[Any]) -> None:
     assert [state.take_token("k", 2, NOW) for _ in range(3)] == [True, True, False]
     assert state.take_token("k", 2, NOW + timedelta(milliseconds=500))
     assert not state.take_token("k", 2, NOW + timedelta(milliseconds=500))
-    assert not state.take_token("k", 2, NOW), "an older timestamp never refills twice"
+
+
+def test_bucket_timestamps_never_move_backwards(conn: psycopg.Connection[Any]) -> None:
+    state, later = PostgresState(conn), NOW + timedelta(milliseconds=500)
+    assert state.take_token("k", 2, later)
+    assert state.take_token("k", 2, NOW)
+    assert not state.take_token("k", 2, later)
+
+
+def test_a_released_trial_is_due_at_once(conn: psycopg.Connection[Any]) -> None:
+    state = PostgresState(conn)
+    state.record_failure("a", threshold=1, now=NOW)
+    assert state.try_half_open("a", timedelta(seconds=30), NOW + timedelta(seconds=30))
+    state.release_trial("a", timedelta(seconds=30), NOW + timedelta(seconds=31))
+    assert state.try_half_open("a", timedelta(seconds=30), NOW + timedelta(seconds=31))
 
 
 def test_bulkhead_slots_are_shared_across_sessions(conn: psycopg.Connection[Any]) -> None:

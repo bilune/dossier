@@ -33,6 +33,10 @@ UPDATE connector_breakers SET state = 'closed', consecutive_failures = 0, opened
   updated_at = now()
 WHERE connector = %s AND state <> 'open' AND (state = 'half_open' OR consecutive_failures > 0)
 """
+RELEASE_TRIAL = """
+UPDATE connector_breakers SET state = 'open', opened_at = %(due)s, updated_at = %(now)s
+WHERE connector = %(connector)s AND state = 'half_open'
+"""
 # The WHERE on the update refuses the take, and leaves the row alone, when less than one token is left.
 TAKE_FROM_BUCKET = """
 INSERT INTO rate_buckets AS b (key, tokens, refilled_at) VALUES (%(key)s, %(burst)s - 1, %(now)s)
@@ -75,6 +79,9 @@ class PostgresState:
 
     def record_failure(self, connector: str, threshold: int, now: datetime) -> None:
         self._conn.execute(RECORD_FAILURE, {"connector": connector, "threshold": threshold, "now": now})
+
+    def release_trial(self, connector: str, open_for: timedelta, now: datetime) -> None:
+        self._conn.execute(RELEASE_TRIAL, {"connector": connector, "due": now - open_for, "now": now})
 
     def take_token(self, key: str, rate_per_sec: float, now: datetime) -> bool:
         params = {"key": key, "rate": rate_per_sec, "burst": burst(rate_per_sec), "now": now}

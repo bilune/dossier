@@ -3,6 +3,7 @@ import time
 
 import httpx
 import psycopg
+import structlog
 
 from legajo.common import logging, telemetry
 from legajo.common.settings import settings
@@ -15,6 +16,7 @@ from legajo.connectors.ar_arca_ci.wsaa import WsaaClient
 from legajo.connectors.system_echo import SystemEcho
 from legajo.workers.connector_worker import run_once
 
+log = structlog.get_logger()
 IDLE_SECONDS = 1.0
 PROBE_SECONDS = 60.0
 
@@ -28,12 +30,17 @@ def build_registry(http: httpx.Client) -> Registry:
 
 def probe_forever(registry: Registry, database_url: str) -> None:
     """Records every connector's health on a timer, on its own thread and connection so a slow source
-    never delays task claims."""
-    with psycopg.connect(database_url, autocommit=True) as conn:
-        guard = Guard(PostgresState(conn))
-        while True:
-            for connector in registry.all():
-                guard.probe(connector)
+    never delays task claims. A failed cycle is logged and retried on the next one."""
+    while True:
+        try:
+            with psycopg.connect(database_url, autocommit=True) as conn:
+                guard = Guard(PostgresState(conn))
+                while True:
+                    for connector in registry.all():
+                        guard.probe(connector)
+                    time.sleep(PROBE_SECONDS)
+        except Exception:
+            log.exception("health_probe_failed")
             time.sleep(PROBE_SECONDS)
 
 
