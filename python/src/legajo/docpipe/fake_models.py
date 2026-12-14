@@ -86,6 +86,26 @@ FIELD_PATTERNS: dict[str, dict[str, tuple[re.Pattern[str], ...]]] = {
             words(r"Fecha de la reunión: (?P<v>[\d/]+)"),
         ),
     },
+    "registro_acciones": {
+        "legal_name": (words(r"^REGISTRO DE (?:ACCIONES|CUOTAS SOCIALES) - (?P<v>[^\n]+)$"),),
+        "total_shares": (words(r"Total de (?:acciones|cuotas) emitidas: (?P<v>\d[\d.]*)\."),),
+    },
+    "poder": {
+        "grantor": (
+            words(r"en nombre y representación de (?P<v>[\s\S]+?), CUIT"),
+            words(r"Otorgante: (?P<v>[\s\S]+?), CUIT"),
+        ),
+        "grantor_cuit": (words(r"(?:representación de|Otorgante:) [^,]+, CUIT (?P<v>\d{2}-\d{8}-\d)"),),
+        "granted_on": (words(r"^El (?P<v>\d+ de \w+ de \d{4}), ante mí"), words(r"Fecha: (?P<v>[\d/]+)")),
+        "notary": (words(r"ante mí, (?P<v>[^,]+), escribano"), words(r"Escribano: (?P<v>[^\n]+)$")),
+        "notary_registry": (words(r"[Rr]egistro notarial:? (?P<v>\d+)"),),
+        "signed_by": (
+            words(r"comparece (?P<v>[\s\S]+?), DNI"),
+            words(r"representada por (?P<v>[\s\S]+?), DNI"),
+        ),
+        "acting": (words(r"actúe en forma (?P<v>\w+)"), words(r"Actuación: (?P<v>\w+)")),
+        "valid_until": (words(r"vigencia hasta el (?P<v>[\d/]+)"),),
+    },
 }
 LIST_PATTERNS: dict[str, dict[str, tuple[re.Pattern[str], ...]]] = {
     "acta_designacion_autoridades": {
@@ -101,10 +121,35 @@ LIST_PATTERNS: dict[str, dict[str, tuple[re.Pattern[str], ...]]] = {
             ),
         )
     },
+    "registro_acciones": {
+        "holders": (
+            words(
+                r"^(?P<name>[^\n]+?) - (?P<id_type>DNI|CUIT) (?P<id>[\d.-]+) - (?P<share_class>[^\n]+?) - "
+                r"(?P<shares>[\d.]+) (?:acciones|cuotas) - (?P<percentage>[\d.,]+) %"
+            ),
+            words(
+                r"Titular: (?P<name>[^\n]+)\nDocumento: (?P<id_type>DNI|CUIT) (?P<id>[\d.-]+)\n"
+                r"Clase: (?P<share_class>[^\n]+)\nCantidad: (?P<shares>[\d.]+)\n"
+                r"Participación: (?P<percentage>[\d.,]+) %"
+            ),
+        )
+    },
+    "poder": {
+        "attorneys": (words(r"(?P<name>[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ ]+?), DNI (?P<dni>[\d.]+)"),),
+        "powers": (words("(?P<power>" + "|".join(values.POWERS.values()) + ")"),),
+    },
+}
+# Lists read only inside a part of the page: the attorneys among the deed's people, the powers in
+# their clause.
+LIST_SECTIONS: dict[str, dict[str, re.Pattern[str]]] = {
+    "poder": {
+        "attorneys": words(r"(?:a favor de|Apoderados:) (?P<s>[\s\S]+?)(?:, para que|\. Actuación)"),
+        "powers": words(r"Facultades: (?P<s>[^.]+)\."),
+    },
 }
 
 
-def canonical(kind: str, raw: str) -> str | int | None:
+def canonical(kind: str, raw: str) -> str | int | float | None:
     """The value a careful model would answer for the text it read."""
     text = " ".join(raw.split())
     match kind:
@@ -114,10 +159,17 @@ def canonical(kind: str, raw: str) -> str | int | None:
         case "integer":
             found = values.integers(text)
             return found[0] if found else None
+        case "percentage":
+            amounts = values.numbers(text)
+            return float(amounts[0]) if amounts else None
         case "cuit" | "digits":
             return values.digits(text) or None
+        case "id_type":
+            return text.lower()
         case "legal_form":
             return values.legal_form(text)
+        case "power":
+            return values.power(text)
         case _:
             return text
 
@@ -139,13 +191,19 @@ def extract(prompt: Prompt) -> dict[str, Any]:
                 break
     lists: dict[str, list[dict[str, Any]]] = {}
     for name, kinds in schema.lists.items():
+        section = LIST_SECTIONS.get(document_type, {}).get(name)
         lists[name] = [
             {field: answer(kind, match, field, number) for field, kind in kinds.items()}
             for pattern in LIST_PATTERNS[document_type][name]
-            for number, text in enumerate(pages, 1)
+            for number, page in enumerate(pages, 1)
+            for text in _sections(page, section)
             for match in pattern.finditer(text)
         ]
     return {"fields": fields, "lists": lists}
+
+
+def _sections(page: str, section: re.Pattern[str] | None) -> list[str]:
+    return [page] if section is None else [m.group("s") for m in section.finditer(page)]
 
 
 RESPONDERS = {"classify": classify, "extract": extract}

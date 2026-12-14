@@ -1,6 +1,6 @@
 """Reading values as Argentine documents write them, and deciding whether a quote supports a value.
-Values are canonical: ISO dates, integers without separators, identifiers as digits, legal forms as
-codes, text in upper case."""
+Values are canonical: ISO dates, integers without separators, percentages as numbers, identifiers as
+digits, identifier types, legal forms and powers as codes, text as printed."""
 
 import re
 import unicodedata
@@ -47,7 +47,16 @@ LEGAL_FORMS = {
     "SRL": ("SOCIEDAD DE RESPONSABILIDAD LIMITADA", "S.R.L."),
     "SA": ("SOCIEDAD ANONIMA", "S.A."),
 }
-Kind = Literal["text", "date", "integer", "cuit", "digits", "legal_form"]
+# The powers vocabulary and the standard wording each power is granted with.
+POWERS = {
+    "administracion": "actos de administración",
+    "disposicion": "actos de disposición",
+    "bancario": "abrir y operar cuentas bancarias",
+    "judicial": "representación en juicio",
+    "general_amplio": "poder general amplio",
+}
+ID_TYPES = ("dni", "cuit", "cuil")
+Kind = Literal["text", "date", "integer", "percentage", "cuit", "digits", "id_type", "legal_form", "power"]
 
 
 def fold(text: str) -> str:
@@ -110,7 +119,11 @@ def legal_form(text: str) -> str | None:
     return None
 
 
-def supports(kind: Kind, value: str | int, quote: str) -> bool:
+def power(text: str) -> str | None:
+    return next((code for code, wording in POWERS.items() if contains_words(text, wording)), None)
+
+
+def supports(kind: Kind, value: str | int | float, quote: str) -> bool:
     """Whether `quote` states `value`, read as `kind`: text as whole words, numbers and identifiers
     as whole tokens."""
     match kind:
@@ -120,10 +133,16 @@ def supports(kind: Kind, value: str | int, quote: str) -> bool:
             return isinstance(value, str) and value in {d.isoformat() for d in dates(quote)}
         case "integer":
             return isinstance(value, int) and value in integers(quote)
+        case "percentage":
+            return not isinstance(value, str) and Decimal(str(value)) in numbers(quote)
         case "cuit" | "digits":
             return isinstance(value, str) and value in identifiers(quote)
+        case "id_type":
+            return isinstance(value, str) and contains_words(quote, value)
         case "legal_form":
             return isinstance(value, str) and legal_form(quote) == value
+        case "power":
+            return isinstance(value, str) and value in POWERS and contains_words(quote, POWERS[value])
 
 
 def well_formed(kind: Kind, value: object) -> bool:
@@ -135,10 +154,16 @@ def well_formed(kind: Kind, value: object) -> bool:
             return (
                 isinstance(value, int) and not isinstance(value, bool) and len(str(abs(value))) <= MAX_DIGITS
             )
+        case "percentage":
+            return isinstance(value, int | float) and not isinstance(value, bool) and 0 <= value <= 100
         case "cuit" | "digits":
             return isinstance(value, str) and value.isdigit()
+        case "id_type":
+            return value in ID_TYPES
         case "legal_form":
             return isinstance(value, str) and value in LEGAL_FORMS
+        case "power":
+            return isinstance(value, str) and value in POWERS
         case "text":
             return isinstance(value, str) and bool(value.strip())
 

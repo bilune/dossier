@@ -1,6 +1,8 @@
 """Argentine validators over grounded fields: they never change a value, they report findings."""
 
 from datetime import date
+from decimal import Decimal
+from typing import cast
 
 from legajo.common.dni import DniBarcode
 from legajo.contracts.document_extraction import ExtractedField, Finding
@@ -66,4 +68,36 @@ def estatuto_capital(fields: Fields) -> list[Finding]:
         return [
             finding("capital_mismatch", "capital_amount", "The capital differs from shares times par value.")
         ]
+    return []
+
+
+def shareholdings(fields: Fields, holders: list[Fields]) -> list[Finding]:
+    """The holders must account for every share: percentages summing to 100% and shares to the total
+    issued. Holdings that cannot all be read cannot vouch for that either."""
+    percentages = [grounded(h, "percentage") for h in holders]
+    shares = [grounded(h, "shares") for h in holders]
+    total = grounded(fields, "total_shares")
+    readable = (
+        bool(holders)
+        and isinstance(total, int)
+        and all(isinstance(p, int | float) for p in percentages)
+        and all(isinstance(s, int) for s in shares)
+    )
+    if not readable:
+        message = "The holdings could not all be read, so they cannot be shown to cover every share."
+        return [finding("shareholding_gap", "holders", message)]
+    percent = sum(Decimal(str(p)) for p in percentages)
+    held = sum(cast(list[int], shares))
+    if percent != 100 or held != total:
+        message = f"The holders account for {percent}% and {held} of {total} shares."
+        return [finding("shareholding_gap", "holders", message)]
+    return []
+
+
+def poder_validity(fields: Fields, as_of: date) -> list[Finding]:
+    """A poder without `valid_until` was granted for an indefinite term."""
+    valid_until = grounded(fields, "valid_until")
+    if isinstance(valid_until, str) and date.fromisoformat(valid_until) < as_of:
+        message = f"The poder was valid until {valid_until}; send a current one."
+        return [finding("poder_expired", "valid_until", message)]
     return []

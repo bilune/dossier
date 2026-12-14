@@ -47,6 +47,10 @@ def extract(
             findings = validators.estatuto_capital(fields)
         case "acta_designacion_autoridades":
             findings = validators.acta_mandates(lists["officers"], as_of)
+        case "registro_acciones":
+            findings = validators.shareholdings(fields, lists["holders"])
+        case "poder":
+            findings = validators.poder_validity(fields, as_of)
         case _:
             findings = []
     return DocumentExtraction(
