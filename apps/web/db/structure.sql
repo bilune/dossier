@@ -189,6 +189,18 @@ CREATE TABLE public.documents (
 
 
 --
+-- Name: entities; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.entities (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    country character varying NOT NULL,
+    primary_identifier character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
 -- Name: facts; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -207,6 +219,9 @@ CREATE TABLE public.facts (
     recorded_at timestamp(6) without time zone NOT NULL,
     connector_task_id uuid,
     superseded_by_id uuid,
+    document_id uuid,
+    document_span jsonb,
+    CONSTRAINT facts_documents_are_tenant CHECK (((document_id IS NULL) OR ((scope)::text = 'tenant'::text))),
     CONSTRAINT facts_scope CHECK (((((scope)::text = 'public'::text) AND (tenant_id IS NULL)) OR (((scope)::text = 'tenant'::text) AND (tenant_id IS NOT NULL))))
 );
 
@@ -224,6 +239,21 @@ CREATE TABLE public.idempotency_keys (
     response_body text,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: identifiers; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.identifiers (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    subject_type character varying NOT NULL,
+    subject_id uuid NOT NULL,
+    scheme character varying NOT NULL,
+    value character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT identifiers_subject_type CHECK (((subject_type)::text = ANY ((ARRAY['entity'::character varying, 'person'::character varying])::text[])))
 );
 
 
@@ -310,6 +340,18 @@ CREATE TABLE public.outbox_events (
 
 
 --
+-- Name: persons; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.persons (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    country character varying NOT NULL,
+    primary_identifier character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
 -- Name: rate_buckets; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -317,6 +359,53 @@ CREATE TABLE public.rate_buckets (
     key character varying NOT NULL,
     tokens double precision NOT NULL,
     refilled_at timestamp with time zone NOT NULL
+);
+
+
+--
+-- Name: relationships; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.relationships (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    kind character varying NOT NULL,
+    entity_id uuid NOT NULL,
+    holder_type character varying NOT NULL,
+    holder_id uuid NOT NULL,
+    name character varying,
+    role character varying,
+    percentage numeric(7,4),
+    powers jsonb DEFAULT '[]'::jsonb NOT NULL,
+    valid_from date,
+    valid_to date,
+    fact_id uuid NOT NULL,
+    scope character varying NOT NULL,
+    tenant_id uuid,
+    source character varying NOT NULL,
+    observed_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT relationships_holder_type CHECK (((holder_type)::text = ANY ((ARRAY['entity'::character varying, 'person'::character varying])::text[]))),
+    CONSTRAINT relationships_kind CHECK (((kind)::text = ANY ((ARRAY['officer'::character varying, 'owner'::character varying, 'attorney'::character varying])::text[]))),
+    CONSTRAINT relationships_scope CHECK (((((scope)::text = 'public'::text) AND (tenant_id IS NULL)) OR (((scope)::text = 'tenant'::text) AND (tenant_id IS NOT NULL))))
+);
+
+
+--
+-- Name: resolution_proposals; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.resolution_proposals (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    kind character varying NOT NULL,
+    entity_id uuid NOT NULL,
+    person_id uuid NOT NULL,
+    name character varying NOT NULL,
+    score numeric(4,3) NOT NULL,
+    fact_id uuid NOT NULL,
+    scope character varying NOT NULL,
+    tenant_id uuid,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT resolution_proposals_kind CHECK (((kind)::text = ANY ((ARRAY['officer'::character varying, 'owner'::character varying, 'attorney'::character varying])::text[]))),
+    CONSTRAINT resolution_proposals_scope CHECK (((((scope)::text = 'public'::text) AND (tenant_id IS NULL)) OR (((scope)::text = 'tenant'::text) AND (tenant_id IS NOT NULL))))
 );
 
 
@@ -1043,6 +1132,14 @@ ALTER TABLE ONLY public.documents
 
 
 --
+-- Name: entities entities_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.entities
+    ADD CONSTRAINT entities_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: facts facts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1056,6 +1153,14 @@ ALTER TABLE ONLY public.facts
 
 ALTER TABLE ONLY public.idempotency_keys
     ADD CONSTRAINT idempotency_keys_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: identifiers identifiers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.identifiers
+    ADD CONSTRAINT identifiers_pkey PRIMARY KEY (id);
 
 
 --
@@ -1083,11 +1188,35 @@ ALTER TABLE ONLY public.outbox_events
 
 
 --
+-- Name: persons persons_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.persons
+    ADD CONSTRAINT persons_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: rate_buckets rate_buckets_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.rate_buckets
     ADD CONSTRAINT rate_buckets_pkey PRIMARY KEY (key);
+
+
+--
+-- Name: relationships relationships_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.relationships
+    ADD CONSTRAINT relationships_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: resolution_proposals resolution_proposals_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resolution_proposals
+    ADD CONSTRAINT resolution_proposals_pkey PRIMARY KEY (id);
 
 
 --
@@ -1349,6 +1478,13 @@ CREATE UNIQUE INDEX index_decisions_on_tenant_id_and_submission_id_and_id ON pub
 
 
 --
+-- Name: index_documents_on_tenant_id_and_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_documents_on_tenant_id_and_id ON public.documents USING btree (tenant_id, id);
+
+
+--
 -- Name: index_documents_pending; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1356,10 +1492,24 @@ CREATE INDEX index_documents_pending ON public.documents USING btree (next_attem
 
 
 --
+-- Name: index_entities_on_primary_identifier; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_entities_on_primary_identifier ON public.entities USING btree (primary_identifier);
+
+
+--
 -- Name: index_facts_on_connector_task_id; Type: INDEX; Schema: public; Owner: -
 --
 
 CREATE INDEX index_facts_on_connector_task_id ON public.facts USING btree (connector_task_id);
+
+
+--
+-- Name: index_facts_on_document_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_facts_on_document_id ON public.facts USING btree (document_id);
 
 
 --
@@ -1374,6 +1524,20 @@ CREATE INDEX index_facts_on_subject_and_field_and_observed_at ON public.facts US
 --
 
 CREATE UNIQUE INDEX index_idempotency_keys_on_tenant_id_and_key ON public.idempotency_keys USING btree (tenant_id, key);
+
+
+--
+-- Name: index_identifiers_on_scheme_and_value; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_identifiers_on_scheme_and_value ON public.identifiers USING btree (scheme, value);
+
+
+--
+-- Name: index_identifiers_on_subject_type_and_subject_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_identifiers_on_subject_type_and_subject_id ON public.identifiers USING btree (subject_type, subject_id);
 
 
 --
@@ -1409,6 +1573,55 @@ CREATE UNIQUE INDEX index_outbox_events_on_tenant_id_and_id ON public.outbox_eve
 --
 
 CREATE INDEX index_outbox_events_unpublished ON public.outbox_events USING btree (created_at) WHERE (published_at IS NULL);
+
+
+--
+-- Name: index_persons_on_primary_identifier; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_persons_on_primary_identifier ON public.persons USING btree (primary_identifier);
+
+
+--
+-- Name: index_relationships_on_entity_id_and_kind; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_relationships_on_entity_id_and_kind ON public.relationships USING btree (entity_id, kind);
+
+
+--
+-- Name: index_relationships_on_fact_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_relationships_on_fact_id ON public.relationships USING btree (fact_id);
+
+
+--
+-- Name: index_relationships_on_holder_type_and_holder_id_and_kind; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_relationships_on_holder_type_and_holder_id_and_kind ON public.relationships USING btree (holder_type, holder_id, kind);
+
+
+--
+-- Name: index_resolution_proposals_on_entity_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_resolution_proposals_on_entity_id ON public.resolution_proposals USING btree (entity_id);
+
+
+--
+-- Name: index_resolution_proposals_on_fact_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_resolution_proposals_on_fact_id ON public.resolution_proposals USING btree (fact_id);
+
+
+--
+-- Name: index_resolution_proposals_on_person_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_resolution_proposals_on_person_id ON public.resolution_proposals USING btree (person_id);
 
 
 --
@@ -1722,6 +1935,22 @@ ALTER TABLE ONLY public.mirror_records
 
 
 --
+-- Name: relationships fk_rails_0e0d2bd0e3; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.relationships
+    ADD CONSTRAINT fk_rails_0e0d2bd0e3 FOREIGN KEY (entity_id) REFERENCES public.entities(id);
+
+
+--
+-- Name: relationships fk_rails_0e33db3c74; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.relationships
+    ADD CONSTRAINT fk_rails_0e33db3c74 FOREIGN KEY (tenant_id) REFERENCES public.tenants(id);
+
+
+--
 -- Name: facts fk_rails_1d88e50804; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1762,11 +1991,27 @@ ALTER TABLE ONLY public.submissions
 
 
 --
+-- Name: facts fk_rails_42785c40a4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.facts
+    ADD CONSTRAINT fk_rails_42785c40a4 FOREIGN KEY (tenant_id, document_id) REFERENCES public.documents(tenant_id, id);
+
+
+--
 -- Name: connector_tasks fk_rails_4743ce669a; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.connector_tasks
     ADD CONSTRAINT fk_rails_4743ce669a FOREIGN KEY (tenant_id) REFERENCES public.tenants(id);
+
+
+--
+-- Name: relationships fk_rails_4b493e70d4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.relationships
+    ADD CONSTRAINT fk_rails_4b493e70d4 FOREIGN KEY (fact_id) REFERENCES public.facts(id);
 
 
 --
@@ -1783,6 +2028,14 @@ ALTER TABLE ONLY public.solid_queue_blocked_executions
 
 ALTER TABLE ONLY public.rfis
     ADD CONSTRAINT fk_rails_552e79dfa7 FOREIGN KEY (tenant_id, submission_id, decision_id) REFERENCES public.decisions(tenant_id, submission_id, id);
+
+
+--
+-- Name: resolution_proposals fk_rails_622f3f1757; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resolution_proposals
+    ADD CONSTRAINT fk_rails_622f3f1757 FOREIGN KEY (tenant_id) REFERENCES public.tenants(id);
 
 
 --
@@ -1823,6 +2076,14 @@ ALTER TABLE ONLY public.webhook_deliveries
 
 ALTER TABLE ONLY public.solid_queue_batch_executions
     ADD CONSTRAINT fk_rails_7c5e073422 FOREIGN KEY (batch_id) REFERENCES public.solid_queue_batches(id) ON DELETE CASCADE;
+
+
+--
+-- Name: resolution_proposals fk_rails_7c641ef8b3; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resolution_proposals
+    ADD CONSTRAINT fk_rails_7c641ef8b3 FOREIGN KEY (fact_id) REFERENCES public.facts(id);
 
 
 --
@@ -1906,6 +2167,14 @@ ALTER TABLE ONLY public.solid_queue_batch_executions
 
 
 --
+-- Name: resolution_proposals fk_rails_be0f7b5ff6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resolution_proposals
+    ADD CONSTRAINT fk_rails_be0f7b5ff6 FOREIGN KEY (person_id) REFERENCES public.persons(id);
+
+
+--
 -- Name: rfis fk_rails_c229d62b65; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1919,6 +2188,14 @@ ALTER TABLE ONLY public.rfis
 
 ALTER TABLE ONLY public.solid_queue_scheduled_executions
     ADD CONSTRAINT fk_rails_c4316f352d FOREIGN KEY (job_id) REFERENCES public.solid_queue_jobs(id) ON DELETE CASCADE;
+
+
+--
+-- Name: resolution_proposals fk_rails_d21235dc0b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.resolution_proposals
+    ADD CONSTRAINT fk_rails_d21235dc0b FOREIGN KEY (entity_id) REFERENCES public.entities(id);
 
 
 --
@@ -1999,6 +2276,32 @@ ALTER TABLE public.outbox_events ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY public_or_own_tenant ON public.facts FOR SELECT TO legajo_api USING ((((scope)::text = 'public'::text) OR ((tenant_id)::text = current_setting('app.tenant_id'::text, true))));
 
+
+--
+-- Name: relationships public_or_own_tenant; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY public_or_own_tenant ON public.relationships FOR SELECT TO legajo_api USING ((((scope)::text = 'public'::text) OR ((tenant_id)::text = current_setting('app.tenant_id'::text, true))));
+
+
+--
+-- Name: resolution_proposals public_or_own_tenant; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY public_or_own_tenant ON public.resolution_proposals FOR SELECT TO legajo_api USING ((((scope)::text = 'public'::text) OR ((tenant_id)::text = current_setting('app.tenant_id'::text, true))));
+
+
+--
+-- Name: relationships; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.relationships ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: resolution_proposals; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.resolution_proposals ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: rfis; Type: ROW SECURITY; Schema: public; Owner: -
@@ -2101,6 +2404,7 @@ ALTER TABLE public.webhook_endpoints ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261214000015'),
 ('20261214000014'),
 ('20261214000013'),
 ('20261214000012'),
