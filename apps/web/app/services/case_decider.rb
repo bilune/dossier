@@ -1,13 +1,17 @@
-# Decides a case whose checks are all completed with the rule pack and records the decision
-# (c4.md §4.4). The evaluation time is kept to the second, so the record replays it exactly.
+# Decides a case whose checks are all completed with the pack and policy its run pinned, and records
+# the decision (c4.md §4.4). The evaluation time is kept to the second, so the record replays it
+# exactly. Checks that settled to the same inputs as the last decision keep that decision.
 module CaseDecider
   def self.decide!(submission, check_runs, now: Time.current)
-    pack = Legajo::CountryPack.for(submission.country_code)
+    pack = submission.pinned_pack
     policy = pack.policy(submission.policy_id)
     checks = check_runs.sort_by(&:check_code).to_h do
       [ it.check_code, { "outcome" => it.outcome, "reason_code" => it.reason_code, "inputs" => it.evaluated_inputs } ]
     end
     checks = JSON.parse(checks.to_json)
+    last = submission.decisions.order(:created_at).last
+    return last if last&.inputs_sha256 == Decision.inputs_sha256(checks)
+
     evaluated_at = now.utc.floor
     decided = pack.rule_pack.decide(checks:, auto_approve: policy.auto_approve, evaluated_at:)
     Decision.create!(

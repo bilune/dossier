@@ -1,3 +1,5 @@
+require "time"
+
 module Legajo
   # A country's rule pack (ADR 0007): ordered declarative rules that turn a check's captured inputs
   # into an outcome, and the case decision over the check outcomes. Pure: the same inputs, policy
@@ -52,10 +54,12 @@ module Legajo
 
     # A source that did not answer leaves the check unverified whatever the rules say (ADR 0008).
     def evaluate_connector(code, inputs)
-      failed = inputs.values.find { ANSWERED.exclude?(it.fetch("outcome")) }
+      failed = inputs.values.find { !ANSWERED.include?(it.fetch("outcome")) }
       return Evaluation.new("unverified", SOURCE_UNAVAILABLE.include?(failed["outcome"]) ? "source_unavailable" : "source_error") if failed
 
-      rule = @checks.fetch(code).fetch("rules").find { connector_match?(it["when"], inputs) }
+      rules = @checks.fetch(code).fetch("rules")
+      validate_numbers!(rules, inputs)
+      rule = rules.find { connector_match?(it["when"], inputs) }
       evaluation(rule.fetch("then"))
     rescue InvalidValue
       Evaluation.new("unverified", "source_error")
@@ -65,23 +69,32 @@ module Legajo
       return true if condition.nil?
 
       input = inputs.fetch(condition.fetch("input"))
-      return false if condition.key?("outcome") && Array(condition["outcome"]).exclude?(input.fetch("outcome"))
+      return false if condition.key?("outcome") && !Array(condition["outcome"]).include?(input.fetch("outcome"))
       return true unless condition.key?("field")
 
       values = field_values(input, condition)
       if condition.key?("is") then values == [ condition["is"] ]
-      elsif condition.key?("above")
-        raise InvalidValue unless values.all?(Integer)
-
-        values.any? { it > condition["above"] }
+      elsif condition.key?("above") then values.any? { it > condition["above"] }
       else values.any?
+      end
+    end
+
+    # Every value a numeric comparison reads must be an integer, whichever rule ends up deciding, so a
+    # malformed operand never hides behind an earlier match.
+    def validate_numbers!(rules, inputs)
+      rules.each do |rule|
+        condition = rule["when"]
+        next unless condition&.key?("above")
+
+        input = inputs.fetch(condition.fetch("input"))
+        raise InvalidValue unless field_values(input, condition).all?(Integer)
       end
     end
 
     def field_values(input, condition)
       facts = input.fetch("facts").select { it.fetch("field") == condition.fetch("field") }
       if condition.key?("ext")
-        facts.filter_map { it.dig("country_ext", condition["ext"]) }.uniq
+        facts.map { it.fetch("country_ext", {})[condition["ext"]] }.uniq
       else
         facts.map { it["value"] }.uniq
       end
@@ -128,18 +141,20 @@ module Legajo
       blockers
     end
 
-    # The decisive fact comes from an authoritative source, fresh enough at the evaluation time and
-    # above the confidence threshold.
+    # The decisive fact comes from an authoritative source, observed in the window before the
+    # evaluation time and above the confidence threshold. The evaluation time is kept to the second,
+    # so observations within that second still count.
     def authoritative?(checks, rule, evaluated_at)
+      window = (evaluated_at - (rule.fetch("max_age_hours") * 3600))..(evaluated_at + 1)
       facts(checks, rule.fetch("check"), rule.fetch("field")).any? do |fact|
         rule.fetch("sources").include?(fact["source"]) && fact.fetch("confidence").to_f >= rule.fetch("min_confidence") &&
-          Time.iso8601(fact.fetch("observed_at")) >= evaluated_at - (rule.fetch("max_age_hours") * 3600)
+          window.cover?(Time.iso8601(fact.fetch("observed_at")))
       end
     end
 
     def entity_type_supported?(checks, rule)
       values = facts(checks, rule.fetch("check"), rule.fetch("field")).map { it["value"] }.uniq
-      values.one? && rule.fetch("in").include?(values.first)
+      values.size == 1 && rule.fetch("in").include?(values.first)
     end
 
     def facts(checks, code, field)

@@ -44,7 +44,12 @@ that enables it.
 and auto-approve flag, pack version, evaluation time, `checks` (code to outcome, reason and inputs),
 `inputs_sha256` over the canonical JSON of `checks`, blockers and RFI items. `Decision#replay`
 re-evaluates every check from its recorded inputs and decides again with the recorded policy flag and
-evaluation time; it refuses a record from another rule pack version.
+evaluation time; it refuses a record from another pack version, with altered inputs or with a check
+recorded without inputs.
+
+Evaluation and decision use the pack version and policy the run pinned; only the deployed version is
+on disk, so a case pinned to another refuses instead of mixing rules. A decision whose checks settled
+to the same inputs as the previous one is not recorded again.
 
 ## RFI items
 

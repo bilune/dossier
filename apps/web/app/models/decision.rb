@@ -26,15 +26,15 @@ class Decision < ApplicationRecord
 
   # Re-evaluates every check from its recorded inputs and decides again with the recorded policy
   # flag and evaluation time; nothing is read from the live tables.
-  def replay(rule_pack = Legajo::CountryPack.for(submission.country_code).rule_pack)
+  def replay(rule_pack = Legajo::CountryPack.for(submission.country_code, version: pack_version).rule_pack)
     raise ReplayRefused, "recorded with #{self.rule_pack}, loaded #{rule_pack.version}" unless rule_pack.version == self.rule_pack
     raise ReplayRefused, "recorded inputs changed" unless self.class.inputs_sha256(checks) == inputs_sha256
 
-    # Checks recorded without inputs have no rules in this pack; their outcome stands as recorded.
-    replayed = checks.to_h do |code, check|
-      next [ code, check.slice("outcome", "reason_code") ] if check["inputs"].nil?
+    incomplete = checks.select { |_, check| check["inputs"].nil? }.keys
+    raise ReplayRefused, "no recorded inputs for #{incomplete.join(', ')}" if incomplete.any?
 
-      evaluation = rule_pack.evaluate(code, check["inputs"])
+    replayed = checks.to_h do |code, check|
+      evaluation = rule_pack.evaluate(code, check.fetch("inputs"))
       [ code, { "outcome" => evaluation.outcome, "reason_code" => evaluation.reason_code } ]
     end
     decided = rule_pack.decide(checks: checks.to_h { |code, check| [ code, check.merge(replayed[code]) ] },

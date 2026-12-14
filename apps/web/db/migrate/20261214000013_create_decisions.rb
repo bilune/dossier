@@ -26,6 +26,11 @@ class CreateDecisions < ActiveRecord::Migration[8.1]
 
     reversible do |direction|
       direction.up do
+        # Runs started before policies were pinned ran the default policy of pack 0.1.0.
+        execute <<~SQL
+          UPDATE submissions SET policy_id = 'pol_' || country_code || '_default', pack_version = '0.1.0'
+          WHERE status <> 'pending' AND policy_id IS NULL;
+        SQL
         execute <<~SQL
           ALTER TABLE decisions ENABLE ROW LEVEL SECURITY;
           CREATE POLICY tenant_isolation ON decisions TO legajo_api

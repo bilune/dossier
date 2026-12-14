@@ -13,12 +13,18 @@ module Legajo
     end
 
     class UnknownPolicy < StandardError; end
+    class VersionMismatch < StandardError; end
 
     attr_reader :country, :version, :checks, :rule_pack
 
-    def self.for(country)
+    # Only the deployed version of each pack is on disk; asking for another refuses rather than
+    # evaluating a started case with rules it was not pinned to.
+    def self.for(country, version: nil)
       @packs ||= {}
-      @packs[country] ||= new(country)
+      pack = @packs[country] ||= new(country)
+      raise VersionMismatch, "#{country} pack #{version} pinned, #{pack.version} deployed" if version && version != pack.version
+
+      pack
     end
 
     def initialize(country)
