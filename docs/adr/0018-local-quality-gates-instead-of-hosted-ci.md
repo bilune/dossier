@@ -28,8 +28,10 @@ Chosen option: local gates.
 - `make ci` runs the full gate on a clean tree and stores the commit it passed on.
 - `make pr` and `make merge` refuse to run unless that stamp matches the PR head, the branch contains
   `origin/main`, and the PR gate passes (title, forbidden terms, issue reference, OpenSpec change).
-- `make review` runs a Codex review of the branch and posts it on the PR; `make merge` requires a
-  review of the head commit with every finding answered.
+- `make review` runs a Codex review of the branch and posts it on the PR, at most twice per PR (the
+  second round covers only the commits since the first); `make merge` requires a review of the head,
+  or after two rounds of an ancestor of it, with every finding answered. Only correctness, contract,
+  security and broken-check findings are fixed in the PR; the rest get a one-line reply.
 - The repository allows rebase merges only, which keeps history linear.
 
 Branch protection and rulesets are not available for this private repository on its current plan, so

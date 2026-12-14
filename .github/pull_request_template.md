@@ -34,4 +34,4 @@ Spec change: <!-- openspec change name, archived in this PR before merge -->
 - [ ] AGENTS.md and runbooks updated if commands, layout or conventions changed
 - [ ] Contracts and generated code in sync
 - [ ] Only synthetic data; no secrets
-- [ ] Codex review posted on the PR head (`make review`) and every finding fixed or answered
+- [ ] Codex review done (`make review`, at most two rounds) and every finding fixed or answered in one line
