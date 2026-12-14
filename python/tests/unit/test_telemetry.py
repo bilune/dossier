@@ -109,7 +109,7 @@ def test_rejected_and_unmatched_requests_export_no_caller_input(
 
 class Failing:
     def complete(self, prompt: Prompt) -> NoReturn:
-        raise RuntimeError(f"could not read {prompt.input['text']}")
+        raise RuntimeError(f"could not read\n  {prompt.input['text']}\n  90000001")
 
 
 def test_a_failing_provider_exports_no_document_text() -> None:
@@ -131,4 +131,5 @@ def test_a_failing_provider_exports_no_document_text() -> None:
         ]
     )
     assert "PEREYRA" not in text
+    assert "90000001" not in text
     assert "RuntimeError" in text

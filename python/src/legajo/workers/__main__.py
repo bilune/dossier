@@ -92,6 +92,8 @@ def main() -> None:
             return S3Sink(evidence, config.s3_bucket, manifest.name, manifest.version)
 
         count_from_zero(registry)
+        # Prometheus must see the zeros before the first task counts.
+        telemetry.flush_metrics()
         HealthGauges(registry, lambda: psycopg.connect(config.database_url, autocommit=True))
         threading.Thread(target=probe_forever, args=(registry, config.database_url), daemon=True).start()
         while True:
