@@ -36,6 +36,14 @@ RSpec.describe ConnectorResultsJob do
     )
   end
 
+  it "indexes a snapshot repeated within one result once" do
+    complete_task(task, outcome: "ok", status: "active")
+    task.update!(result: task.result.merge("snapshots" => task.result["snapshots"] * 2))
+    collect
+
+    expect([ SourceSnapshot.count, Fact.count ]).to eq([ 1, 1 ])
+  end
+
   it "replaces a placeholder index row once the evidence is really stored" do
     SourceSnapshot.create!(sha256: ConnectorWorkerHelpers::SNAPSHOT, connector: "ar_arca_ci", connector_version: "0.0.1",
                            operation: "getPersona_v2", content_type: "text/xml",

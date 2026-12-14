@@ -36,6 +36,11 @@ class BreakerState(StrEnum):
     HALF_OPEN = "half_open"
 
 
+class Admission(StrEnum):
+    CLOSED = "closed"
+    TRIAL = "trial"
+
+
 @dataclass(frozen=True)
 class Breaker:
     state: BreakerState
@@ -210,7 +215,8 @@ class Guard:
             and self.state.take_token(f"connector:{name}", limits.rate_per_sec, now)
         ):
             return Result(Outcome.RATE_LIMITED, error_detail=LOCAL_RATE_LIMIT)
-        if not self._admit(connector, now):
+        admission = self._admit(connector, now)
+        if admission is None:
             return Result(Outcome.UNAVAILABLE, error_detail=BREAKER_OPEN)
         result = (
             Result(Outcome.UNAVAILABLE, error_detail=DEADLINE_EXCEEDED)
@@ -219,8 +225,9 @@ class Guard:
         )
         if result.error_detail in (DEADLINE_EXCEEDED, EVIDENCE_UNAVAILABLE):
             # Our own budget or evidence store failed, which says nothing about the source: hand back
-            # a trial we hold.
-            self.state.release_trial(name, limits.breaker_open_for, self._clock())
+            # the trial if this attempt holds it.
+            if admission is Admission.TRIAL:
+                self.state.release_trial(name, limits.breaker_open_for, self._clock())
         elif result.outcome is Outcome.UNAVAILABLE:
             self.state.record_failure(name, limits.breaker_failures, self._clock())
         elif result.outcome in (Outcome.OK, Outcome.NOT_FOUND):
@@ -234,14 +241,15 @@ class Guard:
         except EvidenceUnavailableError:
             return Result(Outcome.UNAVAILABLE, error_detail=EVIDENCE_UNAVAILABLE)
 
-    def _admit(self, connector: Connector, now: datetime) -> bool:
-        """Whether the breaker lets this call through; the caller that half-opens it probes first."""
+    def _admit(self, connector: Connector, now: datetime) -> Admission | None:
+        """How the breaker lets this call through, or None; the caller that half-opens it probes first
+        and holds the trial."""
         name, limits = connector.manifest.name, connector.manifest.limits
         if self.state.breaker(name).state is BreakerState.CLOSED:
-            return True
+            return Admission.CLOSED
         if not self.state.try_half_open(name, limits.breaker_open_for, now):
-            return False
+            return None
         if self.probe(connector).healthy:
-            return True
+            return Admission.TRIAL
         self.state.record_failure(name, limits.breaker_failures, self._clock())
-        return False
+        return None

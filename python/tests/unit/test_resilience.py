@@ -233,3 +233,17 @@ def test_an_evidence_store_failure_is_unavailable_but_not_a_source_failure() -> 
     result = guard(state).call(connector, request(), MemorySink("1"))
     assert (result.outcome, result.error_detail) == (Outcome.UNAVAILABLE, "evidence_unavailable")
     assert state.breaker("a").consecutive_failures == 0
+
+
+def test_an_attempt_admitted_closed_never_releases_another_callers_trial() -> None:
+    state = MemoryState()
+    connector = Scripted("a", limits=Limits(max_attempts=1))
+
+    def fetch(req: Request, raw_sink: RawSink) -> Result:
+        state.record_failure("a", threshold=1, now=NOW - timedelta(minutes=1))
+        state.try_half_open("a", timedelta(seconds=30), NOW)
+        raise EvidenceUnavailableError("EndpointConnectionError")
+
+    connector.fetch = fetch  # type: ignore[method-assign]
+    guard(state).call(connector, request(), MemorySink("1"))
+    assert state.breaker("a").state is BreakerState.HALF_OPEN

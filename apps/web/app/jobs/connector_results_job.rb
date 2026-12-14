@@ -57,16 +57,16 @@ class ConnectorResultsJob < ApplicationJob
   # Same bytes, same snapshot: a content address seen before keeps its first row, unless that row is
   # a placeholder for evidence recorded before the bucket existed and this one is really stored.
   def record_snapshots(task, snapshots)
-    return if snapshots.empty?
-
-    rows = snapshots.map do
+    rows = snapshots.uniq { it["sha256"] }.map do
       it.slice("sha256", "operation", "content_type", "connector_version", "blob_key", "fetched_at")
         .merge("connector" => task.connector, "recorded_at" => Time.current)
     end
-    SourceSnapshot.upsert_all(rows, unique_by: :sha256, on_duplicate: Arel.sql(<<~SQL.squish))
-      blob_key = CASE WHEN source_snapshots.blob_key LIKE 'unstored/%' THEN EXCLUDED.blob_key
-                      ELSE source_snapshots.blob_key END
-    SQL
+    return if rows.empty?
+
+    SourceSnapshot.insert_all(rows, unique_by: :sha256)
+    rows.each do |row|
+      SourceSnapshot.where(sha256: row["sha256"]).where("blob_key LIKE 'unstored/%'").update_all(blob_key: row["blob_key"])
+    end
   end
 
   # Only a single status about the submission's own CUIT counts; anything else leaves it unknown.
