@@ -31,6 +31,24 @@ RSpec.describe "POST /v1/submissions/{id}/run" do
     expect(submission.reload).to have_attributes(status: "processing", policy_id: "pol_ar_auto_approve")
   end
 
+  it "pins the configured reference date instead of today" do
+    allow(Rails.configuration.x).to receive(:reference_date).and_return(Date.new(2026, 12, 1))
+    run_submission
+
+    expect(submission.reload.reference_date).to eq(Date.new(2026, 12, 1))
+  end
+
+  it "refuses a policy removed from the pack since intake and plans nothing", :aggregate_failures do
+    submission.update_columns(policy_id: "pol_ar_retired")
+    run_submission
+
+    expect(response).to have_http_status(:unprocessable_content)
+    assert_response_schema_confirm(422)
+    expect(response.parsed_body.dig("error", "fields", 0, "field")).to eq("policy_id")
+    expect(submission.reload.status).to eq("pending")
+    expect(CheckRun.count + ConnectorTask.count).to eq(0)
+  end
+
   it "plans a check per required document type and per uploaded optional type" do
     create(:document, submission:, document_type: "poder")
     run_submission

@@ -41,6 +41,7 @@ RSpec.describe "/v1/submissions" do
     end
 
     it "keeps a requested policy and refuses one the pack does not have", :aggregate_failures do
+      tenant.update!(auto_approve_enabled: true)
       create_submission(country_code: "ar", tax_id: "30799900013", policy_id: "pol_ar_auto_approve")
 
       assert_response_schema_confirm(201)
@@ -51,6 +52,13 @@ RSpec.describe "/v1/submissions" do
         expect(response).to have_http_status(:unprocessable_content)
         expect(response.parsed_body.dig("error", "fields", 0)).to include("field" => "policy_id")
       end
+    end
+
+    it "refuses an auto-approve policy for a tenant not enabled for it" do
+      create_submission(country_code: "ar", tax_id: "30799900013", policy_id: "pol_ar_auto_approve")
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body.dig("error", "fields", 0)).to include("field" => "policy_id", "code" => "auto_approve_not_enabled")
     end
 
     it "accepts an owner name with a literal backslash sequence" do

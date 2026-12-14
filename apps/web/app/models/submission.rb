@@ -63,11 +63,14 @@ class Submission < ApplicationRecord
 
   private
 
-  # A requested policy must exist in the country's deployed pack; the run pins it, or the default.
+  # A requested policy must exist in the country's deployed pack, and one that auto-approves needs a
+  # tenant enabled for it (ADR 0007); the run pins it, or the default. Intake runs under the API
+  # role, which cannot read tenants: the tenant here is the one authentication already loaded.
   def policy_known
     return if policy_id.nil? || errors.include?(:country_code)
 
-    Legajo::CountryPack.for(country_code).policy(policy_id)
+    policy = Legajo::CountryPack.for(country_code).policy(policy_id)
+    errors.add(:policy_id, :auto_approve_not_enabled) if policy.auto_approve && !tenant&.auto_approve_enabled
   rescue Legajo::CountryPack::UnknownPolicy
     errors.add(:policy_id, :unknown_policy)
   end

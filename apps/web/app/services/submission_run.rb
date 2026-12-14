@@ -3,6 +3,7 @@
 # its check runs second, so concurrent jobs cannot deadlock.
 module SubmissionRun
   class InvalidStatus < StandardError; end
+  class UnknownPolicy < StandardError; end
 
   DECIDABLE = %w[processing needs_review].freeze
 
@@ -21,8 +22,12 @@ module SubmissionRun
 
       Legajo::Tracing.tracer.in_span("verification.run", attributes: span_attributes(submission)) do
         pack = Legajo::CountryPack.for(submission.country_code)
-        policy = pack.policy(submission.policy_id || pack.default_policy_id)
-        submission.update!(policy_id: policy.id, pack_version: pack.version, reference_date: Date.current,
+        policy = begin
+          pack.policy(submission.policy_id || pack.default_policy_id)
+        rescue Legajo::CountryPack::UnknownPolicy
+          raise UnknownPolicy, "policy #{submission.policy_id} is no longer in the #{submission.country_code} pack"
+        end
+        submission.update!(policy_id: policy.id, pack_version: pack.version, reference_date: Rails.configuration.x.reference_date || Date.current,
                            trace_context: Legajo::Tracing.carrier)
         submission.transition_to!("processing")
         CheckPlanner.plan!(submission, pack:, policy:)
