@@ -415,18 +415,33 @@ def test_a_corporate_holder_cuit_is_check_digit_validated() -> None:
     assert person["id"].status == "grounded"
 
 
-def test_an_excluded_power_is_not_granted() -> None:
-    text = poder_text("El presente poder se otorga por tiempo indeterminado.").replace(
-        "actos de disposición; poder general amplio",
-        "actos de administración; se excluyen actos de disposición",
-    )
-    data = text_pdf(text)
-    assert [p["power"].value for p in run(data, "poder").lists["powers"]] == ["administracion"]
-    for quote in ("se excluyen actos de disposición", "actos de disposición"):
-        claimed = {"power": {"value": "disposicion", "page": 1, "quote": quote}}
-        provider = FakeProvider({"extract": lambda _, c=claimed: {"fields": {}, "lists": {"powers": [c]}}})
-        [power] = run(data, "poder", provider).lists["powers"]
-        assert (power["power"].status, power["power"].reason) == ("rejected", "not_in_quote")
+def poder_with_powers(powers: str) -> bytes:
+    text = poder_text("El presente poder se otorga por tiempo indeterminado.")
+    return text_pdf(text.replace("actos de disposición; poder general amplio", powers))
+
+
+@pytest.mark.parametrize(
+    ("powers", "granted"),
+    [
+        ("actos de administración; se excluyen actos de disposición", ["administracion"]),
+        ("actos de administración; se excluyen\nactos de disposición", ["administracion"]),
+        ("actos de administración; se excluyen: actos de disposición", ["administracion"]),
+        ("actos de administración, excepto actos de disposición", ["administracion"]),
+        ("actos de disposición sin limitación", ["disposicion"]),
+        ("actos de disposición y actos de administración", ["disposicion", "administracion"]),
+    ],
+)
+def test_only_granted_powers_are_read(powers: str, granted: list[str]) -> None:
+    assert [p["power"].value for p in run(poder_with_powers(powers), "poder").lists["powers"]] == granted
+
+
+@pytest.mark.parametrize("quote", ["se excluyen actos de disposición", "actos de disposición", "disposición"])
+def test_an_excluded_power_is_never_grounded(quote: str) -> None:
+    data = poder_with_powers("actos de administración; se excluyen\nactos de disposición")
+    claimed = {"power": {"value": "disposicion", "page": 1, "quote": quote}}
+    provider = FakeProvider({"extract": lambda _: {"fields": {}, "lists": {"powers": [claimed]}}})
+    [power] = run(data, "poder", provider).lists["powers"]
+    assert power["power"].status == "rejected"
 
 
 def test_holdings_that_cannot_be_read_are_flagged() -> None:

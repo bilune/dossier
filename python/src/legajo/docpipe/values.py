@@ -56,21 +56,12 @@ POWERS = {
     "general_amplio": "poder general amplio",
 }
 ID_TYPES = ("dni", "cuit", "cuil")
-# Words that turn a mention of a power into its exclusion or a condition on it.
-NEGATIONS = (
-    "NO",
-    "NI",
-    "SIN",
-    "SALVO",
-    "EXCEPTO",
-    "EXCLUYE",
-    "EXCLUYEN",
-    "EXCLUIDO",
-    "EXCLUIDOS",
-    "EXCLUSION",
+# Words that, earlier in a clause, exclude the powers mentioned after them.
+NEGATIONS = frozenset(
+    ("NO", "NI", "SIN", "SALVO", "EXCEPTO", "EXCLUYE", "EXCLUYEN", "EXCLUIDO", "EXCLUIDOS", "EXCLUSION")
 )
-# A percentage as printed: an Argentine number followed by the percent sign.
-PERCENTAGE = re.compile(r"(\d[\d.,]*\d|\d)\s*%")
+CLAUSE_END = re.compile(r"[;.]")
+PERCENT_SIGN = re.compile(r"\s*%")
 Kind = Literal["text", "date", "integer", "percentage", "cuit", "digits", "id_type", "legal_form", "power"]
 
 
@@ -135,11 +126,20 @@ def legal_form(text: str) -> str | None:
 
 
 def percentages(text: str) -> list[Decimal]:
-    return [n for token in PERCENTAGE.findall(text) for n in numbers(token)]
+    """The numbers followed by a percent sign."""
+    tokens = (m.group() for m in NUMERIC_TOKEN.finditer(text) if PERCENT_SIGN.match(text, m.end()))
+    return [n for token in tokens for n in numbers(token)]
 
 
-def negated(text: str) -> bool:
-    return bool(set(fold(text).split()) & set(NEGATIONS))
+def excluded(text: str, start: int, end: int, code: str) -> bool:
+    """Whether the mention of power `code` ending at `end` is excluded: an exclusion word earlier in
+    its clause ("se excluyen actos de disposición", "administración, excepto disposición") applies
+    to every power after it, across line wraps and punctuation other than ; and . . A mention that
+    cannot be found counts as excluded."""
+    clause_start = max((m.end() for m in CLAUSE_END.finditer(text, 0, start)), default=0)
+    context = fold(text[clause_start:end])
+    mention = context.rfind(fold(POWERS[code]))
+    return mention == -1 or bool(set(re.findall(r"\w+", context[:mention])) & NEGATIONS)
 
 
 def power(text: str) -> str | None:
@@ -165,8 +165,7 @@ def supports(kind: Kind, value: str | int | float, quote: str) -> bool:
         case "legal_form":
             return isinstance(value, str) and legal_form(quote) == value
         case "power":
-            granted = value in POWERS and contains_words(quote, POWERS[value]) and not negated(quote)
-            return isinstance(value, str) and granted
+            return isinstance(value, str) and value in POWERS and contains_words(quote, POWERS[value])
 
 
 def well_formed(kind: Kind, value: object) -> bool:
