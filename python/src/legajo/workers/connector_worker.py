@@ -14,7 +14,7 @@ from pydantic_core import PydanticSerializationError
 from legajo.connector_sdk.contract import Connector, Fact, Outcome, Request, Result, ResultScope
 from legajo.connector_sdk.memory_sink import MemorySink
 from legajo.connector_sdk.registry import Registry
-from legajo.connector_sdk.resilience import Guard
+from legajo.connector_sdk.resilience import BREAKER_OPEN, Guard
 from legajo.contracts.connector_result import ConnectorResult
 from legajo.contracts.connector_result import Fact as ContractFact
 from legajo.contracts.connector_result import Snapshot as ContractSnapshot
@@ -79,9 +79,16 @@ def run_once(conn: psycopg.Connection[Any], registry: Registry, guard: Guard) ->
 
 
 def execute(guard: Guard, connectors: list[Connector], request: Request) -> tuple[Connector, Result]:
-    """Run the request on the first connector whose breaker lets it through, in registry order."""
-    connector = next((c for c in connectors if not guard.is_open(c)), connectors[0])
-    return connector, guard.call(connector, request, MemorySink(connector.manifest.version))
+    """Run the request on the first connector whose breaker lets it through, in registry order; when
+    none does, report the first one's short-circuit."""
+    first: tuple[Connector, Result] | None = None
+    for connector in connectors:
+        result = guard.call(connector, request, MemorySink(connector.manifest.version))
+        if result.error_detail != BREAKER_OPEN:
+            return connector, result
+        first = first or (connector, result)
+    assert first is not None, "execute needs at least one connector"
+    return first
 
 
 def _task(row: dict[str, Any]) -> ConnectorTask | None:

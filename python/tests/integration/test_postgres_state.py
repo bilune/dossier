@@ -45,6 +45,9 @@ def test_the_breaker_opens_at_the_threshold_and_half_opens_once(conn: psycopg.Co
     state.record_failure("a", threshold=2, now=NOW + timedelta(seconds=31))
     assert state.breaker("a").state is BreakerState.OPEN
     state.record_success("a")
+    assert state.breaker("a").state is BreakerState.OPEN, "a late success never closes an open breaker"
+    assert state.try_half_open("a", timedelta(seconds=30), NOW + timedelta(minutes=2))
+    state.record_success("a")
     assert state.breaker("a").state is BreakerState.CLOSED
     assert state.breaker("a").consecutive_failures == 0
 
@@ -54,6 +57,7 @@ def test_buckets_refill_at_their_rate(conn: psycopg.Connection[Any]) -> None:
     assert [state.take_token("k", 2, NOW) for _ in range(3)] == [True, True, False]
     assert state.take_token("k", 2, NOW + timedelta(milliseconds=500))
     assert not state.take_token("k", 2, NOW + timedelta(milliseconds=500))
+    assert not state.take_token("k", 2, NOW), "an older timestamp never refills twice"
 
 
 def test_bulkhead_slots_are_shared_across_sessions(conn: psycopg.Connection[Any]) -> None:
@@ -70,6 +74,7 @@ def test_health_keeps_the_latest_probe(conn: psycopg.Connection[Any]) -> None:
     state = PostgresState(conn)
     state.record_health("a", Health(True, 3, "ok"), NOW)
     state.record_health("a", Health(False, 9, "TransportError"), NOW + timedelta(minutes=1))
+    state.record_health("a", Health(True, 1, "late sample"), NOW + timedelta(seconds=30))
     row = conn.execute("SELECT healthy, latency_ms, detail FROM connector_health").fetchall()
     assert row == [(False, 9, "TransportError")]
 

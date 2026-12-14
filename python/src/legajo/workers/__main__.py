@@ -1,3 +1,4 @@
+import threading
 import time
 
 import httpx
@@ -25,6 +26,17 @@ def build_registry(http: httpx.Client) -> Registry:
     return Registry([SystemEcho(), arca])
 
 
+def probe_forever(registry: Registry, database_url: str) -> None:
+    """Records every connector's health on a timer, on its own thread and connection so a slow source
+    never delays task claims."""
+    with psycopg.connect(database_url, autocommit=True) as conn:
+        guard = Guard(PostgresState(conn))
+        while True:
+            for connector in registry.all():
+                guard.probe(connector)
+            time.sleep(PROBE_SECONDS)
+
+
 def main() -> None:
     config = settings()
     logging.configure()
@@ -35,12 +47,8 @@ def main() -> None:
         psycopg.connect(config.database_url, autocommit=True) as state_conn,
     ):
         registry, guard = build_registry(http), Guard(PostgresState(state_conn))
-        next_probe = 0.0
+        threading.Thread(target=probe_forever, args=(registry, config.database_url), daemon=True).start()
         while True:
-            if time.monotonic() >= next_probe:
-                for connector in registry.all():
-                    guard.probe(connector)
-                next_probe = time.monotonic() + PROBE_SECONDS
             if not run_once(conn, registry, guard):
                 time.sleep(IDLE_SECONDS)
 

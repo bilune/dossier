@@ -46,7 +46,9 @@ class ResilienceState(Protocol):
         caller that made the move."""
         ...
 
-    def record_success(self, connector: str) -> None: ...
+    def record_success(self, connector: str) -> None:
+        """Close a closed or half-open breaker; a late success never closes an open one."""
+        ...
 
     def record_failure(self, connector: str, threshold: int, now: datetime) -> None:
         """Count a failure; open the breaker at the threshold or when it is half-open."""
@@ -87,7 +89,8 @@ class MemoryState:
         return True
 
     def record_success(self, connector: str) -> None:
-        self.breakers[connector] = CLOSED
+        if self.breaker(connector).state is not BreakerState.OPEN:
+            self.breakers[connector] = CLOSED
 
     def record_failure(self, connector: str, threshold: int, now: datetime) -> None:
         breaker = self.breaker(connector)
@@ -104,7 +107,7 @@ class MemoryState:
         tokens = min(burst(rate_per_sec), tokens + elapsed * rate_per_sec)
         if tokens < 1:
             return False
-        self.buckets[key] = (tokens - 1, now)
+        self.buckets[key] = (tokens - 1, max(now, refilled_at))
         return True
 
     def acquire_slot(self, connector: str, max_concurrency: int) -> int | None:
@@ -162,25 +165,35 @@ class Guard:
         return health
 
     def _attempt(self, connector: Connector, request: Request, sink: RawSink) -> Result:
-        name, limits, now = connector.manifest.name, connector.manifest.limits, self._clock()
-        if request.deadline <= now:
+        """One attempt. Local checks (deadline, bulkhead, buckets) come before the half-open move, so
+        a denied attempt never takes the trial from another caller."""
+        name, limits = connector.manifest.name, connector.manifest.limits
+        if request.deadline <= self._clock():
             return Result(Outcome.UNAVAILABLE, error_detail=DEADLINE_EXCEEDED)
-        if not self._admit(connector, now):
+        if self.is_open(connector):
             return Result(Outcome.UNAVAILABLE, error_detail=BREAKER_OPEN)
-        tenant_key = f"tenant:{request.tenant_id}:{name}"
-        if not (
-            self.state.take_token(f"connector:{name}", limits.rate_per_sec, now)
-            and self.state.take_token(tenant_key, limits.tenant_rate_per_sec, now)
-        ):
-            return Result(Outcome.RATE_LIMITED, error_detail=LOCAL_RATE_LIMIT)
         slot = self.state.acquire_slot(name, limits.max_concurrency)
         if slot is None:
             return Result(Outcome.UNAVAILABLE, error_detail=BULKHEAD_FULL)
         try:
-            result = connector.fetch(request, sink)
+            return self._admitted_call(connector, request, sink)
         finally:
             self.state.release_slot(name, slot)
-        if result.outcome is Outcome.UNAVAILABLE:
+
+    def _admitted_call(self, connector: Connector, request: Request, sink: RawSink) -> Result:
+        name, limits, now = connector.manifest.name, connector.manifest.limits, self._clock()
+        # The tenant bucket goes first, so a throttled tenant never spends the connector's tokens.
+        if not (
+            self.state.take_token(f"tenant:{request.tenant_id}:{name}", limits.tenant_rate_per_sec, now)
+            and self.state.take_token(f"connector:{name}", limits.rate_per_sec, now)
+        ):
+            return Result(Outcome.RATE_LIMITED, error_detail=LOCAL_RATE_LIMIT)
+        if not self._admit(connector, now):
+            return Result(Outcome.UNAVAILABLE, error_detail=BREAKER_OPEN)
+        if request.deadline <= self._clock():
+            return Result(Outcome.UNAVAILABLE, error_detail=DEADLINE_EXCEEDED)
+        result = connector.fetch(request, sink)
+        if result.outcome is Outcome.UNAVAILABLE and result.error_detail != DEADLINE_EXCEEDED:
             self.state.record_failure(name, limits.breaker_failures, self._clock())
         elif result.outcome in (Outcome.OK, Outcome.NOT_FOUND):
             self.state.record_success(name)

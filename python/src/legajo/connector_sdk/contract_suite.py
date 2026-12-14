@@ -1,9 +1,10 @@
 """Checks every connector must pass, run by each connector's tests against the simulator."""
 
+import dataclasses
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 
-from legajo.connector_sdk.contract import Connector, Fact, Health, Outcome, RawSink, Request, Result
+from legajo.connector_sdk.contract import Connector, Fact, Health, Limits, Outcome, RawSink, Request, Result
 from legajo.connector_sdk.memory_sink import MemorySink
 from legajo.connector_sdk.resilience import (
     BREAKER_OPEN,
@@ -61,9 +62,16 @@ Inject = Callable[[str | None, int | None], None]
 a None failure clears the injection."""
 
 
+SUITE_LIMITS = Limits(rate_per_sec=1000, tenant_rate_per_sec=1000, max_attempts=3, breaker_failures=5)
+
+
 class _CountingConnector:
+    """Counts source calls. Runs under the suite's own limits, so the scenarios do not depend on a
+    manifest's quotas."""
+
     def __init__(self, connector: Connector) -> None:
-        self.manifest, self._connector, self.calls = connector.manifest, connector, 0
+        self.manifest = dataclasses.replace(connector.manifest, limits=SUITE_LIMITS)
+        self._connector, self.calls = connector, 0
 
     def fetch(self, req: Request, raw_sink: RawSink) -> Result:
         self.calls += 1
@@ -91,8 +99,8 @@ def check_guard(
     connector: Connector, identifier: tuple[str, str], inject: Inject, state: ResilienceState | None = None
 ) -> None:
     """Every resilience guard path against the simulator's failure injection, on fresh state."""
-    limits = connector.manifest.limits
     counting, clock, state = _CountingConnector(connector), _Clock(), state or MemoryState()
+    limits = counting.manifest.limits
     guard = Guard(state, clock=clock, sleep=clock.advance, rng=lambda: 1.0)
     tenants = iter(range(1_000_000))
 

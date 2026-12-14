@@ -31,7 +31,7 @@ ON CONFLICT (connector) DO UPDATE SET
 RECORD_SUCCESS = """
 UPDATE connector_breakers SET state = 'closed', consecutive_failures = 0, opened_at = NULL,
   updated_at = now()
-WHERE connector = %s AND (state <> 'closed' OR consecutive_failures > 0)
+WHERE connector = %s AND state <> 'open' AND (state = 'half_open' OR consecutive_failures > 0)
 """
 # The WHERE on the update refuses the take, and leaves the row alone, when less than one token is left.
 TAKE_FROM_BUCKET = """
@@ -39,7 +39,7 @@ INSERT INTO rate_buckets AS b (key, tokens, refilled_at) VALUES (%(key)s, %(burs
 ON CONFLICT (key) DO UPDATE SET
   tokens = LEAST(%(burst)s,
                  b.tokens + GREATEST(0, EXTRACT(EPOCH FROM %(now)s - b.refilled_at)) * %(rate)s) - 1,
-  refilled_at = %(now)s
+  refilled_at = GREATEST(b.refilled_at, %(now)s)
 WHERE LEAST(%(burst)s,
             b.tokens + GREATEST(0, EXTRACT(EPOCH FROM %(now)s - b.refilled_at)) * %(rate)s) >= 1
 RETURNING tokens
@@ -49,6 +49,7 @@ INSERT INTO connector_health (connector, healthy, latency_ms, detail, checked_at
 VALUES (%s, %s, %s, %s, %s)
 ON CONFLICT (connector) DO UPDATE SET healthy = EXCLUDED.healthy, latency_ms = EXCLUDED.latency_ms,
   detail = EXCLUDED.detail, checked_at = EXCLUDED.checked_at
+WHERE connector_health.checked_at <= EXCLUDED.checked_at
 """
 
 
