@@ -53,8 +53,8 @@ def prompt(pdf: Pdf, document_sha256: str) -> Prompt:
 
 
 def classify(provider: Provider, pdf: Pdf, document_sha256: str) -> Classification:
-    """The document's type, or `unknown` with confidence 0 when the answer is malformed, outside the
-    vocabulary, or under the confidence floor."""
+    """The document's type; `unknown` with the answer's confidence when the type is outside the
+    vocabulary or under the floor, and `unknown` with confidence 0 when the confidence is malformed."""
     output = provider.complete(prompt(pdf, document_sha256)).output
     document_type = output.get("document_type")
     confidence = output.get("confidence")
