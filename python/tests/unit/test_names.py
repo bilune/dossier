@@ -1,0 +1,55 @@
+import pytest
+
+from legajo.common.names import HIT_THRESHOLD, keys, phonetic, score, tokens
+
+
+def test_tokens_drop_accents_punctuation_particles_and_legal_forms() -> None:
+    assert tokens("José de la Peña, S.R.L.") == ["JOSE", "PENA"]
+
+
+@pytest.mark.parametrize(
+    ("a", "b"),
+    [
+        ("GONZALEZ", "GONSALES"),
+        ("IBARRA", "IVARRA"),
+        ("HERNAN", "ERNAN"),
+        ("GIMENEZ", "JIMENES"),
+        ("LLANOS", "YANOS"),
+        ("QUIROGA", "KIROGA"),
+    ],
+)
+def test_spanish_spelling_variants_share_a_key(a: str, b: str) -> None:
+    assert phonetic(a) == phonetic(b)
+
+
+@pytest.mark.parametrize(
+    ("query", "candidate"),
+    [
+        ("Jose Perez Gonzales", "JOSÉ PÉREZ GONZÁLEZ"),
+        ("HECTOR DANIEL SOSA", "SOSA, Hector Danilo"),
+        ("ANA QUIROGA", "ANA BELEN QUIROGA"),
+        ("Pampa Sur Logistica SRL", "PAMPA SUR LOGISTICA S.R.L."),
+    ],
+    ids=["accents-and-seseo", "order-and-one-letter", "missing-middle-name", "legal-form"],
+)
+def test_near_matches_are_hits(query: str, candidate: str) -> None:
+    assert score(query, candidate) >= HIT_THRESHOLD
+
+
+@pytest.mark.parametrize(
+    ("query", "candidate"),
+    [
+        ("JUAN PEREYRA", "PEDRO PEREYRA"),
+        ("JUAN CARLOS PEREYRA", "RAMIRO PEREYRA VALDEZ"),
+        ("SOSA", "SOSA HECTOR DANILO"),
+        ("Rio Claro Alimentos", "RIO CLARO MINERIA"),
+    ],
+    ids=["same-surname", "shared-surname-only", "surname-alone", "same-prefix-company"],
+)
+def test_unrelated_names_are_not_hits(query: str, candidate: str) -> None:
+    assert score(query, candidate) < HIT_THRESHOLD
+
+
+def test_keys_are_the_phonetic_tokens() -> None:
+    assert keys("Héctor Daniel Sosa") == ["DANYEL", "EKTOR", "SOSA"]
+    assert score("", "ANYONE") == 0.0
