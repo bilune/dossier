@@ -64,10 +64,11 @@ def score_field(predicted: ExtractedField | None, expected: Any) -> FieldScore:
     )
 
 
-def unmatched_item() -> FieldScore:
+def unmatched_item(predicted: ExtractedField | None) -> FieldScore:
     """A field of a list item the label does not have: the invented row is the error, whatever the
     verifier made of its fields."""
-    return FieldScore(total=1, fabricated=1)
+    rejected = predicted is not None and predicted.status == "rejected"
+    return FieldScore(total=1, fabricated=1, rejected=int(rejected))
 
 
 def labelled_items(label: dict[str, Any], name: str, kinds: dict[str, Any]) -> list[dict[str, Any]]:
@@ -89,9 +90,9 @@ def score_document(extraction: DocumentExtraction, label: dict[str, Any], schema
         for index in range(max(len(predicted), len(expected))):
             for part in kinds:
                 key = (schema.document_type, f"{name}.{part}")
-                if index >= len(expected):
-                    scores.by_field[key].add(unmatched_item())
-                    continue
                 item: dict[str, ExtractedField] = predicted[index] if index < len(predicted) else {}
+                if index >= len(expected):
+                    scores.by_field[key].add(unmatched_item(item.get(part)))
+                    continue
                 scores.by_field[key].add(score_field(item.get(part), expected[index].get(part)))
     return scores
