@@ -24,6 +24,7 @@ MODEL = re.compile(r"^model:\s*(\S+)", re.MULTILINE)
 EFFORT = re.compile(r"^reasoning effort:\s*(\S+)", re.MULTILINE)
 FINDING_MARKER = "<!-- codex-finding -->"
 NO_FINDINGS = "No findings."
+NO_FINDINGS_ENDING = re.compile(r"(?:^|[.!?]\s+)" + re.escape(NO_FINDINGS) + r"\s*\Z", re.MULTILINE)
 PROSE_FINDING = re.compile(r"^- \[(P[0-3])\] (.+?) — (/.+?):(\d+)(?:-(\d+))?$", re.MULTILINE)
 PROSE_BULLET = re.compile(r"^- \[P[0-3]\] ", re.MULTILINE)
 STRING_FIELD = re.compile(r'^(\s*"[a-z_]+": ")(.*)(",?)$')
@@ -98,7 +99,7 @@ def parse_prose(response: str) -> tuple[str, list[dict[str, Any]]]:
     bullets = list(PROSE_FINDING.finditer(response))
     if len(bullets) != len(PROSE_BULLET.findall(response)):
         raise UnparseableReview("a finding bullet does not have the '— /path:line' form")
-    if not bullets and response.rstrip().endswith(NO_FINDINGS):
+    if not bullets and NO_FINDINGS_ENDING.search(response):
         return response, []
     if not bullets:
         raise UnparseableReview(f"the prose response lists no findings and does not end with '{NO_FINDINGS}'")

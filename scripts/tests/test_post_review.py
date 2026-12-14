@@ -89,6 +89,10 @@ class ParseTest(unittest.TestCase):
     def test_accepts_no_findings_at_the_end_of_the_last_sentence(self) -> None:
         self.assertEqual(post_review.parse("codex\nThe path resolves correctly. No findings.\n")[1], [])
 
+    def test_fails_closed_when_the_marker_does_not_start_a_sentence(self) -> None:
+        with self.assertRaises(post_review.UnparseableReview):
+            post_review.parse("codex\nI cannot conclude No findings.\n")
+
     def test_fails_closed_on_prose_without_findings(self) -> None:
         with self.assertRaises(post_review.UnparseableReview):
             post_review.parse("codex\nLooks good to me.\n")
