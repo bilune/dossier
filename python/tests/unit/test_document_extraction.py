@@ -24,6 +24,7 @@ from legajo.docpipe.fake_models import RESPONDERS
 from legajo.docpipe.intake import readable
 from legajo.docpipe.schemas import SCHEMAS
 from legajo.docpipe.values import fold, integers, supports
+from legajo.evals.score import labelled_items
 from legajo.llm.fake import FakeProvider
 from legajo.synth.render import Sheet
 
@@ -62,12 +63,6 @@ def same(field: ExtractedField, expected: Any) -> bool:
     if expected is None:
         return field.status == "absent"
     return field.status == "grounded" and fold(str(field.value)) == fold(str(expected))
-
-
-def labelled_items(label: dict[str, Any], name: str, kinds: dict[str, Any]) -> list[dict[str, Any]]:
-    """A label's list as groups: a list of plain values (the poder's powers) is a one-field group."""
-    [only, *_] = kinds
-    return [item if isinstance(item, dict) else {only: item} for item in label[name]]
 
 
 def invariant_holds(field: ExtractedField) -> bool:
