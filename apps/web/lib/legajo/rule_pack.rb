@@ -40,14 +40,28 @@ module Legajo
       end
     end
 
-    # `checks` maps each check code to its outcome, reason code and captured inputs.
-    def decide(checks:, auto_approve:, evaluated_at:)
+    # `checks` maps each check code to its outcome, reason code and captured inputs. A case that
+    # would go to review with gaps the applicant can fill asks for them instead, while `rfi_allowed`.
+    def decide(checks:, auto_approve:, evaluated_at:, rfi_allowed: false)
       rejected = checks.any? { |_, check| check["outcome"] == "fail" && @decision.fetch("reject_on").include?(check["reason_code"]) }
       return Decision.new("rejected", [], []) if rejected
 
       blockers = approval_blockers(checks, evaluated_at)
       blockers.unshift("auto_approve_disabled") unless auto_approve
-      Decision.new(blockers.empty? ? "approved" : "needs_review", rfi_items(checks), blockers)
+      return Decision.new("approved", [], []) if blockers.empty?
+
+      items = rfi_items(checks)
+      Decision.new(rfi_allowed && items.any? ? "pending_rfi" : "needs_review", items, blockers)
+    end
+
+    # The item asking the applicant to fix a check that ended on `reason_code`; nil when the
+    # applicant cannot fix it.
+    def rfi_item(check_code, reason_code)
+      entry = @rfi.fetch("items")[reason_code] or return
+
+      document_type = check_code.delete_prefix(DOCUMENT_PREFIX) if check_code.start_with?(DOCUMENT_PREFIX)
+      message = format(entry.fetch("message"), document: @rfi.fetch("documents").fetch(document_type, document_type.to_s))
+      { "code" => entry.fetch("code"), "check" => check_code, "document_type" => document_type, "message" => message }
     end
 
     private
@@ -162,14 +176,7 @@ module Legajo
     end
 
     def rfi_items(checks)
-      checks.sort.filter_map do |code, check|
-        entry = @rfi.fetch("items")[check["reason_code"]] if check["outcome"] != "pass"
-        next unless entry
-
-        document_type = code.delete_prefix(DOCUMENT_PREFIX) if code.start_with?(DOCUMENT_PREFIX)
-        message = format(entry.fetch("message"), document: @rfi.fetch("documents").fetch(document_type, document_type.to_s))
-        { "code" => entry.fetch("code"), "check" => code, "document_type" => document_type, "message" => message }
-      end
+      checks.sort.filter_map { |code, check| rfi_item(code, check["reason_code"]) if check["outcome"] != "pass" }
     end
 
     def validate!

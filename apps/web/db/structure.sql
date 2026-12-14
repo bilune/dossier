@@ -158,6 +158,7 @@ CREATE TABLE public.decisions (
     blockers jsonb DEFAULT '[]'::jsonb NOT NULL,
     rfi_items jsonb DEFAULT '[]'::jsonb NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
+    rfi_allowed boolean DEFAULT false NOT NULL,
     CONSTRAINT decisions_outcome CHECK (((outcome)::text = ANY ((ARRAY['approved'::character varying, 'rejected'::character varying, 'needs_review'::character varying, 'pending_rfi'::character varying])::text[])))
 );
 
@@ -315,6 +316,29 @@ CREATE TABLE public.rate_buckets (
     key character varying NOT NULL,
     tokens double precision NOT NULL,
     refilled_at timestamp with time zone NOT NULL
+);
+
+
+--
+-- Name: rfis; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.rfis (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    submission_id uuid NOT NULL,
+    decision_id uuid,
+    status character varying DEFAULT 'open'::character varying NOT NULL,
+    opened_by character varying NOT NULL,
+    items jsonb NOT NULL,
+    document_ids jsonb DEFAULT '[]'::jsonb NOT NULL,
+    expires_at timestamp(6) without time zone NOT NULL,
+    answered_at timestamp(6) without time zone,
+    expired_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT rfis_opened_by CHECK (((opened_by)::text = ANY ((ARRAY['rule'::character varying, 'analyst'::character varying])::text[]))),
+    CONSTRAINT rfis_status CHECK (((status)::text = ANY ((ARRAY['open'::character varying, 'answered'::character varying, 'expired'::character varying])::text[])))
 );
 
 
@@ -1066,6 +1090,14 @@ ALTER TABLE ONLY public.rate_buckets
 
 
 --
+-- Name: rfis rfis_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.rfis
+    ADD CONSTRAINT rfis_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: schema_migrations schema_migrations_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1369,6 +1401,20 @@ CREATE UNIQUE INDEX index_outbox_events_on_tenant_id_and_id ON public.outbox_eve
 --
 
 CREATE INDEX index_outbox_events_unpublished ON public.outbox_events USING btree (created_at) WHERE (published_at IS NULL);
+
+
+--
+-- Name: index_rfis_on_expires_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_rfis_on_expires_at ON public.rfis USING btree (expires_at) WHERE ((status)::text = 'open'::text);
+
+
+--
+-- Name: index_rfis_one_open_per_submission; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_rfis_one_open_per_submission ON public.rfis USING btree (submission_id) WHERE ((status)::text = 'open'::text);
 
 
 --
@@ -1789,6 +1835,14 @@ ALTER TABLE ONLY public.facts
 
 
 --
+-- Name: rfis fk_rails_9c24fc6568; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.rfis
+    ADD CONSTRAINT fk_rails_9c24fc6568 FOREIGN KEY (decision_id) REFERENCES public.decisions(id);
+
+
+--
 -- Name: solid_queue_claimed_executions fk_rails_9cfe4d4944; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1834,6 +1888,14 @@ ALTER TABLE ONLY public.idempotency_keys
 
 ALTER TABLE ONLY public.solid_queue_batch_executions
     ADD CONSTRAINT fk_rails_bc9f981155 FOREIGN KEY (job_id) REFERENCES public.solid_queue_jobs(id) ON DELETE CASCADE;
+
+
+--
+-- Name: rfis fk_rails_c229d62b65; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.rfis
+    ADD CONSTRAINT fk_rails_c229d62b65 FOREIGN KEY (tenant_id, submission_id) REFERENCES public.submissions(tenant_id, id);
 
 
 --
@@ -1924,6 +1986,12 @@ CREATE POLICY public_or_own_tenant ON public.facts FOR SELECT TO legajo_api USIN
 
 
 --
+-- Name: rfis; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.rfis ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: submissions; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -1972,6 +2040,13 @@ CREATE POLICY tenant_isolation ON public.outbox_events TO legajo_api USING (((te
 
 
 --
+-- Name: rfis tenant_isolation; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY tenant_isolation ON public.rfis TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+
+
+--
 -- Name: submissions tenant_isolation; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -2011,6 +2086,7 @@ ALTER TABLE public.webhook_endpoints ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261214000014'),
 ('20261214000013'),
 ('20261214000012'),
 ('20261214000011'),

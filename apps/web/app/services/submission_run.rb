@@ -6,6 +6,15 @@ module SubmissionRun
 
   DECIDABLE = %w[processing needs_review].freeze
 
+  class InvalidResponse < StandardError
+    attr_reader :field
+
+    def initialize(message, field: "document_ids")
+      super(message)
+      @field = field
+    end
+  end
+
   def self.start!(submission)
     submission.with_lock do
       raise InvalidStatus, "only a pending submission can run" unless submission.status == "pending"
@@ -53,8 +62,26 @@ module SubmissionRun
     end
   end
 
+  # Answers the case's open RFI with documents uploaded since it opened: only the checks of their
+  # types run again, then the case is back in processing (argentina.md "The pending_rfi loop").
+  def self.answer_rfi!(submission, document_ids)
+    submission.with_lock do
+      rfi = submission.rfis.open.first
+      raise InvalidStatus, "only a submission in pending_rfi can answer an RFI" unless submission.status == "pending_rfi" && rfi
+
+      documents = response_documents(submission, rfi, document_ids)
+      rfi.answer!(documents)
+      types = documents.map(&:document_type).uniq
+      submission.check_runs.where(check_code: types.map { CheckRun.document_code(it) }).find_each(&:restart!)
+      submission.transition_to!("processing")
+      advance!(submission)
+    end
+  end
+
   # A case in processing must wait on something: an uncollected task, a pending document or a timer.
+  # A case in pending_rfi must have an open RFI.
   def self.stuck?(submission)
+    return submission.rfis.open.none? if submission.status == "pending_rfi"
     return false unless submission.status == "processing"
 
     check_runs = submission.check_runs.to_a
@@ -65,6 +92,8 @@ module SubmissionRun
 
   def self.repair!(submission)
     submission.with_lock do
+      next submission.transition_to!("needs_review") if submission.status == "pending_rfi"
+
       submission.check_runs.running.each do |check_run|
         CheckPlanner.dispatch!(check_run) if check_run.document_type.nil? && check_run.current_tasks.none?
       end
@@ -78,7 +107,9 @@ module SubmissionRun
     check_runs = submission.check_runs.to_a
     return unless check_runs.all? { it.state == "completed" }
 
-    submission.transition_to!(CaseDecider.decide!(submission, check_runs).outcome)
+    decision = CaseDecider.decide!(submission, check_runs) or return
+    Rfi.open!(submission, items: decision.rfi_items, opened_by: "rule", decision:) if decision.outcome == "pending_rfi"
+    submission.transition_to!(decision.outcome)
     submission.check_runs.with_timer.update_all(next_run_at: nil, updated_at: Time.current) if submission.terminal?
   end
 
@@ -90,9 +121,21 @@ module SubmissionRun
     end
   end
 
+  def self.response_documents(submission, rfi, document_ids)
+    ids = document_ids.map { Legajo::PublicId.parse(Document.public_id_prefix, it) || raise(InvalidResponse, "#{it} is not a document") }
+    documents = submission.documents.without_content.where(id: ids).to_a
+    raise InvalidResponse, "unknown documents" unless documents.size == ids.uniq.size
+    raise InvalidResponse, "documents must be uploaded after the RFI opened" unless documents.all? { it.created_at >= rfi.created_at }
+    unless (documents.map(&:document_type) - rfi.requested_document_types).empty?
+      raise InvalidResponse, "documents must be of a type the RFI requested"
+    end
+
+    documents
+  end
+
   def self.span_attributes(submission)
     { "legajo.submission_id" => submission.public_id, "legajo.tenant_id" => submission.tenant_id,
       "legajo.country" => submission.country_code }
   end
-  private_class_method :decide!, :waiting?, :span_attributes
+  private_class_method :decide!, :waiting?, :response_documents, :span_attributes
 end

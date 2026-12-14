@@ -7,6 +7,7 @@ Rails.application.routes.draw do
       post :run, on: :member
       resources :documents, only: :create
       resources :checks, only: :index
+      resources :rfi_responses, only: :create
     end
     resources :webhook_endpoints, only: :create
     post "events/:id/replay", to: "events#replay", as: :event_replay

@@ -43,7 +43,7 @@ class Decision < ApplicationRecord
       [ code, { "outcome" => evaluation.outcome, "reason_code" => evaluation.reason_code } ]
     end
     decided = rule_pack.decide(checks: checks.to_h { |code, check| [ code, check.merge(replayed[code]) ] },
-                               auto_approve:, evaluated_at:)
+                               auto_approve:, evaluated_at:, rfi_allowed:)
     Replay.new(decided.outcome, replayed)
   end
 end

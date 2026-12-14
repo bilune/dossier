@@ -55,7 +55,7 @@ RSpec.describe TimersJob do
 
     expect(ConnectorTask.where(run_generation: 1)).to all(have_attributes(status: "done", outcome: "unavailable"))
     expect(check_run.reload).to have_attributes(outcome: "unverified", reason_code: "source_unavailable")
-    expect(submission.reload.status).to eq("needs_review")
+    expect(submission.reload.status).to eq("pending_rfi")
   end
 
   it "leaves tasks within their deadline alone" do
@@ -63,5 +63,20 @@ RSpec.describe TimersJob do
     described_class.perform_now
 
     expect(ConnectorTask.where(status: "pending").count).to eq(5)
+  end
+
+  it "expires an unanswered RFI and routes the case to review", :aggregate_failures do
+    submission = create(:submission)
+    SubmissionRun.start!(submission)
+    complete_task(tax_status_task(submission), outcome: "ok", status: "active")
+    complete_other_tasks
+    ConnectorResultsJob.perform_now
+    rfi = Rfi.sole
+
+    travel_to(rfi.expires_at - 1.second) { described_class.perform_now }
+    expect(rfi.reload.status).to eq("open")
+    travel_to(rfi.expires_at + 1.second) { described_class.perform_now }
+    expect(rfi.reload).to have_attributes(status: "expired", expired_at: be_present)
+    expect(submission.reload.status).to eq("needs_review")
   end
 end
