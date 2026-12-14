@@ -179,3 +179,32 @@ def test_bucket_timestamps_never_move_backwards() -> None:
     assert state.take_token("k", 2, later)
     assert state.take_token("k", 2, NOW)
     assert not state.take_token("k", 2, later)
+
+
+def test_a_failed_probe_falls_through_to_the_next_connector() -> None:
+    state = MemoryState()
+    first, second = Scripted("first"), Scripted("second")
+    first.probe = lambda: Health(False, 1, "down")  # type: ignore[method-assign]
+    state.record_failure("first", threshold=1, now=NOW - timedelta(minutes=1))
+    connector, result = execute(guard(state), [first, second], request())
+    assert (connector.manifest.name, result.outcome, first.calls) == ("second", Outcome.OK, 0)
+
+
+def test_a_deadline_spent_by_the_probe_hands_the_trial_back() -> None:
+    clock = [NOW]
+    state = MemoryState()
+    connector = Scripted("a", limits=Limits(max_attempts=1))
+
+    def slow_probe() -> Health:
+        clock[0] += timedelta(minutes=2)
+        connector.probe = lambda: Health(True, 1, "ok")  # type: ignore[method-assign]
+        return Health(True, 120_000, "ok")
+
+    connector.probe = slow_probe  # type: ignore[method-assign]
+    state.record_failure("a", threshold=1, now=NOW - timedelta(minutes=1))
+    subject = Guard(state, clock=lambda: clock[0], sleep=lambda _: None, rng=lambda: 0.5)
+    result = subject.call(connector, request(), MemorySink("1"))
+    assert (result.error_detail, connector.calls) == ("deadline_exceeded", 0)
+    assert state.breaker("a").state is BreakerState.OPEN
+    later = Request("entity.tax_status", [("ar.cuit", "1")], "t", clock[0] + timedelta(minutes=1), "k")
+    assert subject.call(connector, later, MemorySink("1")).outcome is Outcome.OK

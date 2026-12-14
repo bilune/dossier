@@ -54,6 +54,11 @@ class ResilienceState(Protocol):
         """Count a failure; open the breaker at the threshold or when it is half-open."""
         ...
 
+    def release_trial(self, connector: str, open_for: timedelta, now: datetime) -> None:
+        """Return a half-open breaker to open with its period already over, so the next caller can
+        run the trial."""
+        ...
+
     def take_token(self, key: str, rate_per_sec: float, now: datetime) -> bool: ...
 
     def acquire_slot(self, connector: str, max_concurrency: int) -> int | None: ...
@@ -100,6 +105,13 @@ class MemoryState:
             self.breakers[connector] = Breaker(BreakerState.OPEN, failures, opened_at)
         else:
             self.breakers[connector] = Breaker(breaker.state, failures, breaker.opened_at)
+
+    def release_trial(self, connector: str, open_for: timedelta, now: datetime) -> None:
+        breaker = self.breaker(connector)
+        if breaker.state is BreakerState.HALF_OPEN:
+            self.breakers[connector] = Breaker(
+                BreakerState.OPEN, breaker.consecutive_failures, now - open_for
+            )
 
     def take_token(self, key: str, rate_per_sec: float, now: datetime) -> bool:
         tokens, refilled_at = self.buckets.get(key, (burst(rate_per_sec), now))
@@ -190,10 +202,15 @@ class Guard:
             return Result(Outcome.RATE_LIMITED, error_detail=LOCAL_RATE_LIMIT)
         if not self._admit(connector, now):
             return Result(Outcome.UNAVAILABLE, error_detail=BREAKER_OPEN)
-        if request.deadline <= self._clock():
-            return Result(Outcome.UNAVAILABLE, error_detail=DEADLINE_EXCEEDED)
-        result = connector.fetch(request, sink)
-        if result.outcome is Outcome.UNAVAILABLE and result.error_detail != DEADLINE_EXCEEDED:
+        result = (
+            Result(Outcome.UNAVAILABLE, error_detail=DEADLINE_EXCEEDED)
+            if request.deadline <= self._clock()
+            else connector.fetch(request, sink)
+        )
+        if result.error_detail == DEADLINE_EXCEEDED:
+            # Our own budget ran out, which says nothing about the source: hand back a trial we hold.
+            self.state.release_trial(name, limits.breaker_open_for, self._clock())
+        elif result.outcome is Outcome.UNAVAILABLE:
             self.state.record_failure(name, limits.breaker_failures, self._clock())
         elif result.outcome in (Outcome.OK, Outcome.NOT_FOUND):
             self.state.record_success(name)
