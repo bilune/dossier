@@ -1,5 +1,5 @@
-"""Simulated BCRA Central de Deudores REST API, served from synthetic debtors. Amounts are in
-thousands of pesos, as the real API reports them."""
+"""Simulated BCRA Central de Deudores REST API, served from synthetic debtors. Debt amounts are in
+thousands of pesos and check amounts in pesos, as the real API reports them."""
 
 from dataclasses import dataclass
 
@@ -49,11 +49,11 @@ DEBTORS = {
 }
 REJECTED_CHECKS = {
     "30799900064": (
-        RejectedCheck("SIN FONDOS", 44, 10293811, "2026-08-04", 1820.0),
-        RejectedCheck("SIN FONDOS", 44, 10293812, "2026-08-04", 2400.0),
-        RejectedCheck("SIN FONDOS", 309, 552001, "2026-09-19", 760.0),
+        RejectedCheck("SIN FONDOS", 44, 10293811, "2026-08-04", 1820000.5),
+        RejectedCheck("SIN FONDOS", 44, 10293812, "2026-08-04", 2400000.0),
+        RejectedCheck("SIN FONDOS", 309, 552001, "2026-09-19", 760000.0),
     ),
-    "20900000058": (RejectedCheck("SIN FONDOS", 309, 88123, "2025-03-10", 150.0, paid_on="2025-04-02"),),
+    "20900000058": (RejectedCheck("SIN FONDOS", 309, 88123, "2025-03-10", 115000.0, paid_on="2025-04-02"),),
 }
 
 
@@ -106,7 +106,8 @@ def router(control: Control) -> APIRouter:
                     "fechaPago": check.paid_on,
                     "fechaPagoMulta": None,
                     "estadoMulta": None,
-                    "ctaPersonal": False,
+                    # True when the query is about a natural person (CUIL prefixes 20, 23, 24, 27).
+                    "ctaPersonal": identification[:2] in ("20", "23", "24", "27"),
                     "denomJuridica": None,
                     "enRevision": False,
                     "procesoJud": False,

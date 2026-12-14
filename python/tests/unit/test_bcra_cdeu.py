@@ -1,12 +1,14 @@
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 
 from legajo.connector_sdk import contract_suite
 from legajo.connector_sdk.contract import Fact, Outcome, Request, Result
 from legajo.connector_sdk.contract_suite import Inject
 from legajo.connector_sdk.memory_sink import MemorySink
+from legajo.connector_sdk.resilience import Guard, MemoryState
 from legajo.connectors.ar_bcra_cdeu.connector import DEBTS, REJECTED_CHECKS, STATUS, BcraCentralDeudores
 
 
@@ -30,9 +32,15 @@ def test_bcra_passes_the_contract_suite(bcra: BcraCentralDeudores, injector: Cal
     assert bcra.probe().healthy
 
 
-def test_every_situation_has_a_canonical_status() -> None:
-    assert sorted(STATUS) == [1, 2, 3, 4, 5, 6]
-    assert len(set(STATUS.values())) == 6
+def test_every_situation_has_its_canonical_status() -> None:
+    assert STATUS == {
+        1: "normal",
+        2: "special_watch",
+        3: "substandard",
+        4: "high_insolvency_risk",
+        5: "irrecoverable",
+        6: "irrecoverable_technical",
+    }
 
 
 def test_an_irrecoverable_debtor_in_court(bcra: BcraCentralDeudores) -> None:
@@ -53,6 +61,10 @@ def test_rejected_checks_keep_cause_and_payment(bcra: BcraCentralDeudores) -> No
     ) == (1, 0)
     assert facts["credit.rejected_check"][0].value["cause"] == "SIN FONDOS"
     assert facts["credit.rejected_check"][0].value["paid_on"] == "2025-04-02"
+    assert facts["credit.rejected_check"][0].value["amount_ars"] == 115000.0
+    litoral, sink = ask(bcra, REJECTED_CHECKS, ("ar.cuit", "30799900064"))
+    assert by_field(litoral.facts)["credit.rejected_check"][0].value["amount_ars"] == 1820000.5
+    assert b'"ctaPersonal":false' in sink.payloads[litoral.snapshots[0].sha256]
     none, _ = ask(bcra, REJECTED_CHECKS, ("ar.cuit", "30799900013"))
     assert {f.field: f.value for f in none.facts} == {
         "credit.rejected_checks_count": 0,
@@ -85,3 +97,60 @@ def test_bcra_classifies_injected_failures(
 def test_invalid_identifiers_never_call(bcra: BcraCentralDeudores) -> None:
     for key in [("ar.cuit", "30799900014"), ("ar.dni", "90000001"), ("ar.cuit", "³0799900013")]:
         contract_suite.check_outcome(bcra, key, Outcome.INVALID_INPUT)
+
+
+def test_the_real_limits_retry_one_transient_failure(
+    bcra: BcraCentralDeudores, injector: Callable[[str], Inject]
+) -> None:
+    injector("bcra")("unavailable", 1)
+    guard = Guard(MemoryState(), sleep=lambda _: None)
+    request = Request(DEBTS, [("ar.cuit", "30799900013")], "t", datetime.now(UTC) + timedelta(seconds=5), "k")
+    assert guard.call(bcra, request, MemorySink("t")).outcome is Outcome.OK
+
+
+class Canned:
+    def __init__(self, status: int, body: bytes) -> None:
+        self.status, self.body = status, body
+
+    def get(self, url: str, timeout: float | None = None) -> httpx.Response:
+        return httpx.Response(self.status, content=self.body, request=httpx.Request("GET", url))
+
+
+NO_DATA_BODY = (
+    '{"status":404,"errorMessages":["No se encontr\u00f3 datos para la identificaci\u00f3n ingresada."]}'
+)
+
+
+@pytest.mark.parametrize(
+    ("status", "body"),
+    [
+        (
+            200,
+            b'{"status":200,"results":{"identificacion":30799900013,"denominacion":"X","periodos":[{"periodo":"202610","entidades":[{"entidad":"B","situacion":1,"monto":null,"diasAtrasoPago":0,"procesoJud":false}]}]}}',
+        ),
+        (200, b'{"status":200,"results":{"identificacion":30799900013,"denominacion":"X","periodos":null}}'),
+        (404, b"[]"),
+        (404, b'{"status":404,"errorMessages":["Route not found"]}'),
+    ],
+    ids=["null-amount", "null-periods", "list-404", "other-404"],
+)
+def test_malformed_answers_are_parse_errors_with_their_snapshot(status: int, body: bytes) -> None:
+    connector = BcraCentralDeudores(Canned(status, body), "", "30799900013")  # type: ignore[arg-type]
+    sink = MemorySink("t")
+    request = Request(DEBTS, [("ar.cuit", "30799900013")], "t", datetime.now(UTC) + timedelta(seconds=5), "k")
+    result = connector.fetch(request, sink)
+    assert result.outcome is Outcome.PARSE_ERROR
+    assert result.snapshots[0].sha256 in sink.payloads
+
+
+@pytest.mark.parametrize(
+    ("status", "body"), [(200, b"\x00garbage"), (404, b'{"status":404,"errorMessages":["Route not found"]}')]
+)
+def test_the_probe_rejects_unrecognizable_answers(status: int, body: bytes) -> None:
+    connector = BcraCentralDeudores(Canned(status, body), "", "30799900013")  # type: ignore[arg-type]
+    assert not connector.probe().healthy
+
+
+def test_the_probe_accepts_the_no_data_answer() -> None:
+    connector = BcraCentralDeudores(Canned(404, NO_DATA_BODY.encode()), "", "30799900013")  # type: ignore[arg-type]
+    assert connector.probe().healthy

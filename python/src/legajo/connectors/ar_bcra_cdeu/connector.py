@@ -2,7 +2,7 @@ import time
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 import httpx
 
@@ -34,6 +34,7 @@ STATUS = {
     6: "irrecoverable_technical",
 }
 THOUSAND = Decimal(1000)
+NO_DATA = "No se encontr"
 
 
 class MalformedAnswerError(Exception):
@@ -50,8 +51,9 @@ class BcraCentralDeudores:
         authority=Authority.AUTHORITATIVE,
         result_scope=ResultScope.PUBLIC,
         freshness={"decision": timedelta(hours=24), "prefill": timedelta(days=7)},
-        # The API throttles by IP without publishing a quota.
-        limits=Limits(rate_per_sec=2.0, tenant_rate_per_sec=1.0, max_concurrency=2),
+        # The API throttles by IP without publishing a quota. A tenant's burst covers one call and the
+        # guard's retries of it.
+        limits=Limits(rate_per_sec=3.0, tenant_rate_per_sec=3.0, max_concurrency=2),
     )
 
     def __init__(self, http: httpx.Client, base_url: str, probe_cuit: str) -> None:
@@ -88,7 +90,7 @@ class BcraCentralDeudores:
                 facts = _debts(subject, _results(body, key), snapshot.sha256)
             else:
                 facts = _rejected_checks(subject, _results(body, key), snapshot.sha256)
-        except ValueError, KeyError, TypeError, MalformedAnswerError:
+        except ValueError, KeyError, TypeError, AttributeError, ArithmeticError, MalformedAnswerError:
             return Result(Outcome.PARSE_ERROR, snapshots=[snapshot], error_detail="unreadable answer")
         return Result(Outcome.OK, facts=facts, snapshots=[snapshot])
 
@@ -98,11 +100,17 @@ class BcraCentralDeudores:
             response = self._http.get(f"{self._base}/Deudas/{self._probe_cuit}", timeout=CALL_TIMEOUT_SECONDS)
         except httpx.HTTPError as error:
             return Health(False, int((time.monotonic() - started) * 1000), type(error).__name__)
-        return Health(
-            response.status_code in (200, 404),
-            int((time.monotonic() - started) * 1000),
-            f"HTTP {response.status_code}",
-        )
+        elapsed = int((time.monotonic() - started) * 1000)
+        try:
+            body = response.json()
+            if response.status_code == 200:
+                _results(body, self._probe_cuit)
+                healthy = True
+            else:
+                healthy = response.status_code == 404 and _no_data(body)
+        except ValueError, KeyError, TypeError, AttributeError, MalformedAnswerError:
+            healthy = False
+        return Health(healthy, elapsed, f"HTTP {response.status_code}")
 
     def golden_records(self) -> Sequence[tuple[Request, Sequence[Fact]]]:
         deadline = datetime.now(UTC) + timedelta(seconds=10)
@@ -148,9 +156,19 @@ def _results(body: Any, key: str) -> dict[str, Any]:
     return results
 
 
+def _no_data(body: Any) -> bool:
+    if not isinstance(body, dict):
+        return False
+    envelope = cast("dict[str, Any]", body)
+    messages = envelope.get("errorMessages")
+    if envelope.get("status") != 404 or not isinstance(messages, list):
+        return False
+    return any(isinstance(m, str) and m.startswith(NO_DATA) for m in cast("list[Any]", messages))
+
+
 def _none_reported(capability: str, subject: tuple[str, str], body: Any, sha256: str) -> list[Fact]:
-    if body.get("status") != 404 or not body.get("errorMessages"):
-        raise MalformedAnswerError("unexpected 404 body")
+    if not _no_data(body):
+        raise MalformedAnswerError("404 other than the no-data answer")
     if capability == DEBTS:
         return [Fact(subject, "credit.reported", False, sha256)]
     return [
@@ -160,7 +178,9 @@ def _none_reported(capability: str, subject: tuple[str, str], body: Any, sha256:
 
 
 def _debts(subject: tuple[str, str], results: dict[str, Any], sha256: str) -> list[Fact]:
-    periods = results["periodos"]
+    if not isinstance(results["periodos"], list):
+        raise MalformedAnswerError("periodos is not a list")
+    periods = cast("list[dict[str, Any]]", results["periodos"])
     if not periods:
         return [Fact(subject, "credit.reported", False, sha256)]
     latest = max(periods, key=lambda p: str(p["periodo"]))
@@ -206,7 +226,8 @@ def _rejected_checks(subject: tuple[str, str], results: dict[str, Any], sha256: 
             "lender": lender["entidad"],
             "number": detail["nroCheque"],
             "rejected_on": detail["fechaRechazo"],
-            "amount_ars": _pesos(Decimal(str(detail["monto"]))),
+            # Unlike debts, check amounts are face values in pesos.
+            "amount_ars": float(Decimal(str(detail["monto"]))),
             "paid_on": detail["fechaPago"],
         }
         for cause in results["causales"]
