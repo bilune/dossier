@@ -154,7 +154,8 @@ paths:
       description: >-
         Answers the submission's open RFI with documents uploaded since it opened, of the types it
         requested. Only the checks of those document types run again; the submission moves to
-        processing and emits submission.status_updated.
+        processing and emits submission.status_updated. When those documents are already extracted
+        the submission is decided again within the request, so the response may show that status.
       parameters:
         - $ref: "#/components/parameters/SubmissionId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -166,7 +167,7 @@ paths:
               $ref: "#/components/schemas/RfiResponseCreate"
       responses:
         "202":
-          description: The RFI is answered; the submission is processing
+          description: The RFI is answered; the submission is processing or already decided again
           content:
             application/json:
               schema:
