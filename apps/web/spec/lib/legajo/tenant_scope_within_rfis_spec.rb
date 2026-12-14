@@ -2,12 +2,12 @@ require "rails_helper"
 
 RSpec.describe Legajo::TenantScope, ".within" do
   let(:tenant) { create(:tenant) }
-  let(:other_submission) { create(:submission, policy_id: "pol_ar_default", pack_version: "0.2.0") }
+  let(:other_submission) { create(:submission, policy_id: "pol_ar_default", pack_version: "0.3.0") }
 
   def scoped(&) = described_class.within(tenant.id, &)
 
   before do
-    Rfi.open!(create(:submission, tenant:, policy_id: "pol_ar_default", pack_version: "0.2.0"), items: [], opened_by: "rule")
+    Rfi.open!(create(:submission, tenant:, policy_id: "pol_ar_default", pack_version: "0.3.0"), items: [], opened_by: "rule")
     Rfi.open!(other_submission, items: [], opened_by: "rule")
   end
 
@@ -23,7 +23,7 @@ RSpec.describe Legajo::TenantScope, ".within" do
   it "refuses an RFI pointing at a decision of another submission" do
     own = Submission.where(tenant:).sole
     foreign = Decision.create!(tenant_id: other_submission.tenant_id, submission: other_submission, outcome: "needs_review",
-                               rule_pack: "ar/rules@0.2", pack_version: "0.2.0", policy_id: "pol_ar_default", policy_version: 2,
+                               rule_pack: "ar/rules@0.3", pack_version: "0.3.0", policy_id: "pol_ar_default", policy_version: 3,
                                auto_approve: false, evaluated_at: Time.current, checks: {}, inputs_sha256: "0" * 64, created_at: Time.current)
     Rfi.where(submission: own).update_all(status: "answered")
 

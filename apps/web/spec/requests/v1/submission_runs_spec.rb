@@ -16,7 +16,7 @@ RSpec.describe "POST /v1/submissions/{id}/run" do
     run_submission
 
     assert_response_schema_confirm(202)
-    expect(submission.reload).to have_attributes(status: "processing", policy_id: "pol_ar_default", pack_version: "0.2.0")
+    expect(submission.reload).to have_attributes(status: "processing", policy_id: "pol_ar_default", pack_version: "0.3.0")
     expect(ConnectorTask.pluck(:capability)).to contain_exactly(
       "entity.tax_status", "tax.apocryphal", "entity.registration", "credit.debts", "credit.rejected_checks"
     )
@@ -31,7 +31,7 @@ RSpec.describe "POST /v1/submissions/{id}/run" do
     expect(CheckRun.pluck(:check_code)).to contain_exactly(
       "business_existence", "apocryphal_invoicer", "registry_existence", "credit_signal",
       "document_constancia_inscripcion_arca", "document_estatuto", "document_acta_designacion_autoridades",
-      "document_dni", "document_poder", "ownership"
+      "document_dni", "document_poder", "ownership", "applicant_authorization", "control_proof", "watchlists"
     )
   end
 

@@ -1,4 +1,4 @@
 # Argentine country pack (c4.md §6.1). Submissions pin this version when they run.
 country: ar
-version: 0.2.0
-rule_pack: ar/rules@0.2
+version: 0.3.0
+rule_pack: ar/rules@0.3
