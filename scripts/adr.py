@@ -15,7 +15,8 @@ SUPPORT_FILES = {"README.md", "index.md", "template.md"}
 NAME = re.compile(r"^(\d{4})-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
 FRONT_MATTER = re.compile(r"^---\n(.*?)\n---\n", re.DOTALL)
 FIELD = re.compile(r"^([a-z-]+):\s*(.*)$", re.MULTILINE)
-H1 = re.compile(r"^# (\d{4}) (\S.*)$", re.MULTILINE)
+H1 = re.compile(r"# (\d{4}) (\S.*)")
+FENCE = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
 ADR_LIST = re.compile(r"^\[(?:\d{4}(?:, \d{4})*)?\]$")
 DECIDERS = re.compile(r"^\[[a-z0-9-]+(?:, [a-z0-9-]+)*\]$")
 STATUSES = ("proposed", "accepted", "deprecated", "superseded")
@@ -32,8 +33,9 @@ def front_matter(path: Path) -> dict[str, str]:
 
 
 def heading(path: Path) -> tuple[str, str] | None:
-    body = FRONT_MATTER.sub("", path.read_text(), count=1)
-    match = H1.search(body)
+    body = FENCE.sub("", FRONT_MATTER.sub("", path.read_text(), count=1))
+    first = next((line for line in body.splitlines() if line.startswith("# ")), None)
+    match = H1.fullmatch(first) if first else None
     return (match.group(1), match.group(2)) if match else None
 
 

@@ -10,7 +10,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)\)")
+LINK = re.compile(r"(?<!!)\[[^\]]*\]\(<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\)")
+LINK_TEXT = re.compile(r"!?\[([^\]]*)\]\([^)]*\)")
 REFERENCE = re.compile(r"^ {0,3}\[[^\]]+\]:\s*<?([^>\s]+)>?", re.MULTILINE)
 HEADING = re.compile(r"^#{1,6} +(.+?) *#*$", re.MULTILINE)
 FENCE = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
@@ -34,7 +35,8 @@ def anchors(path: Path) -> set[str]:
     counts: dict[str, int] = {}
     found = set()
     for heading in HEADING.findall(FENCE.sub("", path.read_text())):
-        text = INLINE_CODE.sub(lambda code: code.group(0)[1:-1], heading).lower()
+        visible = LINK_TEXT.sub(r"\1", heading)
+        text = INLINE_CODE.sub(lambda code: code.group(0)[1:-1], visible).lower()
         slug = re.sub(r"[^\w\- ]", "", text).replace(" ", "-")
         repeat = counts.get(slug, 0)
         found.add(slug if repeat == 0 else f"{slug}-{repeat}")
