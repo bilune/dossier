@@ -21,7 +21,7 @@ module Console
     private
 
     def cited(fact)
-      span = Console::FactsController.first_span(fact.document_span)
+      span = fact.cited_span
       [ span["page"], span["start"] && span["end"] && span["end"] > span["start"] ? span["start"]...span["end"] : nil ]
     end
 

@@ -8,5 +8,12 @@ class Fact < ApplicationRecord
 
   def scheme_and_value = subject.split(":", 2)
 
+  # The span a document fact cites: its own, or for a fact read from a list of a document, the first
+  # item field's.
+  def cited_span
+    span = document_span.to_h
+    span["page"] ? span : span.values.flatten.find { it.is_a?(Hash) && it["page"] } || {}
+  end
+
   def self.subject_key(scheme, value) = "#{scheme}:#{value}"
 end

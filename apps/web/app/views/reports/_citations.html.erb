@@ -1,0 +1,3 @@
+<% citations.each do |citation| %>
+  <span class="cite"><%= citation.source %> · <%= report_time(citation.observed_at) %><% if citation.reference.present? %> · <span class="mono"><%= citation.reference %></span><% end %></span>
+<% end %>

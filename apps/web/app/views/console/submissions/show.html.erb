@@ -11,7 +11,10 @@
       · created <%= timestamp(submission.created_at) %>
     </p>
   </div>
-  <div class="case-status"><%= status_badge(submission.status) %></div>
+  <div class="case-status">
+    <%= status_badge(submission.status) %>
+    <% if @case.decision %><%= link_to "Verification report", report_console_submission_path(submission.public_id), class: "button", target: "_blank", rel: "noopener" %><% end %>
+  </div>
 </header>
 
 <dl class="facts-strip">
