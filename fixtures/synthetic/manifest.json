@@ -1,0 +1,320 @@
+{
+  "as_of": "2026-12-01",
+  "documents": [
+    {
+      "document_type": "constancia_inscripcion_arca",
+      "id": "30799900013-constancia",
+      "label_sha256": "2df731b3926dfa8123c001effc92f00cb5e8f475b6632a07d256a726daefcdf7",
+      "pdf_sha256": "10c1b8667d50256a1857802b642ecd3606724bb49c8d4c55fd2343b6f9657e77"
+    },
+    {
+      "document_type": "estatuto",
+      "id": "30799900013-estatuto",
+      "label_sha256": "b016d599971c945901cd931ebfc109426f008f66ea7b332d974318422ed16098",
+      "pdf_sha256": "c3bc11ee98fb8ee84516f7542b1e28693aa616318f501cd30472c630a35c537f"
+    },
+    {
+      "document_type": "acta_designacion_autoridades",
+      "id": "30799900013-acta",
+      "label_sha256": "36b5fa78883e74413e8d3752d7068acef122688268a91d6782fee11538903a6e",
+      "pdf_sha256": "334f51d650e9278d5bf9ee79a5713ea7bd530c1dd80265bc9245a84ad4c6a315"
+    },
+    {
+      "document_type": "registro_acciones",
+      "id": "30799900013-registro",
+      "label_sha256": "50a5d6b59e3849adfad3e9ea939444badd795052aca8cc0cce344fc3932a38b8",
+      "pdf_sha256": "c9bf01a98eea391163b9cb310a8fe27e47c2018c508eb3179a29d1a6a32a576d"
+    },
+    {
+      "document_type": "poder",
+      "id": "30799900013-poder",
+      "label_sha256": "f3a06f8d9e5961629e6648167c3f7b697bbca6b0b8794f9b83ab378b42b9cbf5",
+      "pdf_sha256": "720d6a066afb2a9d8c0e71c32105ce1f15158db72dd3f7c41ba5bcc84c2d2f3a"
+    },
+    {
+      "document_type": "constancia_inscripcion_arca",
+      "id": "30799900021-constancia",
+      "label_sha256": "49b4deced14d793024504b72b35677591dff93aa060e005fec5d42bf40459a50",
+      "pdf_sha256": "26bd66b3af23872b7859a4ed7b65a04231f632b0e41069d1c8d13cd3861c7dbb"
+    },
+    {
+      "document_type": "estatuto",
+      "id": "30799900021-estatuto",
+      "label_sha256": "00a1291724348a9a7b656b54ce23e396ece78728af684749ab60d842a2a2f874",
+      "pdf_sha256": "dfe3ed298e7468eb4885a34ad9ec1e03370140d333dc51d78170c140e598feee"
+    },
+    {
+      "document_type": "acta_designacion_autoridades",
+      "id": "30799900021-acta",
+      "label_sha256": "1ab0bf042e05801ef3ce14e0c8e4425af1d13a798ff9510cd9ba76ab9322c4c9",
+      "pdf_sha256": "6fb67a5c79e5eecf5294d9c2381018e22dc3016eb66a3619cba05d802dd20c3a"
+    },
+    {
+      "document_type": "registro_acciones",
+      "id": "30799900021-registro",
+      "label_sha256": "a1fa1e5940f4850827e34826fc43da3e2f777596b530c53598e52336fdb8cafb",
+      "pdf_sha256": "ffbaaf306236f5e7b6af4cda72a84904a456e107c31695bafea2f7170dcd492f"
+    },
+    {
+      "document_type": "poder",
+      "id": "30799900021-poder",
+      "label_sha256": "365c7320aa40cf5c8cc5ecaac6553606b1541ce5d73a7789cd5c51fc61a7206d",
+      "pdf_sha256": "704dee0e8b272276751f11aea5e03cb840d0fa480d27fe1abbd0580d6cba59ec"
+    },
+    {
+      "document_type": "constancia_inscripcion_arca",
+      "id": "30799900048-constancia",
+      "label_sha256": "d113b50d3fb4939f9995d543180dd2b3a078f740e8e231a8c783022ecf921d32",
+      "pdf_sha256": "70f8674eba8f27efc241acd31da13c8aefcbe9afbe00563ee2997f0b996220ec"
+    },
+    {
+      "document_type": "estatuto",
+      "id": "30799900048-estatuto",
+      "label_sha256": "7c8e444d49e07617c9e4846d58306e10cb2249734e1dd79eece7a297de9ab12f",
+      "pdf_sha256": "d3e76d12acd5b4470cfaba8993353785a63d0a32541eea4d997768f5c7a1678d"
+    },
+    {
+      "document_type": "acta_designacion_autoridades",
+      "id": "30799900048-acta",
+      "label_sha256": "02af9cae2eae0851c122e9ec33236244912e1447042d135efd97187a43fae11b",
+      "pdf_sha256": "4c31adf833994f7a61beb0f407f1258c6af64bcb97c01107d93fff2166fa9664"
+    },
+    {
+      "document_type": "registro_acciones",
+      "id": "30799900048-registro",
+      "label_sha256": "8f4b082c911b0e2550dc1f932993b83d78a68374945bfbfcb1d990293f0cc2cc",
+      "pdf_sha256": "a019cdc6c62075fbd7bb4e261da207697fdca027f4e3a79a3fc491b9cd307924"
+    },
+    {
+      "document_type": "constancia_inscripcion_arca",
+      "id": "30799900064-constancia",
+      "label_sha256": "413c6203bab6482c41370cf372c36feaa5f7a0c4a500937686d5e369556577dd",
+      "pdf_sha256": "f3ce34d1d191cb87782ea23c8e7d8bd9adaa3b960b058d420d625317ba2eea42"
+    },
+    {
+      "document_type": "estatuto",
+      "id": "30799900064-estatuto",
+      "label_sha256": "6d7149ac5b181e5a5af29e34497563838b87bd136519132da88c45566532111d",
+      "pdf_sha256": "de2af6189a29cfc83865bd1c234058667ac87624f84f959e13a8866d7890cfb4"
+    },
+    {
+      "document_type": "acta_designacion_autoridades",
+      "id": "30799900064-acta",
+      "label_sha256": "9554874fa9b5564798d8a3817ea275d88589d7b7fd17a945d52d4231aeead036",
+      "pdf_sha256": "d88a68df3578f19914b9a7ce3374669625a872808694565d8488562915b9ce55"
+    },
+    {
+      "document_type": "registro_acciones",
+      "id": "30799900064-registro",
+      "label_sha256": "881eddf702fca544da47bbd83222208647efbd7075f6e8bfbc51d746dc201c74",
+      "pdf_sha256": "3d58d58098687d70c41107a140fb74dd35f3d5a3bacd8dcb7ff5bddb892cdc9f"
+    },
+    {
+      "document_type": "constancia_inscripcion_arca",
+      "id": "30799900072-constancia",
+      "label_sha256": "a00c942db44878c2ebf556c08118d1ba74a5b0d54c21d505635606e15e0b9fac",
+      "pdf_sha256": "cc6a670e6f33e74ae93718d46843ebdfcfa34650b0c356302f56dc730c912ae1"
+    },
+    {
+      "document_type": "estatuto",
+      "id": "30799900072-estatuto",
+      "label_sha256": "6ba529c21fbb1634d188c918e6181cd01d5f2b65cff3d3d6bdb7c7e2a0436e39",
+      "pdf_sha256": "c1d67c5f2650d08bb34c042be4afeb3c1893d009465b915b2337270a795601b7"
+    },
+    {
+      "document_type": "acta_designacion_autoridades",
+      "id": "30799900072-acta",
+      "label_sha256": "5a4e33e6e1c4d867a26a660cf31a40a4afc9968a18e7bc3a54981667aab36918",
+      "pdf_sha256": "6298fec51491c33dad2949419ee85c33965014198195000c74be058b58c25e26"
+    },
+    {
+      "document_type": "registro_acciones",
+      "id": "30799900072-registro",
+      "label_sha256": "ea1bfb7b809e66e15cd1967b888649772a570b4e49fb42cc2d02cc8834bec74c",
+      "pdf_sha256": "a93f309c28182ed50c27ac33ce81a94091e4855fa9e597a14c74375eb462c403"
+    },
+    {
+      "document_type": "poder",
+      "id": "30799900072-poder",
+      "label_sha256": "eaeede2af35a4e988e4d4cbad2578000c4956e8fb4ab46d7da1dbd52c802fe1c",
+      "pdf_sha256": "aaf869a658eb0613f2d363e9db00114a9512c437b0bf705c77dfc6d2434e9a2a"
+    },
+    {
+      "document_type": "dni",
+      "id": "dni-90000001",
+      "label_sha256": "c1f6c3a6c32a498ec85212c56b2e12ce6224c5f757d3cd3d9529f45392cda0d1",
+      "pdf_sha256": "ae2330be3fd100523ecc3796a04cc68a8a08c5cbfe5043ecaf65a19e18d99936"
+    },
+    {
+      "document_type": "dni",
+      "id": "dni-90000002",
+      "label_sha256": "32f4e845505a7835835d7e56a22d88168289bfdc620fb20328cdbd6781d801c6",
+      "pdf_sha256": "b7877faf33321373a365496d76f24554c7eede8142aaa6d08eb4fa98d92fc94e"
+    },
+    {
+      "document_type": "dni",
+      "id": "dni-90000004",
+      "label_sha256": "b8b09278d5907d02750cec18259b6a243150d532e5e366b9da6d930dc739588e",
+      "pdf_sha256": "4b3ecacc1d81462296a9c0723ddd5bc3698b7c23514bb4a7d09c6efaada36603"
+    },
+    {
+      "document_type": "dni",
+      "id": "dni-90000005",
+      "label_sha256": "daeb69d404b672bb2d9f364a998ae95ad96c3225616ee0690e4633d3bc9067c0",
+      "pdf_sha256": "7d2bb48fa15d5841a8e556e6080a32a4582dce0d7555498b9608202b48cf1d4e"
+    },
+    {
+      "document_type": "dni",
+      "id": "dni-90000006",
+      "label_sha256": "b290c03e273a001d31977d0074f9fa8777876d42c0a1f31b3b8a8e958c8800ac",
+      "pdf_sha256": "ede350750a1d221771204dbee62e77c83ef73f6955ac76dfe674add4f211b2b8"
+    },
+    {
+      "document_type": "dni",
+      "id": "dni-90000007",
+      "label_sha256": "b8f8185543d6fc30241178be244f5159f3d5b3cdf2fd44ce7dc6a69a7a90288d",
+      "pdf_sha256": "26ef26ffb9da34f19cd368158406d9c7e462de722fcc88e6d9b0645b6324d576"
+    },
+    {
+      "document_type": "dni",
+      "id": "dni-90000008",
+      "label_sha256": "a122c09aed489111c57941c6411d99a3bbb6384d4dabc57b182348164d2feb4d",
+      "pdf_sha256": "783e188b3485834c2172eb62b400ebfee38246f0732a1abdc4213757bea3e31c"
+    },
+    {
+      "document_type": "estatuto",
+      "id": "30799900013-estatuto-scan",
+      "label_sha256": "ecedb3ea3b9e7a5bd9b93fe24894db14b2763367537433d998a7285b1570420e",
+      "pdf_sha256": "36d69e5094ead53d8339141aa454bbbe8e52e876e5f56ba3a6ddac4e0083de7c"
+    }
+  ],
+  "scenarios": [
+    {
+      "applicant_dni": "90000007",
+      "company": "30799900013",
+      "description": "SRL in CABA with every document in order and an attorney with banking powers",
+      "documents": [
+        "30799900013-constancia",
+        "30799900013-estatuto",
+        "30799900013-acta",
+        "30799900013-registro",
+        "30799900013-poder",
+        "dni-90000001",
+        "dni-90000002",
+        "dni-90000007"
+      ],
+      "findings": [],
+      "inject": [],
+      "name": "pampa_sur_complete"
+    },
+    {
+      "applicant_dni": "90000004",
+      "company": "30799900021",
+      "description": "SA with a corporate shareholder; the applicant's poder expired before the as-of date",
+      "documents": [
+        "30799900021-constancia",
+        "30799900021-estatuto",
+        "30799900021-acta",
+        "30799900021-registro",
+        "30799900021-poder",
+        "dni-90000006",
+        "dni-90000001",
+        "dni-90000004"
+      ],
+      "findings": [
+        "poder_expired"
+      ],
+      "inject": [],
+      "name": "rio_claro_corporate_owner_expired_poder"
+    },
+    {
+      "applicant_dni": "90000008",
+      "company": "30799900048",
+      "description": "SAS inactive in ARCA whose administrators' mandate expired and whose register misses shares",
+      "documents": [
+        "30799900048-constancia",
+        "30799900048-estatuto",
+        "30799900048-acta",
+        "30799900048-registro",
+        "dni-90000008",
+        "dni-90000007"
+      ],
+      "findings": [
+        "mandate_expired",
+        "shareholding_gap"
+      ],
+      "inject": [],
+      "name": "talleres_mandate_expired"
+    },
+    {
+      "applicant_dni": "90000005",
+      "company": "30799900064",
+      "description": "SA listed as apocryphal invoicer, a deceased minority shareholder",
+      "documents": [
+        "30799900064-constancia",
+        "30799900064-estatuto",
+        "30799900064-acta",
+        "30799900064-registro",
+        "dni-90000005"
+      ],
+      "findings": [],
+      "inject": [],
+      "name": "litoral_apocryphal_invoicer"
+    },
+    {
+      "applicant_dni": "90000007",
+      "company": "30799900072",
+      "description": "SA registered in Mendoza, outside IGJ, with an open-ended poder",
+      "documents": [
+        "30799900072-constancia",
+        "30799900072-estatuto",
+        "30799900072-acta",
+        "30799900072-registro",
+        "30799900072-poder",
+        "dni-90000002",
+        "dni-90000004",
+        "dni-90000007"
+      ],
+      "findings": [],
+      "inject": [],
+      "name": "andes_minera_provincial"
+    },
+    {
+      "applicant_dni": "90000007",
+      "company": "30799900013",
+      "description": "the complete SRL case while the ARCA constancia service fails three times, then recovers",
+      "documents": [
+        "30799900013-constancia",
+        "30799900013-estatuto",
+        "30799900013-acta",
+        "30799900013-registro",
+        "30799900013-poder",
+        "dni-90000001",
+        "dni-90000002",
+        "dni-90000007"
+      ],
+      "findings": [],
+      "inject": [
+        {
+          "count": 3,
+          "failure": "unavailable",
+          "service": "constancia"
+        }
+      ],
+      "name": "arca_outage_recovers"
+    },
+    {
+      "applicant_dni": "90000001",
+      "company": "30799900013",
+      "description": "an estatuto uploaded as a low-resolution scan without a text layer",
+      "documents": [
+        "30799900013-estatuto-scan"
+      ],
+      "findings": [
+        "document_unreadable"
+      ],
+      "inject": [],
+      "name": "unreadable_scan"
+    }
+  ]
+}

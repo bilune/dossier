@@ -1,0 +1,20 @@
+{
+  "acting": "indistinta",
+  "attorneys": [
+    {
+      "dni": "90000004",
+      "name": "LUCIA FERNANDA IBARRA"
+    }
+  ],
+  "document_type": "poder",
+  "granted_on": "2023-11-02",
+  "grantor": "RIO CLARO ALIMENTOS S.A.",
+  "grantor_cuit": "30799900021",
+  "notary": "JORGE ALBERTO PAZ",
+  "notary_registry": "874",
+  "powers": [
+    "bancario"
+  ],
+  "signed_by": "ANA BELEN QUIROGA",
+  "valid_until": "2025-10-31"
+}

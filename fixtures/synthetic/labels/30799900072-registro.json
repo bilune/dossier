@@ -1,0 +1,23 @@
+{
+  "document_type": "registro_acciones",
+  "holders": [
+    {
+      "id": "90000002",
+      "id_type": "dni",
+      "name": "MARIA LAURA GOMEZ",
+      "percentage": 70.0,
+      "share_class": "ORDINARIAS",
+      "shares": 35000
+    },
+    {
+      "id": "90000006",
+      "id_type": "dni",
+      "name": "ANA BELEN QUIROGA",
+      "percentage": 30.0,
+      "share_class": "ORDINARIAS",
+      "shares": 15000
+    }
+  ],
+  "legal_name": "ANDES MINERA DEL SUR S.A.",
+  "total_shares": 50000
+}

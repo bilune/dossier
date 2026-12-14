@@ -1,0 +1,31 @@
+{
+  "document_type": "registro_acciones",
+  "holders": [
+    {
+      "id": "90000006",
+      "id_type": "dni",
+      "name": "ANA BELEN QUIROGA",
+      "percentage": 40.0,
+      "share_class": "CLASE A",
+      "shares": 48000
+    },
+    {
+      "id": "30799900072",
+      "id_type": "cuit",
+      "name": "ANDES MINERA DEL SUR S.A.",
+      "percentage": 35.0,
+      "share_class": "CLASE B",
+      "shares": 42000
+    },
+    {
+      "id": "90000001",
+      "id_type": "dni",
+      "name": "JUAN CARLOS PEREYRA",
+      "percentage": 25.0,
+      "share_class": "CLASE B",
+      "shares": 30000
+    }
+  ],
+  "legal_name": "RIO CLARO ALIMENTOS S.A.",
+  "total_shares": 120000
+}

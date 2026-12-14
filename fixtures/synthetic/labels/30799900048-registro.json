@@ -1,0 +1,23 @@
+{
+  "document_type": "registro_acciones",
+  "holders": [
+    {
+      "id": "90000008",
+      "id_type": "dni",
+      "name": "SERGIO ANDRES VILLALBA",
+      "percentage": 60.0,
+      "share_class": "ORDINARIAS",
+      "shares": 60000
+    },
+    {
+      "id": "90000007",
+      "id_type": "dni",
+      "name": "PABLO MARTIN ROLDAN",
+      "percentage": 30.0,
+      "share_class": "ORDINARIAS",
+      "shares": 30000
+    }
+  ],
+  "legal_name": "TALLERES DEL OESTE S.A.S.",
+  "total_shares": 100000
+}

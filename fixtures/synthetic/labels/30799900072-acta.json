@@ -1,0 +1,21 @@
+{
+  "document_type": "acta_designacion_autoridades",
+  "legal_name": "ANDES MINERA DEL SUR S.A.",
+  "meeting_on": "2024-08-12",
+  "officers": [
+    {
+      "dni": "90000002",
+      "mandate_end": "2027-08-12",
+      "mandate_start": "2024-08-12",
+      "name": "MARIA LAURA GOMEZ",
+      "role": "PRESIDENTE"
+    },
+    {
+      "dni": "90000004",
+      "mandate_end": "2027-08-12",
+      "mandate_start": "2024-08-12",
+      "name": "LUCIA FERNANDA IBARRA",
+      "role": "DIRECTOR SUPLENTE"
+    }
+  ]
+}

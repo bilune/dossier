@@ -1,0 +1,21 @@
+{
+  "acting": "indistinta",
+  "attorneys": [
+    {
+      "dni": "90000007",
+      "name": "PABLO MARTIN ROLDAN"
+    }
+  ],
+  "document_type": "poder",
+  "granted_on": "2025-03-18",
+  "grantor": "PAMPA SUR LOGISTICA S.R.L.",
+  "grantor_cuit": "30799900013",
+  "notary": "MARTA INES LEDESMA",
+  "notary_registry": "1532",
+  "powers": [
+    "administracion",
+    "bancario"
+  ],
+  "signed_by": "JUAN CARLOS PEREYRA",
+  "valid_until": "2027-06-30"
+}

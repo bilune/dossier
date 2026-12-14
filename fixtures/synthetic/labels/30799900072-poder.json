@@ -1,0 +1,21 @@
+{
+  "acting": "indistinta",
+  "attorneys": [
+    {
+      "dni": "90000007",
+      "name": "PABLO MARTIN ROLDAN"
+    }
+  ],
+  "document_type": "poder",
+  "granted_on": "2024-09-05",
+  "grantor": "ANDES MINERA DEL SUR S.A.",
+  "grantor_cuit": "30799900072",
+  "notary": "SILVINA ROMERO",
+  "notary_registry": "211",
+  "powers": [
+    "judicial",
+    "administracion"
+  ],
+  "signed_by": "MARIA LAURA GOMEZ",
+  "valid_until": null
+}

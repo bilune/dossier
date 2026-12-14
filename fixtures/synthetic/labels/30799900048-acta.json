@@ -1,0 +1,21 @@
+{
+  "document_type": "acta_designacion_autoridades",
+  "legal_name": "TALLERES DEL OESTE S.A.S.",
+  "meeting_on": "2021-03-15",
+  "officers": [
+    {
+      "dni": "90000008",
+      "mandate_end": "2024-03-15",
+      "mandate_start": "2021-03-15",
+      "name": "SERGIO ANDRES VILLALBA",
+      "role": "ADMINISTRADOR TITULAR"
+    },
+    {
+      "dni": "90000007",
+      "mandate_end": "2024-03-15",
+      "mandate_start": "2021-03-15",
+      "name": "PABLO MARTIN ROLDAN",
+      "role": "ADMINISTRADOR SUPLENTE"
+    }
+  ]
+}

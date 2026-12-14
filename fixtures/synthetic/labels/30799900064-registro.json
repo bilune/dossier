@@ -1,0 +1,23 @@
+{
+  "document_type": "registro_acciones",
+  "holders": [
+    {
+      "id": "90000005",
+      "id_type": "dni",
+      "name": "HECTOR DANIEL SOSA",
+      "percentage": 90.0,
+      "share_class": "ORDINARIAS",
+      "shares": 27000
+    },
+    {
+      "id": "90000003",
+      "id_type": "dni",
+      "name": "ROBERTO ESTEBAN ACOSTA",
+      "percentage": 10.0,
+      "share_class": "ORDINARIAS",
+      "shares": 3000
+    }
+  ],
+  "legal_name": "LITORAL FACTURACION S.A.",
+  "total_shares": 30000
+}
