@@ -104,6 +104,10 @@ class Health:
     detail: str
 
 
+class EvidenceUnavailableError(Exception):
+    """The raw sink could not store a snapshot; no fact may be published without one."""
+
+
 class RawSink(Protocol):
     def put(self, payload: bytes, operation: str, content_type: str) -> Snapshot: ...
 

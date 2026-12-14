@@ -31,7 +31,20 @@ RSpec.describe ConnectorResultsJob do
     expect(SourceSnapshot.sole).to have_attributes(sha256: ConnectorWorkerHelpers::SNAPSHOT, connector: "ar_arca_ci",
                                                    operation: "getPersona_v2",
                                                    blob_key: "snapshots/ar_arca_ci/9f/#{ConnectorWorkerHelpers::SNAPSHOT}")
-    expect(Fact.pluck(:snapshot_sha256).uniq).to eq([ ConnectorWorkerHelpers::SNAPSHOT ])
+    expect(Fact.pluck(:connector_task_id, :snapshot_sha256)).to contain_exactly(
+      [ task.id, ConnectorWorkerHelpers::SNAPSHOT ], [ ConnectorTask.where.not(id: task.id).sole.id, ConnectorWorkerHelpers::SNAPSHOT ]
+    )
+  end
+
+  it "replaces a placeholder index row once the evidence is really stored" do
+    SourceSnapshot.create!(sha256: ConnectorWorkerHelpers::SNAPSHOT, connector: "ar_arca_ci", connector_version: "0.0.1",
+                           operation: "getPersona_v2", content_type: "text/xml",
+                           blob_key: "unstored/#{ConnectorWorkerHelpers::SNAPSHOT}",
+                           fetched_at: 1.day.ago, recorded_at: 1.day.ago)
+    complete_task(task, outcome: "ok", status: "active")
+    collect
+
+    expect(SourceSnapshot.sole.blob_key).to eq("snapshots/ar_arca_ci/9f/#{ConnectorWorkerHelpers::SNAPSHOT}")
   end
 
   it "rejects a business the tax authority does not know" do

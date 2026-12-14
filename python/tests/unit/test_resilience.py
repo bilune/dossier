@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 from legajo.connector_sdk.contract import (
     Authority,
+    EvidenceUnavailableError,
     Fact,
     Health,
     Limits,
@@ -219,3 +220,16 @@ def test_the_cache_never_overrides_connector_priority() -> None:
 
     connector, _, from_cache = execute(guard(), [first, second], request(), reuse)
     assert (connector.manifest.name, from_cache, first.calls) == ("first", False, 1)
+
+
+def test_an_evidence_store_failure_is_unavailable_but_not_a_source_failure() -> None:
+    state = MemoryState()
+    connector = Scripted("a", limits=Limits(max_attempts=1))
+
+    def fetch(req: Request, raw_sink: RawSink) -> Result:
+        raise EvidenceUnavailableError("EndpointConnectionError")
+
+    connector.fetch = fetch  # type: ignore[method-assign]
+    result = guard(state).call(connector, request(), MemorySink("1"))
+    assert (result.outcome, result.error_detail) == (Outcome.UNAVAILABLE, "evidence_unavailable")
+    assert state.breaker("a").consecutive_failures == 0
