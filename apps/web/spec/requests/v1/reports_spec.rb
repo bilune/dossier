@@ -4,54 +4,103 @@ RSpec.describe "GET /v1/submissions/{id}/report" do
   let(:tenant) { create(:tenant) }
   let(:submission) { review_case(create(:submission, tenant:)) }
 
-  def public_fact(field, value, source: "ar_rns")
-    fact = Fact.create!(subject: "ar.cuit:30799900013", field:, value:, scope: "public", source:, confidence: 1,
-                        observed_at: Time.zone.parse("2026-12-10T10:00:00Z"), recorded_at: Time.current, snapshot_sha256: nil)
-    EntityResolver.resolve!([ fact ])
+  let(:snapshot) do
+    SourceSnapshot.create!(sha256: "ab" * 32, connector: "ar_arca_ci", connector_version: "1.0.0", operation: "getPersona",
+                           content_type: "application/xml", blob_key: "ar_arca_ci/ab", fetched_at: Time.current, recorded_at: Time.current)
   end
 
-  def record_documents(*names)
-    names.each do |name|
-      extraction = label_extraction(name)
-      document = create(:document, :extracted, submission:, document_type: extraction.fetch("document_type"), extraction:)
-      DocumentFacts.record!(document, submission)
-    end
+  def public_fact(field, value, source: "ar_rns", subject: "ar.cuit:30799900013")
+    fact = Fact.create!(subject:, field:, value:, scope: "public", source:, confidence: 1, recorded_at: Time.current,
+                        observed_at: Time.zone.parse("2026-12-10T10:00:00Z"), snapshot_sha256: snapshot.sha256)
+    EntityResolver.resolve!([ fact ])
+    fact
+  end
+
+  def record_document(name, settled_at: Time.zone.parse("2026-12-11T09:30:00Z"))
+    extraction = label_extraction(name)
+    document = create(:document, :extracted, submission:, document_type: extraction.fetch("document_type"), extraction:,
+                                             created_at: Time.zone.parse("2026-12-01T08:00:00Z"), settled_at:)
+    DocumentFacts.record!(document, submission)
+    document
+  end
+
+  def completed_check(code, outcome, evidence:, signals: {})
+    CheckRun.create!(tenant_id: tenant.id, submission:, check_code: code, state: "completed", outcome:,
+                     evidence_refs: evidence, evaluated_inputs: { "signals" => signals })
   end
 
   def report(as: tenant)
     get "/v1/submissions/#{submission.public_id}/report", headers: api_headers(as)
-    response.body
+    Nokogiri::HTML(response.body)
   end
 
-  it "reports the verified company data, people, checks and history with sources and times", :aggregate_failures do
+  def row(page, text) = page.xpath("//tr[td[contains(normalize-space(.), '#{text}')]]").first&.text&.squish
+
+  it "reports verified data, people and decisions with sources and times", :aggregate_failures do
     public_fact("entity.status", "active", source: "ar_arca_ci")
-    record_documents("30799900013-constancia", "30799900013-acta")
+    record_document("30799900013-constancia")
+    record_document("30799900013-acta")
     Review.record!(submission, action: "approve", reason: "Llamado a la empresa", reviewer: "Ana", channel: "api")
-    body = report
+    page = report
 
     expect(response.media_type).to eq("text/html")
     assert_response_schema_confirm(200)
-    expect(body).to include("Informe de verificación de persona jurídica", "PAMPA SUR LOGISTICA S.R.L.", "Denominación",
-                            "ARCA, constancia de inscripción · 10/12/2026 10:00 UTC", "Documento: constancia de inscripción",
-                            "Autoridades", "JUAN CARLOS PEREYRA", "SOCIO GERENTE", "Existencia y estado fiscal en ARCA",
-                            "Verificado", "No superado", "Revisión de Ana (api): aprobó. Motivo: Llamado a la empresa",
-                            "Estado: Aprobado", "ar/rules@0.3")
+    expect(row(page, "Estado en ARCA")).to include("Activa", "ARCA, constancia de inscripción · 10/12/2026 10:00 UTC",
+                                                    "SHA-256 abababababababab")
+    expect(row(page, "Denominación")).to include("PAMPA SUR LOGISTICA S.R.L.", "Documento: constancia de inscripción · 11/12/2026 09:30 UTC", "p. 1")
+    expect(row(page, "JUAN CARLOS PEREYRA")).to include("SOCIO GERENTE", "Documento: acta de designación")
+    expect(page.text).to include("Revisión de Ana (api): aprobó. Motivo: Llamado a la empresa", "Estado: Aprobado", "ar/rules@0.3")
   end
 
-  it "leaves out a field whose sources disagree and names it", :aggregate_failures do
+  it "cites each check's evidence and lists beneficial owners only when ownership passed", :aggregate_failures do
+    registro = record_document("30799900013-registro")
+    fact = public_fact("credit.status", "normal", source: "ar_bcra_cdeu")
+    owners = [ { "name" => "JUAN CARLOS PEREYRA", "dni" => "90000001", "percentage" => 60 } ]
+    completed_check("ownership", "pass", evidence: [ { "document_id" => registro.public_id } ], signals: { "beneficial_owners" => owners })
+    completed_check("credit_signal", "pass", evidence: [ { "fact_id" => fact.id } ])
+    page = report
+
+    expect(row(page, "DNI 90000001")).to include("60%", "Documento: registro de acciones", registro.public_id)
+    expect(row(page, "Situación crediticia (BCRA)")).to include("Verificado", "BCRA, Central de Deudores", "SHA-256 abababababababab")
+
+    submission.check_runs.find_by!(check_code: "ownership").update!(outcome: "warn")
+    expect(report.text).to include("La identificación de beneficiarios finales no está verificada.")
+  end
+
+  it "reports a corporate owner's people with their effective share" do
+    submission.update!(tax_id: "30799900021")
+    record_document("30799900021-registro")
+    other = create(:submission, tenant:, tax_id: "30799900072")
+    extraction = label_extraction("30799900072-registro")
+    DocumentFacts.record!(create(:document, :extracted, submission: other, document_type: "registro_acciones", extraction:), other)
+    indirect = report.xpath("//tr[td[contains(., 'indirecto a través de ar.cuit:30799900072')]]").map { it.text.squish }
+
+    expect(indirect).to be_present.and all(match(/(\d+)% del capital · indirecto a través de ar\.cuit:30799900072, [\d,]+% efectivo/))
+  end
+
+  it "leaves out conflicting fields, documents of another company and superseded debts", :aggregate_failures do
     public_fact("entity.registration_number", "1844201")
     public_fact("entity.registration_number", "9999999", source: "ar_igj")
-    body = report
+    record_document("30799900013-acta")
+    completed_check("applicant_authorization", "warn", evidence: [], signals: { "acta" => "mismatch" })
+    public_fact("credit.status", "high_insolvency_risk", source: "ar_bcra_cdeu")
+    public_fact("credit.reported", false, source: "ar_bcra_cdeu")
+    page = report
 
-    expect(body).to include("Datos excluidos porque sus fuentes no coinciden: Número de inscripción")
-    expect(body).not_to include("1844201", "9999999")
+    expect(page.text).to include("Datos excluidos porque sus fuentes no coinciden: Número de inscripción")
+    expect(page.text).not_to include("1844201", "9999999", "JUAN CARLOS PEREYRA", "insolvencia")
+    expect(row(page, "Informada en la Central de Deudores")).to include("No")
   end
 
-  it "answers 409 before a decision and 404 for another tenant", :aggregate_failures do
+  it "answers 409 before a decision and while processing again, and 404 for another tenant", :aggregate_failures do
     undecided = create(:submission, tenant:)
     get "/v1/submissions/#{undecided.public_id}/report", headers: api_headers(tenant)
     assert_response_schema_confirm(409)
     expect(response.parsed_body.dig("error", "code")).to eq("not_decided")
+
+    submission.update!(status: "processing")
+    report
+    expect(response).to have_http_status(:conflict)
 
     report(as: create(:tenant))
     expect(response).to have_http_status(:not_found)
