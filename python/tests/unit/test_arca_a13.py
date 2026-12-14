@@ -2,6 +2,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from fastapi.testclient import TestClient
 from lxml import etree
 
 from legajo.connector_sdk import contract_suite
@@ -91,6 +92,7 @@ PERSONA = (
         "<fechaNacimiento>1975-03-14</fechaNacimiento>",
         "<numeroDocumento>90000001</numeroDocumento><fechaNacimiento>1975-03-14</fechaNacimiento>"
         "<fechaFallecimiento>30/08/2025</fechaFallecimiento>",
+        "<numeroDocumento>90000001</numeroDocumento><fechaNacimiento>1966-02-31T00:00:00-03:00</fechaNacimiento>",
     ],
 )
 def test_incomplete_or_malformed_identities_are_parse_errors(extra: str) -> None:
@@ -111,3 +113,16 @@ def test_an_empty_death_date_is_alive() -> None:
 def test_a_persona_answer_is_not_a_tax_id_list() -> None:
     extra = "<numeroDocumento>90000001</numeroDocumento><fechaNacimiento>1975-03-14</fechaNacimiento>"
     assert _tax_ids(etree.fromstring(PERSONA.format(extra=extra)), ("ar.dni", "90000002"), "sha") is None
+
+
+@pytest.mark.parametrize(("key", "key_type"), [("20900000082", "CUIL"), ("23900000081", "CUIT")])
+def test_the_simulator_keeps_each_key_type(
+    a13: ArcaPadronA13, sim: TestClient, key: str, key_type: str
+) -> None:
+    request = Request(IDENTITY, [("ar.cuil", key)], "t", datetime.now(UTC) + timedelta(seconds=5), "k")
+    sink = MemorySink("test")
+    result = a13.fetch(request, sink)
+    assert result.outcome is Outcome.OK
+    root = etree.fromstring(sink.payloads[result.snapshots[0].sha256])
+    assert root.findtext(".//tipoClave") == key_type
+    assert {f.field: f.value for f in result.facts}["person.birth_date"] == "1966-02-11"
