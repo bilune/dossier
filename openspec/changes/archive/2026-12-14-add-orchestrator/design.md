@@ -72,11 +72,13 @@ timers.
 
 `documents` holds the PDF bytes in Postgres (a prototype substitution for the evidence bucket,
 ADR 0017), the declared type, SHA-256, size, extraction status (`pending`, `extracted`, `rejected`,
-`failed`), the extraction or the intake rejection, and attempt bookkeeping. `DocumentExtractionJob`
-claims a due document, calls `POST /documents/extract` outside any transaction, and applies the
-answer under the submission lock. Transport errors and answers that break
-`contracts/schemas/document_extraction.json` are retried with backoff; the fifth failure marks the
-document `failed`. Extraction runs on upload, so documents are usually extracted before the run.
+`failed`), the validation and the extraction, and attempt bookkeeping. `DocumentExtractionJob` (own
+queue) claims a due document of a running submission, calls `POST /documents/validate` and then
+`POST /documents/extract` outside any transaction under one deadline shorter than the claim lease,
+and applies the answer under the submission lock unless a later claim superseded it. Answers for
+another SHA-256 or type, or that break their schema, are retried with backoff; the fifth failure
+marks the document `failed`. Extraction waits for the run, so expiry findings use the run's date.
+A `type_mismatch` intake warning fails the document check; `unclassified` warns.
 
 ## Invariant checker
 

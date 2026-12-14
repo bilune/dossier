@@ -25,10 +25,10 @@ unknown type or a bad size `422`, any other status `409`. It SHALL honour `Idemp
 
 ### Requirement: Extract uploaded documents
 
-An owner-run job SHALL send each pending document to the document pipeline with its declared type
-and today's date, and store a schema-valid extraction for the same SHA-256 (`extracted`) or the
-intake rejection (`rejected`). Failures SHALL be retried with backoff and the fifth SHALL mark the
-document `failed`. Each application SHALL advance the case.
+Once its submission has started running, an owner-run job SHALL validate each pending document
+with the document pipeline, store a rejection (`rejected`), or extract it with today's date and
+store the validation and the extraction (`extracted`). Only answers for the same SHA-256 and type
+SHALL be trusted; failures are retried with backoff and the fifth marks it `failed`.
 
 #### Scenario: Extraction stored
 
