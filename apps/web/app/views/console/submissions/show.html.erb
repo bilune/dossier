@@ -31,6 +31,7 @@
     <% end %>
     <div class="decision-forms">
       <%= form_with url: console_submission_reviews_path(submission.public_id), class: "form" do |form| %>
+        <%= form.hidden_field :decision_id, value: @case.decision&.id || Review::NO_DECISION, id: "decision_decision_id" %>
         <%= form.label :reason, "Reason", for: "decision_reason" %>
         <%= form.text_area :reason, id: "decision_reason", required: true, maxlength: Review::MAX_REASON_LENGTH, rows: 3,
                            placeholder: "What you checked and why you decided" %>
@@ -42,6 +43,7 @@
       <% if @requestable.any? %>
         <%= form_with url: console_submission_reviews_path(submission.public_id), class: "form" do |form| %>
           <%= form.hidden_field :review_action, value: "request_information" %>
+          <%= form.hidden_field :decision_id, value: @case.decision&.id || Review::NO_DECISION, id: "rfi_decision_id" %>
           <fieldset>
             <legend>Ask the applicant about</legend>
             <% @requestable.each do |check_run| %>

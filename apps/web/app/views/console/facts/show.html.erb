@@ -16,14 +16,18 @@
 <section class="card">
   <h2>Source answer</h2>
   <% if @snapshot %>
-    <p>The raw answer is kept write-once in the evidence store; this fact was parsed from it.</p>
+    <% if @stored %>
+      <p>The raw answer is kept write-once in the evidence store; this fact was parsed from it.</p>
+    <% else %>
+      <p class="muted">This answer was recorded before raw answers were kept, so only its record remains.</p>
+    <% end %>
     <dl class="kv kv-wide">
       <dt>Connector</dt><dd class="mono"><%= @snapshot.connector %> <%= @snapshot.connector_version %></dd>
       <dt>Operation</dt><dd class="mono"><%= @snapshot.operation %></dd>
       <dt>Fetched</dt><dd><%= timestamp(@snapshot.fetched_at) %></dd>
       <dt>Content type</dt><dd><%= @snapshot.content_type %></dd>
       <dt>SHA-256</dt><dd class="mono wrap"><%= @snapshot.sha256 %></dd>
-      <dt>Evidence key</dt><dd class="mono wrap"><%= @snapshot.blob_key %></dd>
+      <% if @stored %><dt>Evidence key</dt><dd class="mono wrap"><%= @snapshot.blob_key %></dd><% end %>
     </dl>
   <% else %>
     <p class="muted">No snapshot is recorded for this fact.</p>

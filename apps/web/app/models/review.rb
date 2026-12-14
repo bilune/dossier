@@ -8,6 +8,7 @@ class Review < ApplicationRecord
   REVIEWABLE = "needs_review".freeze
   MAX_REASON_LENGTH = 2000
   MAX_REVIEWER_LENGTH = 120
+  NO_DECISION = "none".freeze
 
   # Tenants are not readable under the API role, so the foreign key alone guards this reference.
   belongs_to :tenant, optional: true
@@ -19,16 +20,23 @@ class Review < ApplicationRecord
 
   validates :action, inclusion: { in: ACTIONS }
   validates :channel, inclusion: { in: CHANNELS }
-  validates :reason, presence: true, length: { maximum: MAX_REASON_LENGTH }
-  validates :reviewer, presence: true, length: { maximum: MAX_REVIEWER_LENGTH }
+  # Postgres cannot store a null byte in text.
+  validates :reason, presence: true, length: { maximum: MAX_REASON_LENGTH }, format: { without: /\u0000/ }
+  validates :reviewer, presence: true, length: { maximum: MAX_REVIEWER_LENGTH }, format: { without: /\u0000/ }
 
   def readonly? = persisted?
 
+  def self.valid_reviewer?(name) = new(reviewer: name.to_s.strip).tap(&:validate).errors[:reviewer].empty?
+
   # Approves, rejects or requests information for the chosen checks. Refuses a case that is not
-  # waiting for review, and an incomplete action, without changing anything.
-  def self.record!(submission, action:, reason:, reviewer:, channel:, checks: [])
+  # waiting for review, one decided again since the reviewer read it (`decision_id`, when given), and
+  # an incomplete action, without changing anything.
+  def self.record!(submission, action:, reason:, reviewer:, channel:, checks: [], decision_id: nil)
     submission.with_lock do
       raise NotReviewable, "submission is #{submission.status}, not #{REVIEWABLE}" unless submission.status == REVIEWABLE
+      if decision_id && (submission.decisions.order(:created_at).last&.id || NO_DECISION) != decision_id
+        raise NotReviewable, "the case was decided again since you opened it; review it again"
+      end
 
       review = new(tenant_id: submission.tenant_id, submission:, action:, reason: reason.to_s.strip,
                    reviewer: reviewer.to_s.strip, channel:, previous_status: submission.status, created_at: Time.current)
@@ -48,7 +56,7 @@ class Review < ApplicationRecord
   def self.open_rfi!(submission, checks)
     Rfi.open_for_checks!(submission, checks: checks.compact_blank)
     submission.rfis.open.sole
-  rescue Rfi::InvalidRequest => error
+  rescue Rfi::InvalidRequest, Legajo::CountryPack::VersionMismatch => error
     raise Invalid, error.message
   end
   private_class_method :open_rfi!

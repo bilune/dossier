@@ -1,12 +1,15 @@
 module Console
   class SubmissionsController < BaseController
     DEFAULT_STATUS = "needs_review".freeze
-    PAGE_SIZE = 100
+    PAGE_SIZE = 50
 
     def index
       @status = Submission::STATUSES.include?(params[:status]) ? params[:status] : DEFAULT_STATUS
       @counts = Submission.group(:status).count
-      @submissions = Submission.where(status: @status).order(updated_at: :desc).limit(PAGE_SIZE)
+      @page = [ params[:page].to_i, 1 ].max
+      @pages = [ (@counts.fetch(@status, 0).to_f / PAGE_SIZE).ceil, 1 ].max
+      @submissions = Submission.where(status: @status).order(updated_at: :desc, id: :desc)
+                               .offset((@page - 1) * PAGE_SIZE).limit(PAGE_SIZE)
     end
 
     # Under a share lock, so the status, checks and timeline come from one moment.

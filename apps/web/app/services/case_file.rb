@@ -17,8 +17,6 @@ class CaseFile
 
   def history = @history ||= SubmissionHistorySerializer.call(submission)[:data]
 
-  def reviews = @reviews ||= submission.reviews.order(:created_at).to_a
-
   def entity
     return @entity if defined?(@entity)
 
@@ -60,7 +58,12 @@ class CaseFile
     end
   end
 
+  # A derived check can cite documents of other cases of the tenant (a corporate owner's register),
+  # so references are resolved across the tenant scope, not only among this case's uploads.
   def cited_documents
-    @cited_documents ||= documents.index_by(&:public_id)
+    @cited_documents ||= begin
+      ids = check_runs.flat_map(&:evidence_refs).filter_map { Legajo::PublicId.parse(Document.public_id_prefix, it["document_id"].to_s) }
+      Document.without_content.where(id: ids.uniq).index_by(&:public_id)
+    end
   end
 end

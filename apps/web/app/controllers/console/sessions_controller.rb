@@ -7,7 +7,7 @@ module Console
     def create
       key = ApiKey.authenticate(params[:api_key].to_s.strip)
       reviewer = params[:reviewer].to_s.strip
-      unless key && reviewer.present? && reviewer.length <= Review::MAX_REVIEWER_LENGTH
+      unless key && Review.valid_reviewer?(reviewer)
         flash.now[:alert] = "Sign-in failed: check the API key and enter your name."
         return render :new, status: :unprocessable_content
       end

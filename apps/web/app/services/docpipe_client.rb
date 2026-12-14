@@ -6,6 +6,7 @@ require "net/http"
 module DocpipeClient
   EXTRACTION_SCHEMA = Legajo::Contracts.schema("document_extraction")
   VALIDATION_SCHEMA = Legajo::Contracts.schema("document_validation")
+  PAGES_SCHEMA = Legajo::Contracts.schema("document_pages")
   TIMEOUT_SECONDS = 30
   # Net::HTTP's timeouts bound each read; this bounds both calls below the extraction job's lease.
   DEADLINE_SECONDS = 90
@@ -30,8 +31,7 @@ module DocpipeClient
   # answer quickly, so a console page still renders without it.
   def self.page_texts(document)
     body = post("/documents/pages", {}, document.content, Net::HTTPOK, timeout: PAGE_TEXT_TIMEOUT_SECONDS)
-    pages = body&.fetch("pages", nil)
-    pages.to_h { [ it["number"], it["text"] ] } if pages.is_a?(Array) && pages.all? { it["number"].is_a?(Integer) && it["text"].is_a?(String) }
+    body["pages"].to_h { [ it["number"], it["text"] ] } if PAGES_SCHEMA.valid?(body)
   rescue *TRANSPORT_ERRORS
     nil
   end

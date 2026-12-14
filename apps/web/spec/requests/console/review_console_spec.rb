@@ -83,19 +83,65 @@ RSpec.describe "Review console" do
     sign_in
     get "/console/facts/#{fact.id}"
 
-    expect(response).to redirect_to("/console/documents/#{document.public_id}?end=26&fact=#{fact.id}&page=1&start=13")
+    expect(response).to redirect_to("/console/documents/#{document.public_id}?fact=#{fact.id}#cited")
     follow_redirect!
     expect(response.body).to include("<mark id=\"cited\">PAMPA SUR SRL</mark>", "Open PDF at page 1")
+    get "/console/documents/#{document.public_id}?fact=#{fact.id}&page=1&start=0&end=12"
+    expect(response.body).to include("<mark id=\"cited\">PAMPA SUR SRL</mark>")
     get "/console/documents/#{document.public_id}/file"
     expect(response.media_type).to eq("application/pdf")
   end
 
-  it "still shows a document when the pipeline cannot be reached" do
+  it "still shows a document when the pipeline cannot be reached or answers out of contract", :aggregate_failures do
     document = create(:document, :extracted, submission:)
-    stub_request(:post, "http://localhost:8091/documents/pages").to_raise(Errno::ECONNREFUSED)
+    stub_request(:post, "http://localhost:8091/documents/pages").to_raise(Errno::ECONNREFUSED).then
+                                                                .to_return(status: 200, body: { pages: [ nil ] }.to_json)
     sign_in
-    get "/console/documents/#{document.public_id}?page=1&start=0&end=4"
-    expect(response.body).to include("not reachable")
+    2.times do
+      get "/console/documents/#{document.public_id}?page=1&start=0&end=4"
+      expect(response.body).to include("not reachable")
+    end
+  end
+
+  it "asks the pipeline for page text only once a page is chosen" do
+    document = create(:document, :extracted, submission:)
+    sign_in
+    get "/console/documents/#{document.public_id}"
+    expect(response.body).to include("Pick a field")
+  end
+
+  it "cites documents of the tenant's other cases that a derived check relied on" do
+    other = create(:submission, tenant:, tax_id: "30799900072")
+    register = create(:document, :extracted, submission: other, document_type: "registro_acciones")
+    submission.check_runs.find_by!(check_code: "document_dni").update!(evidence_refs: [ { "document_id" => register.public_id } ])
+    sign_in
+    get "/console/submissions/#{submission.public_id}"
+    expect(response.body).to include("/console/documents/#{register.public_id}")
+  end
+
+  it "refuses a decision made on a case that was decided again since it was opened", :aggregate_failures do
+    sign_in
+    stale = submission.decisions.sole.id
+    create(:decision, submission:, created_at: 1.minute.from_now)
+    post "/console/submissions/#{submission.public_id}/reviews", params: { review_action: "approve", reason: "x", decision_id: stale }
+    follow_redirect!
+    expect(response.body).to include("decided again")
+    expect(submission.reload.status).to eq("needs_review")
+  end
+
+  it "pages through long lists of cases", :aggregate_failures do
+    stub_const("Console::SubmissionsController::PAGE_SIZE", 1)
+    first = submission
+    second = review_case(create(:submission, tenant:, tax_id: "30799900021"))
+    sign_in
+    get "/console?status=needs_review&page=2"
+    expect(response.body).to include(first.public_id, "Page 2 of 2", "Newer")
+    expect(response.body).not_to include(second.public_id)
+  end
+
+  it "refuses a reviewer name with a null byte" do
+    sign_in(reviewer: "An\u0000a")
+    expect(response).to have_http_status(:unprocessable_content)
   end
 
   it "shows a connector fact with the snapshot it was parsed from", :aggregate_failures do
@@ -106,6 +152,9 @@ RSpec.describe "Review console" do
                         source: "ar_arca_ci", confidence: 1, observed_at: Time.current, recorded_at: Time.current, snapshot_sha256: sha)
     sign_in
     get "/console/facts/#{fact.id}"
-    expect(response.body).to include("getPersona_v2", sha)
+    expect(response.body).to include("getPersona_v2", sha, "snapshots/#{sha}")
+    SourceSnapshot.where(sha256: sha).update_all(blob_key: "unstored/#{sha}")
+    get "/console/facts/#{fact.id}"
+    expect(response.body).to include("only its record remains")
   end
 end
