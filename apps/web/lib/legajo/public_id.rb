@@ -1,7 +1,7 @@
 module Legajo
   # Typed public IDs: a resource prefix followed by the row's UUID without hyphens.
   module PublicId
-    HEX = /\A\h{32}\z/
+    HEX = /\A[0-9a-f]{32}\z/
 
     def self.generate(prefix, uuid)
       "#{prefix}_#{uuid.delete('-')}"
@@ -12,7 +12,7 @@ module Legajo
       hex = public_id.to_s.delete_prefix("#{prefix}_")
       return unless public_id.to_s.start_with?("#{prefix}_") && hex.match?(HEX)
 
-      hex.downcase.unpack("a8a4a4a4a12").join("-")
+      hex.unpack("a8a4a4a4a12").join("-")
     end
   end
 end

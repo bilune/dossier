@@ -43,6 +43,56 @@ RSpec.describe "/v1/submissions" do
       expect(codes).to eq("country_code" => "required", "tax_id" => "required")
     end
 
+    it "rejects values of the wrong JSON type before coercion" do
+      create_submission(country_code: "ar", tax_id: 30_799_900_013, external_id: true)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      assert_response_schema_confirm(422)
+      codes = response.parsed_body.dig("error", "fields").to_h { |f| [ f["field"], f["code"] ] }
+      expect(codes).to eq("tax_id" => "invalid_type", "external_id" => "invalid_type")
+    end
+
+    it "rejects an external_id with a null byte" do
+      create_submission(country_code: "ar", tax_id: "30799900013", external_id: "a\u0000b")
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body.dig("error", "fields", 0, "field")).to eq("external_id")
+    end
+
+    it "reads attributes only from the JSON body" do
+      post "/v1/submissions?tax_id=20281234561", params: { country_code: "ar", tax_id: "30799900013" }.to_json,
+                                                 headers: headers
+
+      expect(response.parsed_body["tax_id"]).to eq("30799900013")
+    end
+
+    it "rejects a blank Idempotency-Key without writing" do
+      expect { create_submission({ country_code: "ar", tax_id: "30799900013" }, "Idempotency-Key" => " ") }
+        .not_to change(Submission, :count)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      assert_response_schema_confirm(422)
+    end
+
+    it "keeps the stored response, which carries the CUIT, out of the SQL log" do
+      log = StringIO.new
+      original, ActiveRecord::Base.logger = ActiveRecord::Base.logger, ActiveSupport::Logger.new(log)
+      create_submission({ country_code: "ar", tax_id: "30799900013" }, "Idempotency-Key" => "key-1")
+      ActiveRecord::Base.logger = original
+
+      expect(log.string).to include("idempotency_keys")
+      expect(log.string).not_to include("30799900013")
+    end
+
+    it "requires an API key and writes nothing without one" do
+      post "/v1/submissions", params: { country_code: "ar", tax_id: "30799900013" }.to_json,
+                              headers: { "Content-Type" => "application/json", "Idempotency-Key" => "key-1" }
+
+      expect(response).to have_http_status(:unauthorized)
+      assert_response_schema_confirm(401)
+      expect([ Submission.count, IdempotencyKey.count ]).to eq([ 0, 0 ])
+    end
+
     it "replays the original response for a repeated Idempotency-Key" do
       body = { country_code: "ar", tax_id: "30799900013" }
       create_submission(body, "Idempotency-Key" => "key-1")
@@ -101,6 +151,21 @@ RSpec.describe "/v1/submissions" do
 
       get "/v1/submissions/sub_nothex", headers: headers
       expect(response).to have_http_status(:not_found)
+    end
+
+    it "answers 404 for an uppercase variant of an existing ID" do
+      submission = create(:submission, tenant:)
+
+      get "/v1/submissions/sub_#{submission.public_id.delete_prefix('sub_').upcase}", headers: headers
+
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it "requires an API key" do
+      get "/v1/submissions/#{create(:submission).public_id}"
+
+      expect(response).to have_http_status(:unauthorized)
+      assert_response_schema_confirm(401)
     end
   end
 end
