@@ -79,6 +79,33 @@ CREATE TABLE public.check_runs (
 
 
 --
+-- Name: connector_breakers; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.connector_breakers (
+    connector character varying NOT NULL,
+    state character varying DEFAULT 'closed'::character varying NOT NULL,
+    consecutive_failures integer DEFAULT 0 NOT NULL,
+    opened_at timestamp with time zone,
+    updated_at timestamp with time zone NOT NULL,
+    CONSTRAINT connector_breakers_state CHECK (((state)::text = ANY ((ARRAY['closed'::character varying, 'open'::character varying, 'half_open'::character varying])::text[])))
+);
+
+
+--
+-- Name: connector_health; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.connector_health (
+    connector character varying NOT NULL,
+    healthy boolean NOT NULL,
+    latency_ms integer NOT NULL,
+    detail character varying NOT NULL,
+    checked_at timestamp with time zone NOT NULL
+);
+
+
+--
 -- Name: connector_tasks; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -158,6 +185,17 @@ CREATE TABLE public.outbox_events (
     published_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL
+);
+
+
+--
+-- Name: rate_buckets; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.rate_buckets (
+    key character varying NOT NULL,
+    tokens double precision NOT NULL,
+    refilled_at timestamp with time zone NOT NULL
 );
 
 
@@ -794,6 +832,22 @@ ALTER TABLE ONLY public.check_runs
 
 
 --
+-- Name: connector_breakers connector_breakers_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.connector_breakers
+    ADD CONSTRAINT connector_breakers_pkey PRIMARY KEY (connector);
+
+
+--
+-- Name: connector_health connector_health_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.connector_health
+    ADD CONSTRAINT connector_health_pkey PRIMARY KEY (connector);
+
+
+--
 -- Name: connector_tasks connector_tasks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -823,6 +877,14 @@ ALTER TABLE ONLY public.idempotency_keys
 
 ALTER TABLE ONLY public.outbox_events
     ADD CONSTRAINT outbox_events_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: rate_buckets rate_buckets_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.rate_buckets
+    ADD CONSTRAINT rate_buckets_pkey PRIMARY KEY (key);
 
 
 --
@@ -1634,6 +1696,7 @@ ALTER TABLE public.webhook_endpoints ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261214000008'),
 ('20261214000007'),
 ('20261214000006'),
 ('20261214000005'),

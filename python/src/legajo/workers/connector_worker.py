@@ -11,9 +11,10 @@ from psycopg.rows import dict_row
 from pydantic import ValidationError
 from pydantic_core import PydanticSerializationError
 
-from legajo.connector_sdk.contract import Fact, Outcome, Request, Result, ResultScope
+from legajo.connector_sdk.contract import Connector, Fact, Outcome, Request, Result, ResultScope
 from legajo.connector_sdk.memory_sink import MemorySink
 from legajo.connector_sdk.registry import Registry
+from legajo.connector_sdk.resilience import Guard
 from legajo.contracts.connector_result import ConnectorResult
 from legajo.contracts.connector_result import Fact as ContractFact
 from legajo.contracts.connector_result import Snapshot as ContractSnapshot
@@ -36,7 +37,7 @@ WHERE id = %s
 tracer = trace.get_tracer("legajo.workers")
 
 
-def run_once(conn: psycopg.Connection[Any], registry: Registry) -> bool:
+def run_once(conn: psycopg.Connection[Any], registry: Registry, guard: Guard) -> bool:
     """Claim and run one task; return False when none is pending. A task that cannot run (no
     connector, malformed payload, deadline passed) is completed with a classified outcome, so it
     never blocks the queue."""
@@ -57,7 +58,6 @@ def run_once(conn: psycopg.Connection[Any], registry: Registry) -> bool:
             elif deadline <= datetime.now(UTC):
                 result = Result(Outcome.UNAVAILABLE, error_detail="deadline_exceeded")
             else:
-                connector = connectors[0]
                 request = Request(
                     capability=task.capability,
                     identifiers=[(i.root[0].root, i.root[1].root) for i in task.identifiers],
@@ -66,8 +66,8 @@ def run_once(conn: psycopg.Connection[Any], registry: Registry) -> bool:
                     idempotency_key=row["idempotency_key"],
                     trace_context=carrier,
                 )
+                connector, result = execute(guard, connectors, request)
                 name, scope = connector.manifest.name, connector.manifest.result_scope
-                result = connector.fetch(request, MemorySink(connector.manifest.version))
             try:
                 payload = serialize(result, scope).model_dump_json()
             except ValidationError, PydanticSerializationError:
@@ -76,6 +76,12 @@ def run_once(conn: psycopg.Connection[Any], registry: Registry) -> bool:
             span.set_attribute("legajo.outcome", result.outcome.value)
         cursor.execute(COMPLETE, (name, result.outcome.value, payload, row["id"]))
     return True
+
+
+def execute(guard: Guard, connectors: list[Connector], request: Request) -> tuple[Connector, Result]:
+    """Run the request on the first connector whose breaker lets it through, in registry order."""
+    connector = next((c for c in connectors if not guard.is_open(c)), connectors[0])
+    return connector, guard.call(connector, request, MemorySink(connector.manifest.version))
 
 
 def _task(row: dict[str, Any]) -> ConnectorTask | None:

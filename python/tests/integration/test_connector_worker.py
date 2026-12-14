@@ -13,7 +13,9 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from psycopg.conninfo import make_conninfo
 
 from legajo.connector_sdk.contract import Fact, Outcome, RawSink, Request, Result
+from legajo.connector_sdk.pg_state import PostgresState
 from legajo.connector_sdk.registry import Registry
+from legajo.connector_sdk.resilience import Guard
 from legajo.connectors.system_echo import SystemEcho
 from legajo.contracts.connector_result import ConnectorResult
 from legajo.workers import connector_worker
@@ -38,6 +40,14 @@ def conn() -> Iterator[psycopg.Connection[Any]]:
         yield connection
         connection.execute("DELETE FROM connector_tasks")
         connection.execute("DELETE FROM tenants WHERE name = 'worker-test'")
+
+
+@pytest.fixture
+def guard() -> Iterator[Guard]:
+    with psycopg.connect(TEST_DATABASE, autocommit=True) as state_conn:
+        state_conn.execute("DELETE FROM connector_breakers")
+        state_conn.execute("DELETE FROM rate_buckets")
+        yield Guard(PostgresState(state_conn))
 
 
 def enqueue(
@@ -71,11 +81,11 @@ def outcomes(conn: psycopg.Connection[Any]) -> list[tuple[Any, ...]]:
     return conn.execute(query).fetchall()
 
 
-def test_claims_runs_and_completes_a_pending_task(conn: psycopg.Connection[Any]) -> None:
+def test_claims_runs_and_completes_a_pending_task(conn: psycopg.Connection[Any], guard: Guard) -> None:
     enqueue(conn, "system.echo", [["system.text", "hello"]])
 
-    assert run_once(conn, Registry([SystemEcho()]))
-    assert not run_once(conn, Registry([SystemEcho()]))
+    assert run_once(conn, Registry([SystemEcho()]), guard)
+    assert not run_once(conn, Registry([SystemEcho()]), guard)
 
     assert outcomes(conn) == [("system.echo", "done", "ok", "system_echo", 1)]
     result = conn.execute("SELECT result FROM connector_tasks").fetchone()
@@ -83,13 +93,15 @@ def test_claims_runs_and_completes_a_pending_task(conn: psycopg.Connection[Any])
     assert result[0]["facts"][0]["value"] == "hello"
 
 
-def test_tasks_that_cannot_run_are_classified_and_do_not_block(conn: psycopg.Connection[Any]) -> None:
+def test_tasks_that_cannot_run_are_classified_and_do_not_block(
+    conn: psycopg.Connection[Any], guard: Guard
+) -> None:
     enqueue(conn, "unknown.capability", [["system.text", "x"]])
     enqueue(conn, "system.echo", {"system.text": "not a list of pairs"})
     enqueue(conn, "system.echo", [["system.text", "late"]], deadline="-1 second")
     enqueue(conn, "system.echo", [["system.text", "hello"]])
 
-    while run_once(conn, Registry([SystemEcho()])):
+    while run_once(conn, Registry([SystemEcho()]), guard):
         pass
 
     assert outcomes(conn) == [
@@ -100,23 +112,25 @@ def test_tasks_that_cannot_run_are_classified_and_do_not_block(conn: psycopg.Con
     ]
 
 
-def test_the_worker_span_continues_the_trace_written_by_rails(conn: psycopg.Connection[Any]) -> None:
+def test_the_worker_span_continues_the_trace_written_by_rails(
+    conn: psycopg.Connection[Any], guard: Guard
+) -> None:
     exporter = InMemorySpanExporter()
     provider = TracerProvider()
     provider.add_span_processor(SimpleSpanProcessor(exporter))
     enqueue(conn, "system.echo", [["system.text", "hello"]])
 
     with patch.object(connector_worker, "tracer", provider.get_tracer("test")):
-        run_once(conn, Registry([SystemEcho()]))
+        run_once(conn, Registry([SystemEcho()]), guard)
 
     (span,) = exporter.get_finished_spans()
     assert span.context is not None
     assert f"{span.context.trace_id:032x}" == TRACEPARENT.split("-")[1]
 
 
-def test_the_result_follows_its_contract(conn: psycopg.Connection[Any]) -> None:
+def test_the_result_follows_its_contract(conn: psycopg.Connection[Any], guard: Guard) -> None:
     enqueue(conn, "system.echo", [["system.text", "hello"]])
-    run_once(conn, Registry([SystemEcho()]))
+    run_once(conn, Registry([SystemEcho()]), guard)
 
     row = conn.execute("SELECT result FROM connector_tasks").fetchone()
     assert row
@@ -133,13 +147,13 @@ class BrokenEcho(SystemEcho):
 
 
 def test_a_result_that_breaks_its_contract_is_classified_and_does_not_block(
-    conn: psycopg.Connection[Any],
+    conn: psycopg.Connection[Any], guard: Guard
 ) -> None:
     enqueue(conn, "system.echo", [["system.text", "bad digest"]])
     enqueue(conn, "system.echo", [["system.text", "bad bytes"]])
-    assert run_once(conn, Registry([BrokenEcho()]))
-    assert run_once(conn, Registry([BrokenEcho()]))
+    assert run_once(conn, Registry([BrokenEcho()]), guard)
+    assert run_once(conn, Registry([BrokenEcho()]), guard)
     enqueue(conn, "system.echo", [["system.text", "hello"]])
-    assert run_once(conn, Registry([SystemEcho()]))
+    assert run_once(conn, Registry([SystemEcho()]), guard)
 
     assert [row[2] for row in outcomes(conn)] == ["parse_error", "parse_error", "ok"]

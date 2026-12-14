@@ -7,7 +7,7 @@ pipeline, in one `legajo` package. Root conventions in [../AGENTS.md](../AGENTS.
 
 | Path | Contents |
 |---|---|
-| `src/legajo/connector_sdk/` | Connector contract, registry, memory sink, contract suite |
+| `src/legajo/connector_sdk/` | Connector contract, registry, resilience guard and its Postgres state, memory sink, contract suite |
 | `src/legajo/connectors/` | One module or package per source (`system_echo`, `ar_arca_ci`) |
 | `src/legajo/sim/` | Source simulator (FastAPI) and its synthetic dataset; never imported by production code |
 | `src/legajo/workers/` | Connector worker claiming `connector_tasks` |
@@ -25,5 +25,6 @@ From the repository root: `make sim` (simulator on :8090, creates the developmen
 ## Conventions
 
 - A new connector implements `Connector`, declares golden records and passes `contract_suite`
-  against the simulator.
+  (golden records, outcomes and `check_guard`) against the simulator.
+- Connectors never retry, cache or break circuits: the worker calls them through `Guard`.
 - Import boundaries are checked by import-linter (`[tool.importlinter]` in `pyproject.toml`).

@@ -5,7 +5,9 @@ import psycopg
 
 from legajo.common import logging, telemetry
 from legajo.common.settings import settings
+from legajo.connector_sdk.pg_state import PostgresState
 from legajo.connector_sdk.registry import Registry
+from legajo.connector_sdk.resilience import Guard
 from legajo.connectors.ar_arca_ci.connector import ArcaConstancia
 from legajo.connectors.ar_arca_ci.credentials import Credentials
 from legajo.connectors.ar_arca_ci.wsaa import WsaaClient
@@ -13,6 +15,7 @@ from legajo.connectors.system_echo import SystemEcho
 from legajo.workers.connector_worker import run_once
 
 IDLE_SECONDS = 1.0
+PROBE_SECONDS = 60.0
 
 
 def build_registry(http: httpx.Client) -> Registry:
@@ -26,10 +29,19 @@ def main() -> None:
     config = settings()
     logging.configure()
     telemetry.configure("legajo-worker", config.otel_endpoint)
-    with httpx.Client(timeout=10) as http, psycopg.connect(config.database_url, autocommit=True) as conn:
-        registry = build_registry(http)
+    with (
+        httpx.Client(timeout=10) as http,
+        psycopg.connect(config.database_url, autocommit=True) as conn,
+        psycopg.connect(config.database_url, autocommit=True) as state_conn,
+    ):
+        registry, guard = build_registry(http), Guard(PostgresState(state_conn))
+        next_probe = 0.0
         while True:
-            if not run_once(conn, registry):
+            if time.monotonic() >= next_probe:
+                for connector in registry.all():
+                    guard.probe(connector)
+                next_probe = time.monotonic() + PROBE_SECONDS
+            if not run_once(conn, registry, guard):
                 time.sleep(IDLE_SECONDS)
 
 
