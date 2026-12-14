@@ -5,9 +5,7 @@
 A mirror refresh SHALL store the downloaded file in the evidence store, load its records under a new
 load and move the source's current-load pointer to it in one transaction. A refresh that fails at
 any step SHALL record the load as failed and leave the current load and its records untouched.
-A list with no records, or with fewer than half the records of the current load, SHALL be refused
-as a failed refresh. Refreshes of one source SHALL not overlap. Lookups SHALL read only the current
-load, within the task deadline, and SHALL NOT be reused from earlier task results.
+Lookups SHALL read only the current load.
 
 #### Scenario: Failed refresh
 
@@ -18,6 +16,26 @@ load, within the task deadline, and SHALL NOT be reused from earlier task result
 
 - **WHEN** a refresh succeeds
 - **THEN** lookups answer from the new load and its file is in the evidence store
+
+### Requirement: Mirror refreshes refuse suspicious lists and never overlap
+
+A refresh SHALL fail when the new list has no records or fewer than half the records of the current
+load. Two refreshes of one source SHALL NOT run at the same time.
+
+#### Scenario: Emptied list
+
+- **WHEN** a download parses to no records while the current load has some
+- **THEN** the refresh fails and lookups keep answering from the current load
+
+### Requirement: Mirror lookups stay within the deadline and are not reused
+
+Mirror lookups SHALL read within the task deadline, answering `unavailable` with
+`deadline_exceeded` when it runs out, and SHALL NOT be answered from earlier task results.
+
+#### Scenario: Expired deadline
+
+- **WHEN** a mirror lookup starts after its deadline
+- **THEN** it answers `unavailable` with `deadline_exceeded`
 
 ### Requirement: Mirror answers cite the list file
 
