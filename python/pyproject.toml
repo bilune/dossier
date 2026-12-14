@@ -24,6 +24,7 @@ legajo-docpipe = "legajo.docpipe.__main__:main"
 
 [dependency-groups]
 dev = [
+  "datamodel-code-generator>=0.111.0",
   "import-linter>=2.5",
   "lxml-stubs>=0.5",
   "pyright>=1.1.400",

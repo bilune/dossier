@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://legajo.test/schemas/connector_result.json",
+  "title": "ConnectorResult",
+  "description": "What a connector worker writes to connector_tasks.result; the outcome is its own column.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["scope", "facts", "snapshots", "error_detail"],
+  "properties": {
+    "scope": {
+      "description": "Scope of the facts (ADR 0003): public source data or data of the requesting tenant.",
+      "enum": ["public", "tenant"]
+    },
+    "facts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Fact" }
+    },
+    "snapshots": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Snapshot" }
+    },
+    "error_detail": {
+      "description": "Classified failure detail; never contains the requested identifier.",
+      "type": ["string", "null"]
+    }
+  },
+  "$defs": {
+    "Fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subject", "field", "value", "snapshot_sha256", "country_ext", "confidence"],
+      "properties": {
+        "subject": {
+          "type": "array",
+          "prefixItems": [{ "type": "string", "minLength": 1 }, { "type": "string", "minLength": 1 }],
+          "items": false,
+          "minItems": 2
+        },
+        "field": {
+          "type": "string",
+          "examples": ["entity.status"]
+        },
+        "value": {
+          "description": "Any JSON value; datetimes are ISO 8601 strings."
+        },
+        "snapshot_sha256": {
+          "type": ["string", "null"],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "country_ext": {
+          "type": "object"
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      }
+    },
+    "Snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "operation", "content_type", "fetched_at", "connector_version"],
+      "properties": {
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "operation": { "type": "string" },
+        "content_type": { "type": "string" },
+        "fetched_at": { "type": "string", "format": "date-time" },
+        "connector_version": { "type": "string" }
+      }
+    }
+  }
+}

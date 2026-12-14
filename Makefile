@@ -30,7 +30,7 @@ bootstrap: ## Install pinned tools, git hooks, Ruby gems and the Python environm
 ##@ Quality
 
 .PHONY: check-fast
-check-fast: lint-scripts test-scripts forbidden-terms docs-check spec-check lint-py test-py ## Fast checks to run after every change (target: under 60 s)
+check-fast: lint-scripts test-scripts forbidden-terms docs-check spec-check contracts-check lint-py test-py ## Fast checks to run after every change (target: under 60 s)
 
 .PHONY: check
 check: check-fast lint-ruby test-ruby test-py-integration ## Full local gate to run before opening a PR (needs make up)
@@ -108,6 +108,29 @@ test-ruby: ## Rebuild the test database from migrations, check the committed dum
 .PHONY: lint-ruby
 lint-ruby: ## RuboCop, Brakeman and bundler-audit for apps/web
 	cd apps/web && bundle exec rubocop && bundle exec brakeman -q --no-pager && bundle exec bundler-audit check
+
+##@ Contracts
+
+# Pydantic models generated from contracts/schemas (ADR 0012), formatted like the rest of python/.
+CODEGEN = datamodel-codegen --input ../contracts/schemas --input-file-type jsonschema \
+  --output-model-type pydantic_v2.BaseModel --target-python-version 3.14 --use-annotated \
+  --field-constraints --use-standard-collections --use-union-operator --use-title-as-name \
+  --enum-field-as-literal all --disable-timestamp --no-formatters
+
+.PHONY: contracts
+contracts: ## Regenerate the Python models from contracts/schemas
+	$(PY) $(CODEGEN) --output src/legajo/contracts
+	$(PY) ruff format --quiet src/legajo/contracts
+	$(PY) ruff check --quiet --fix src/legajo/contracts
+
+.PHONY: contracts-check
+contracts-check: ## Fail when the generated Python models differ from contracts/schemas
+	rm -rf tmp/contracts && mkdir -p tmp
+	$(PY) $(CODEGEN) --output ../tmp/contracts
+	$(PY) ruff format --quiet --no-cache --config pyproject.toml ../tmp/contracts
+	$(PY) ruff check --quiet --no-cache --config pyproject.toml --fix ../tmp/contracts
+	diff -ru --exclude=__pycache__ python/src/legajo/contracts tmp/contracts || \
+	  { echo "python/src/legajo/contracts is stale: run make contracts and commit the result"; exit 1; }
 
 ##@ Python
 

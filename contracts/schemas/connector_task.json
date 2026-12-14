@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://legajo.test/schemas/connector_task.json",
+  "title": "ConnectorTask",
+  "description": "What the control plane asks a connector worker to do; written by Rails to connector_tasks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["capability", "country", "identifiers", "trace_context"],
+  "properties": {
+    "capability": {
+      "type": "string",
+      "pattern": "^[a-z_]+\\.[a-z_]+$",
+      "examples": ["entity.tax_status"]
+    },
+    "country": {
+      "type": "string",
+      "pattern": "^[a-z]{2}$"
+    },
+    "identifiers": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/Identifier" }
+    },
+    "trace_context": {
+      "description": "W3C trace context carrier (traceparent, tracestate).",
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    }
+  },
+  "$defs": {
+    "Identifier": {
+      "description": "A [scheme, value] pair, for example [\"ar.cuit\", \"30799900013\"].",
+      "type": "array",
+      "prefixItems": [{ "type": "string", "minLength": 1 }, { "type": "string", "minLength": 1 }],
+      "items": false,
+      "minItems": 2
+    }
+  }
+}
