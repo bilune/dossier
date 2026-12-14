@@ -14,11 +14,12 @@ PDF417 = zxingcpp.BarcodeFormats(zxingcpp.BarcodeFormat.PDF417)
 
 
 def read_dni_barcode(data: bytes) -> DniBarcode | None:
-    """The first DNI front payload among the images the document paints, or None when none reads.
-    An image that cannot be decoded is skipped: the barcode is then reported unreadable."""
+    """The first DNI front payload among the images the document paints, each decoded once, or None
+    when none reads. An image that cannot be decoded is skipped."""
     for page in PdfReader(io.BytesIO(data)).pages:
-        for painted in painted_images(page):
-            if painted.key is not None and (image := _image(page, painted.key)) is not None:
+        keys = dict.fromkeys(p.key for p in painted_images(page) if p.key is not None)
+        for key in keys:
+            if (image := _image(page, key)) is not None:
                 for result in zxingcpp.read_barcodes(image, formats=PDF417):  # pyright: ignore[reportUnknownMemberType]
                     if barcode := DniBarcode.decode(result.text):
                         return barcode

@@ -34,7 +34,10 @@ MONTHS = {
 SLASH_DATE = re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b")
 # "14 de marzo de 2025", "14 MAR 2025" and the deed style "14 dias del mes de marzo de 2025".
 WORD_DATE = re.compile(r"\b(\d{1,2})\s+(?:dias del mes\s+)?(?:de\s+)?([a-z]+)\s+(?:de\s+)?(\d{4})\b")
-NUMBER = re.compile(r"(?<![\d.,])(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?(?![\d.,]\d)")
+# A numeric token is taken whole and read only when it is written the Argentine way; "1234.56"
+# is no amount at all, never the prefix "123".
+NUMERIC_TOKEN = re.compile(r"\d[\d.,]*\d|\d")
+ARGENTINE_NUMBER = re.compile(r"(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?")
 # An identifier as printed: digits, possibly grouped by dots or hyphens (90.000.001, 30-79990001-3).
 IDENTIFIER = re.compile(r"(?<![\d.\-])\d+(?:[.\-]\d+)*(?![\d.\-]*\d)")
 MAX_DIGITS = 18
@@ -79,7 +82,8 @@ def _date(year: int, month: int, day: int) -> list[date]:
 def numbers(text: str) -> list[Decimal]:
     """Whole numbers written the Argentine way: dots group thousands, a comma marks decimals. Exact,
     and bounded so a run of digits cannot pose as an amount."""
-    found = (n.replace(".", "").replace(",", ".") for n in NUMBER.findall(text))
+    tokens = (t for t in NUMERIC_TOKEN.findall(text) if ARGENTINE_NUMBER.fullmatch(t))
+    found = (t.replace(".", "").replace(",", ".") for t in tokens)
     return [Decimal(n) for n in found if len(n) <= MAX_DIGITS]
 
 
@@ -134,7 +138,7 @@ def well_formed(kind: Kind, value: object) -> bool:
         case "cuit" | "digits":
             return isinstance(value, str) and value.isdigit()
         case "legal_form":
-            return value in LEGAL_FORMS
+            return isinstance(value, str) and value in LEGAL_FORMS
         case "text":
             return isinstance(value, str) and bool(value.strip())
 

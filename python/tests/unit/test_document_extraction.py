@@ -8,19 +8,22 @@ from typing import Any, cast
 
 import httpx
 import pytest
+import zxingcpp
 from fastapi.testclient import TestClient
 from fpdf import FPDF
+from PIL import Image
 from pypdf import PageObject, PdfReader, PdfWriter
 from pypdf.generic import DictionaryObject, StreamObject
 
 from legajo.common.dni import DniBarcode
 from legajo.contracts.document_extraction import DocumentExtraction, ExtractedField
 from legajo.docpipe.app import create_app
+from legajo.docpipe.barcode import read_dni_barcode
 from legajo.docpipe.extract import extract
 from legajo.docpipe.fake_models import RESPONDERS
 from legajo.docpipe.intake import readable
 from legajo.docpipe.schemas import SCHEMAS
-from legajo.docpipe.values import fold, supports
+from legajo.docpipe.values import fold, integers, supports
 from legajo.llm.fake import FakeProvider
 from legajo.synth.render import Sheet
 
@@ -273,9 +276,84 @@ def test_every_schema_field_is_answered_and_its_span_states_the_value() -> None:
 
 
 def test_types_without_a_schema_are_refused() -> None:
-    client = TestClient(create_app(FAKE))
+    app = create_app(FAKE)
+    client = TestClient(app)
     document = (SYNTHETIC / "documents" / "30799900013-registro.pdf").read_bytes()
     response = httpx.Client.post(
         client, "/documents/extract", params={"document_type": "registro_acciones"}, content=document
     )
     assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["query", "document_type"]
+    rejected = app.openapi()["paths"]["/documents/extract"]["post"]["responses"]["422"]
+    schemas = rejected["content"]["application/json"]["schema"]["oneOf"]
+    components = app.openapi()["components"]["schemas"]
+    assert all(s["$ref"].rsplit("/", 1)[1] in components for s in schemas)
+
+
+def barcode_pixels() -> tuple[int, int, bytes]:
+    image = zxingcpp.create_barcode(BARCODE.encode(), zxingcpp.BarcodeFormat.PDF417).to_image(scale=3)  # pyright: ignore[reportUnknownMemberType]
+    gray = Image.fromarray(image).convert("L")
+    return gray.width, gray.height, gray.tobytes().hex().upper().encode() + b">"
+
+
+def raw_pdf(resources: bytes, content: bytes, *objects: bytes) -> bytes:
+    """A one-page PDF: 1 catalog, 2 pages, 3 the page with `resources`, 4 its content, `objects` from 5."""
+    bodies = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources %s >>" % resources,
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(content), content),
+        *objects,
+    ]
+    out = bytearray(b"%PDF-1.7\n")
+    offsets: list[int] = []
+    for number, body in enumerate(bodies, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(bodies) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(bodies) + 1, xref)
+    return bytes(out)
+
+
+def test_an_inline_barcode_is_read() -> None:
+    width, height, hex_data = barcode_pixels()
+    inline = b"q 400 0 0 120 50 500 cm BI /W %d /H %d /CS /G /BPC 8 /F /AHx ID %s EI Q" % (
+        width,
+        height,
+        hex_data,
+    )
+    assert read_dni_barcode(raw_pdf(b"<< >>", inline)) == BARCODE
+
+
+def test_a_barcode_drawn_by_a_form_without_resources_is_read() -> None:
+    width, height, hex_data = barcode_pixels()
+    image = b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray " % (
+        width,
+        height,
+    )
+    image += b"/BitsPerComponent 8 /Filter /ASCIIHexDecode /Length %d >>\nstream\n%s\nendstream" % (
+        len(hex_data),
+        hex_data,
+    )
+    form = b"<< /Type /XObject /Subtype /Form /BBox [0 0 595 842] /Length 30 >>\nstream\n"
+    form += b"q 400 0 0 120 50 500 cm /I1 Do Q\nendstream"
+    document = raw_pdf(b"<< /XObject << /F1 5 0 R /I1 6 0 R >> >>", b"/F1 Do", form, image)
+    assert read_dni_barcode(document) == BARCODE
+
+
+def test_amounts_in_other_notations_are_not_read() -> None:
+    text = (
+        "ESTATUTO SOCIAL. El capital social es de $ 1234.56, representado por 10 acciones de valor nominal "
+        "$ 10 cada una."
+    )
+    assert run(text_pdf(text), "estatuto").fields["capital_amount"].status == "absent"
+    assert integers("$ 1234.56 y $ 2.000,50") == []
+
+
+def test_a_malformed_answer_is_rejected_not_raised() -> None:
+    data = (SYNTHETIC / "documents" / "30799900021-estatuto.pdf").read_bytes()
+    answer: dict[str, Any] = {"legal_form": {"value": [], "page": 1, "quote": "S.A."}}
+    field = run(data, "estatuto", answering(answer)).fields["legal_form"]
+    assert (field.status, field.reason) == ("rejected", "invalid_value")
