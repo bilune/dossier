@@ -413,6 +413,27 @@ CREATE TABLE public.resolution_proposals (
 
 
 --
+-- Name: reviews; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.reviews (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    submission_id uuid NOT NULL,
+    rfi_id uuid,
+    action character varying NOT NULL,
+    reason text NOT NULL,
+    reviewer character varying NOT NULL,
+    channel character varying NOT NULL,
+    previous_status character varying NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT reviews_action CHECK (((action)::text = ANY ((ARRAY['approve'::character varying, 'reject'::character varying, 'request_information'::character varying])::text[]))),
+    CONSTRAINT reviews_attributed CHECK (((length(btrim(reason)) > 0) AND (length(btrim((reviewer)::text)) > 0))),
+    CONSTRAINT reviews_channel CHECK (((channel)::text = ANY ((ARRAY['console'::character varying, 'api'::character varying])::text[])))
+);
+
+
+--
 -- Name: rfis; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -1227,6 +1248,14 @@ ALTER TABLE ONLY public.resolution_proposals
 
 
 --
+-- Name: reviews reviews_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reviews
+    ADD CONSTRAINT reviews_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: rfis rfis_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1632,6 +1661,13 @@ CREATE INDEX index_resolution_proposals_on_person_id ON public.resolution_propos
 
 
 --
+-- Name: index_reviews_on_submission_id_and_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_reviews_on_submission_id_and_created_at ON public.reviews USING btree (submission_id, created_at);
+
+
+--
 -- Name: index_rfis_on_expires_at; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1955,6 +1991,22 @@ ALTER TABLE ONLY public.relationships
 
 ALTER TABLE ONLY public.relationships
     ADD CONSTRAINT fk_rails_0e33db3c74 FOREIGN KEY (tenant_id) REFERENCES public.tenants(id);
+
+
+--
+-- Name: reviews fk_rails_0f6617841d; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reviews
+    ADD CONSTRAINT fk_rails_0f6617841d FOREIGN KEY (rfi_id) REFERENCES public.rfis(id);
+
+
+--
+-- Name: reviews fk_rails_14fb92adf0; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.reviews
+    ADD CONSTRAINT fk_rails_14fb92adf0 FOREIGN KEY (tenant_id, submission_id) REFERENCES public.submissions(tenant_id, id);
 
 
 --
@@ -2332,6 +2384,12 @@ ALTER TABLE public.relationships ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.resolution_proposals ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: reviews; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.reviews ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: rfis; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -2386,6 +2444,13 @@ CREATE POLICY tenant_isolation ON public.outbox_events TO legajo_api USING (((te
 
 
 --
+-- Name: reviews tenant_isolation; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY tenant_isolation ON public.reviews TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+
+
+--
 -- Name: rfis tenant_isolation; Type: POLICY; Schema: public; Owner: -
 --
 
@@ -2432,6 +2497,7 @@ ALTER TABLE public.webhook_endpoints ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261214000018'),
 ('20261214000017'),
 ('20261214000016'),
 ('20261214000015'),

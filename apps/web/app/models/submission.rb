@@ -24,6 +24,7 @@ class Submission < ApplicationRecord
   has_many :documents, dependent: :restrict_with_exception
   has_many :rfis, dependent: :restrict_with_exception
   has_many :decisions, dependent: :restrict_with_exception
+  has_many :reviews, dependent: :restrict_with_exception
 
   class IllegalTransition < StandardError; end
 

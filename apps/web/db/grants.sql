@@ -17,6 +17,11 @@ GRANT UPDATE (superseded_at, updated_at) ON documents TO legajo_api;
 GRANT SELECT, INSERT ON decisions TO legajo_api;
 -- Answering an RFI happens in the request; a run decided there can open one.
 GRANT SELECT, INSERT, UPDATE ON rfis TO legajo_api;
+-- Reviewer decisions are recorded in the request (console or API) and never changed.
+GRANT SELECT, INSERT ON reviews TO legajo_api;
+-- Snapshot records (connector, operation, fetch time, digest; never the content) back the facts a
+-- console page cites.
+GRANT SELECT ON source_snapshots TO legajo_api;
 -- Facts are written by owner-run jobs only; the API reads public facts and its own tenant's.
 GRANT SELECT ON facts TO legajo_api;
 -- Resolution is written by owner-run jobs. Nodes are keys only; identifiers, relationships and

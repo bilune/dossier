@@ -9,6 +9,7 @@ Rails.application.routes.draw do
       resources :documents, only: :create
       resources :checks, only: :index
       resources :rfi_responses, only: :create
+      resource :status, only: :update
     end
     # Identifiers such as ar.cuit:30799900013 hold dots, which are not formats here.
     resources :entities, only: :show, constraints: { id: %r{[^/]+} } do
@@ -23,6 +24,20 @@ Rails.application.routes.draw do
     end
     resources :webhook_endpoints, only: :create
     post "events/:id/replay", to: "events#replay", as: :event_replay
+  end
+
+  namespace :console do
+    root "submissions#index"
+    get "sign_in", to: "sessions#new"
+    post "sign_in", to: "sessions#create"
+    delete "sign_out", to: "sessions#destroy"
+    resources :submissions, only: %i[index show] do
+      resources :reviews, only: :create
+    end
+    resources :facts, only: :show
+    resources :documents, only: :show do
+      get :file, on: :member
+    end
   end
 
   mount MissionControl::Jobs::Engine, at: "/jobs"
