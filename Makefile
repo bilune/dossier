@@ -22,7 +22,7 @@ bootstrap: ## Install pinned tools and git hooks (idempotent)
 ##@ Quality
 
 .PHONY: check-fast
-check-fast: lint-scripts test-scripts forbidden-terms docs-check ## Fast checks to run after every change (target: under 60 s)
+check-fast: lint-scripts test-scripts forbidden-terms docs-check spec-check ## Fast checks to run after every change (target: under 60 s)
 
 .PHONY: check
 check: check-fast ## Full local gate to run before opening a PR
@@ -57,6 +57,10 @@ docs-check: ## Lint Markdown, check links, ADR records and index, and what AGENT
 	python3 scripts/check_docs.py
 	markdownlint-cli2
 
+.PHONY: spec-check
+spec-check: ## Validate every OpenSpec spec and change in strict mode
+	openspec validate --all --strict --no-interactive
+
 ##@ Decisions
 
 .PHONY: adr-new
@@ -81,6 +85,12 @@ pr: ## Open a PR after the gates pass: make pr TITLE="type(scope): subject" BODY
 .PHONY: merge
 merge: ## Re-check every gate and rebase-merge this branch's PR
 	scripts/merge.sh
+
+.PHONY: spec-archive
+spec-archive: ## Archive a finished OpenSpec change and sync its issue: make spec-archive NAME=change-name
+	@test -n "$(NAME)" || { echo 'usage: make spec-archive NAME=change-name' >&2; exit 2; }
+	openspec archive "$(NAME)" -y
+	python3 scripts/sync_tasks.py openspec/changes/archive/*-"$(NAME)"
 
 .PHONY: sync-tasks
 sync-tasks: ## Mirror this branch's OpenSpec tasks.md into the linked issues (DRY_RUN=1 to preview)
