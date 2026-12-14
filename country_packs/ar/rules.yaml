@@ -4,7 +4,8 @@
 #
 # Connector conditions: `input` (capability), `outcome` (one or a list), `field` with `is` (the
 # field's single distinct value), `above` (any integer value, or `ext` country extension, above it)
-# or alone (any value). Document conditions: `document` (missing, failed, rejected), `warning` or
+# or alone (any value). Derived checks may also match `signal` with `is` (equal to the value) or alone
+# (present and not empty or false). Document conditions: `document` (missing, failed, rejected), `warning` or
 # `finding` (a code, a list or `any`); a reason of `{matched}` names the code that matched.
 version: ar/rules@0.1
 
@@ -40,6 +41,21 @@ checks:
         then: [warn, credit_situation]
       - when: { input: credit.rejected_checks, field: credit.rejected_checks_unpaid, above: 0 }
         then: [warn, rejected_checks_unpaid]
+      - then: [pass]
+  ownership:
+    rules:
+      - when: { signal: register, is: missing }
+        then: [warn, register_missing]
+      - when: { signal: foreign_owners }
+        then: [warn, foreign_owner]
+      - when: { signal: incomplete_holders }
+        then: [warn, ownership_chain_incomplete]
+      - when: { signal: natural_person_identified, is: false }
+        then: [fail, beneficial_owner_unidentified]
+      - when: { signal: declaration, is: missing }
+        then: [warn, bo_declaration_missing]
+      - when: { signal: declaration_matches, is: false }
+        then: [warn, bo_declaration_mismatch]
       - then: [pass]
 
 documents:

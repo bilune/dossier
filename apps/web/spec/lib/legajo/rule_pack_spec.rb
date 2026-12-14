@@ -133,6 +133,19 @@ RSpec.describe Legajo::RulePack do
       expect([ true, false ].map { decide(gaps, rfi_allowed: it).outcome }).to eq(%w[pending_rfi needs_review])
     end
 
+    it "requests the share register for an ownership gap" do
+      item = pack.rfi_item("ownership", "bo_declaration_mismatch")
+      expect(item).to include("code" => "rfi.bo_declaration_mismatch", "check" => "ownership", "document_type" => "registro_acciones")
+    end
+
+    it "matches derived signals by value or by presence" do
+      signals = { "register" => "extracted", "foreign_owners" => [], "incomplete_holders" => [], "natural_person_identified" => true,
+                  "declaration" => "present", "declaration_matches" => true }
+      derived = ->(changes) { { "kind" => "derived", "inputs" => {}, "signals" => signals.merge(changes) } }
+      expect(evaluate("ownership", derived.call({}))).to eq([ "pass", nil ])
+      expect(evaluate("ownership", derived.call("foreign_owners" => [ "55000000018" ]))).to eq(%w[warn foreign_owner])
+    end
+
     it "still rejects on a hard fact" do
       rejected = gaps.merge("business_existence" => { "outcome" => "fail", "reason_code" => "entity_inactive" })
       expect(decide(rejected, rfi_allowed: true).outcome).to eq("rejected")

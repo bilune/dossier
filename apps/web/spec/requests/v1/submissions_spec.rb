@@ -19,6 +19,22 @@ RSpec.describe "/v1/submissions" do
       expect(Submission.find_by_public_id!(body["id"]).tenant).to eq(tenant)
     end
 
+    it "stores the declared beneficial owners" do
+      owners = [ { "name" => "JUAN CARLOS PEREYRA", "dni" => "90000001" }, { "name" => "MARIA LAURA GOMEZ", "dni" => "90000002" } ]
+      create_submission(country_code: "ar", tax_id: "30799900013", declared_beneficial_owners: owners)
+      get "/v1/submissions/#{response.parsed_body['id']}", headers: headers
+
+      assert_response_schema_confirm(200)
+      expect(response.parsed_body["declared_beneficial_owners"]).to eq(owners)
+    end
+
+    it "rejects a declared owner without a valid DNI" do
+      create_submission(country_code: "ar", tax_id: "30799900013", declared_beneficial_owners: [ { "name" => "X", "dni" => "12" } ])
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body.dig("error", "fields", 0, "field")).to eq("declared_beneficial_owners")
+    end
+
     it "rejects a bad check digit with a field error" do
       expect { create_submission(country_code: "ar", tax_id: "30799900014") }.not_to change(Submission, :count)
 
