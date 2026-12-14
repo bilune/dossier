@@ -42,7 +42,7 @@ RSpec.describe InvariantCheckJob do
   end
 
   it "routes a case waiting on no open RFI to review" do
-    submission = create(:submission, status: "pending_rfi", policy_id: "pol_ar_default", pack_version: "0.1.0")
+    submission = create(:submission, status: "pending_rfi", policy_id: "pol_ar_default", pack_version: "0.2.0")
     described_class.perform_now
 
     expect(submission.reload).to have_attributes(status: "needs_review", repaired_at: be_present)

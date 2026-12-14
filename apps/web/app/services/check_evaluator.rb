@@ -32,16 +32,27 @@ module CheckEvaluator
     { "kind" => "connector", "inputs" => by_capability }
   end
 
-  # The derivation reads the current documents of the check's types and its connector inputs; its
-  # signals are captured with them, so a replay never runs it again.
+  # The derivation reads the documents the case's document checks evaluated for the check's types (so
+  # an upload no check accepted is never read), waiting while one of those checks runs, and its
+  # connector inputs. Its signals are captured with them, so a replay never runs it again.
   def self.derived_inputs(check_run, check, pack)
     connector = connector_inputs(check_run, allow_none: true) or return
-    documents = check.documents.index_with { Document.current(check_run.submission, it) }
+    documents = evaluated_documents(check_run.submission, check.documents) or return
     context = Derivations::Context.new(submission: check_run.submission, documents:, inputs: connector["inputs"],
                                        params: check.params, policy: pack.policy(check_run.submission.policy_id))
     signals = Derivations.const_get(check.derivation.camelize).call(context)
     { "kind" => "derived", "documents" => documents.values.flatten.map { document_json(it) },
       "inputs" => connector["inputs"], "signals" => JSON.parse(signals.to_json) }
+  end
+
+  def self.evaluated_documents(submission, types)
+    checks = submission.check_runs.where(check_code: types.map { CheckRun.document_code(it) }).index_by(&:document_type)
+    return if checks.values.any? { it.state != "completed" }
+
+    types.index_with do |type|
+      ids = checks[type]&.evaluated_inputs&.fetch("documents", [])&.pluck("document_id").to_a
+      ids.empty? ? [] : submission.documents.without_content.where(id: ids.map { Legajo::PublicId.parse(Document.public_id_prefix, it) }).order(:created_at, :id).to_a
+    end
   end
 
   def self.document_inputs(check_run)
@@ -73,10 +84,11 @@ module CheckEvaluator
   end
 
   def self.evidence(inputs)
-    documents = inputs.fetch("documents", []).map { it.slice("document_id", "sha256") }
+    documents = (inputs.fetch("documents", []) + inputs.fetch("signals", {}).fetch("supporting_documents", []))
+                .map { it.slice("document_id", "sha256") }
     facts = inputs.fetch("inputs", {}).values.flat_map { it["facts"] }.map { it.slice("fact_id", "snapshot_sha256") }
     documents + facts
   end
-  private_class_method :connector_inputs, :derived_inputs, :document_inputs, :facts_about_subject, :fact_json, :document_json,
+  private_class_method :connector_inputs, :derived_inputs, :evaluated_documents, :document_inputs, :facts_about_subject, :fact_json, :document_json,
                        :evidence
 end

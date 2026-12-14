@@ -38,4 +38,31 @@ RSpec.describe SubmissionRun do
     expect(ownership.reload).to have_attributes(attempt: 2, state: "completed", reason_code: "bo_declaration_mismatch")
     expect(CheckRun.find_by!(submission:, check_code: "document_registro_acciones")).to have_attributes(state: "completed")
   end
+
+  it "reads only the documents an RFI answer brought", :aggregate_failures do
+    run_with_sources_answered
+    create(:document, :extracted, submission:, document_type: "registro_acciones", extraction: label_extraction("30799900013-registro"))
+    acta = create(:document, :extracted, submission:, document_type: "acta_designacion_autoridades",
+                                         extraction: label_extraction("30799900013-acta"))
+    described_class.answer_rfi!(submission, [ acta.public_id ])
+
+    expect(ownership.reload).to have_attributes(attempt: 2, reason_code: "register_missing")
+  end
+
+  it "refuses an RFI answer for a case pinned to an undeployed pack, keeping the RFI open" do
+    run_with_sources_answered
+    acta = create(:document, :extracted, submission:, document_type: "acta_designacion_autoridades")
+    submission.update!(pack_version: "0.0.1")
+
+    expect { described_class.answer_rfi!(submission, [ acta.public_id ]) }.to raise_error(SubmissionRun::InvalidStatus)
+    expect(submission.rfis.sole.status).to eq("open")
+  end
+
+  it "reports rather than raises for a waiting case pinned to an undeployed pack" do
+    create(:document, submission:, document_type: "registro_acciones")
+    run_with_sources_answered
+    submission.update!(pack_version: "0.0.1")
+
+    expect(described_class.stuck?(submission)).to be(false)
+  end
 end

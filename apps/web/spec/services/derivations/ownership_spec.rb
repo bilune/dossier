@@ -76,6 +76,26 @@ RSpec.describe Derivations::Ownership do
       expect(signals["beneficial_owners"].pluck("dni", "percentage")).to eq([ [ "90000001", 25.0 ], [ "90000002", 24.5 ], [ "90000006", 50.5 ] ])
     end
 
+    it "cites the holder's register as supporting evidence" do
+      known_register("30799900072", holder("MARIA LAURA GOMEZ", "90000002", 70.0), holder("ANA BELEN QUIROGA", "90000006", 30.0))
+
+      expect(signals["supporting_documents"]).to contain_exactly(include("document_id" => start_with("doc_")))
+    end
+
+    it "treats a holder's latest register with an unidentified row as incomplete" do
+      known_register("30799900072", holder("MARIA LAURA GOMEZ", "90000002", 100.0))
+      travel 1.minute
+      known_register("30799900072", holder("MARIA LAURA GOMEZ", "90000002", 70.0), holder("SIN DOCUMENTO", rejected_field, 30.0))
+
+      expect(evaluate).to eq(%w[warn ownership_chain_incomplete])
+    end
+
+    it "treats a holder's register over its capital as incomplete" do
+      known_register("30799900072", holder("MARIA LAURA GOMEZ", "90000002", 80.0), holder("ANA BELEN QUIROGA", "90000006", 80.0))
+
+      expect(evaluate).to eq(%w[warn ownership_chain_incomplete])
+    end
+
     it "warns when the holder's owners are unknown" do
       expect(evaluate).to eq(%w[warn ownership_chain_incomplete])
       expect(signals["incomplete_holders"]).to eq(%w[30799900072])

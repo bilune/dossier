@@ -25,6 +25,7 @@ class Submission < ApplicationRecord
 
   validates :status, inclusion: { in: STATUSES }
   validates :external_id, length: { maximum: 255 }, format: { without: /\u0000/ }
+  validate :declared_names_storable
   validate :country_code_supported
   validate :tax_id_valid
 
@@ -61,6 +62,13 @@ class Submission < ApplicationRecord
     elsif COUNTRY_CODES.exclude?(country_code)
       errors.add(:country_code, :unsupported_country)
     end
+  end
+
+  # Postgres cannot store a null byte in jsonb.
+  def declared_names_storable
+    return if declared_beneficial_owners.to_json.exclude?("\\u0000")
+
+    errors.add(:declared_beneficial_owners, :invalid_format)
   end
 
   # Only `ar` is supported, so every tax ID is a CUIT.

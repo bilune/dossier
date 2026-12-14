@@ -6,8 +6,8 @@ RSpec.describe Legajo::TenantScope, ".within" do
   let(:other_submission) { create(:submission) }
 
   def record(submission)
-    Decision.create!(tenant_id: submission.tenant_id, submission:, outcome: "needs_review", rule_pack: "ar/rules@0.1",
-                     pack_version: "0.1.0", policy_id: "pol_ar_default", policy_version: 1, auto_approve: false,
+    Decision.create!(tenant_id: submission.tenant_id, submission:, outcome: "needs_review", rule_pack: "ar/rules@0.2",
+                     pack_version: "0.2.0", policy_id: "pol_ar_default", policy_version: 2, auto_approve: false,
                      evaluated_at: Time.current, checks: {}, inputs_sha256: Decision.inputs_sha256({}), created_at: Time.current)
   end
 

@@ -4,7 +4,7 @@ RSpec.describe Rfi do
   let(:submission) { create(:submission) }
 
   def review_case
-    submission.update!(status: "needs_review", policy_id: "pol_ar_default", pack_version: "0.1.0")
+    submission.update!(status: "needs_review", policy_id: "pol_ar_default", pack_version: "0.2.0")
     { "business_existence" => [ "pass", nil ], "document_dni" => [ "fail", "document_missing" ] }.each do |code, (outcome, reason_code)|
       CheckRun.create!(tenant_id: submission.tenant_id, submission:, check_code: code, state: "completed", outcome:, reason_code:)
     end

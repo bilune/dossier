@@ -14,8 +14,8 @@ RSpec.describe Decision do
   it "records the rule pack, policy, evaluation time and every check's inputs" do
     decision = decide_case
 
-    expect(decision).to have_attributes(outcome: "pending_rfi", rule_pack: "ar/rules@0.1", policy_id: "pol_ar_default",
-                                        policy_version: 1, auto_approve: false, pack_version: "0.1.0")
+    expect(decision).to have_attributes(outcome: "pending_rfi", rule_pack: "ar/rules@0.2", policy_id: "pol_ar_default",
+                                        policy_version: 2, auto_approve: false, pack_version: "0.2.0")
     expect(decision.checks.keys).to match_array(submission.check_runs.pluck(:check_code))
     expect(decision.checks.dig("business_existence", "inputs", "inputs", "entity.tax_status", "facts", 0, "value")).to eq("active")
   end
@@ -31,8 +31,8 @@ RSpec.describe Decision do
 
   it "refuses to replay with another rule pack version or altered inputs" do
     decision = decide_case
-    expect { decision.dup.tap { it.rule_pack = "ar/rules@0.2" }.replay }.to raise_error(Decision::ReplayRefused, /ar\/rules@0.2/)
-    expect { decision.dup.tap { it.pack_version = "0.2.0" }.replay }.to raise_error(Decision::ReplayRefused, /0.2.0/)
+    expect { decision.dup.tap { it.rule_pack = "ar/rules@0.9" }.replay }.to raise_error(Decision::ReplayRefused, /ar\/rules@0.9/)
+    expect { decision.dup.tap { it.pack_version = "0.9.0" }.replay }.to raise_error(Decision::ReplayRefused, /0.9.0/)
     decision.checks["business_existence"]["inputs"]["inputs"]["entity.tax_status"]["outcome"] = "not_found"
     expect { decision.replay }.to raise_error(Decision::ReplayRefused, /inputs changed/)
   end

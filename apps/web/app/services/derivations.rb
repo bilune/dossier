@@ -1,18 +1,12 @@
 # Derived checks turn the documents they read, and their connector inputs, into signals the rule pack
 # matches on. A derivation is pure over its context; its signals are captured with the inputs.
 module Derivations
+  # `documents` are the versions the case's document checks evaluated, per type.
   Context = Data.define(:submission, :documents, :inputs, :params, :policy) do
-    # The latest extracted document of a type, if any.
     def extracted(document_type) = documents.fetch(document_type, []).select { it.status == "extracted" }.last
-
-    def extracted_all(document_type) = documents.fetch(document_type, []).select { it.status == "extracted" }
   end
 
   # Grounded values only: a value the verifier rejected says nothing.
-  def self.fields(document)
-    document.extraction.fetch("fields").filter_map { |name, field| [ name, field["value"] ] if grounded?(field) }.to_h
-  end
-
   def self.list(document, name)
     document.extraction.fetch("lists").fetch(name, []).map do |item|
       item.filter_map { |field, extracted| [ field, extracted["value"] ] if grounded?(extracted) }.to_h

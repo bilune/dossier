@@ -28,11 +28,13 @@ RSpec.describe "/v1/submissions" do
       expect(response.parsed_body["declared_beneficial_owners"]).to eq(owners)
     end
 
-    it "rejects a declared owner without a valid DNI" do
-      create_submission(country_code: "ar", tax_id: "30799900013", declared_beneficial_owners: [ { "name" => "X", "dni" => "12" } ])
+    it "rejects a declared owner without a valid DNI or with a null byte in the name" do
+      [ { "name" => "X", "dni" => "12" }, { "name" => "X", "dni" => "90000001\n123" }, { "name" => "X\u0000", "dni" => "90000001" } ].each do |owner|
+        create_submission(country_code: "ar", tax_id: "30799900013", declared_beneficial_owners: [ owner ])
 
-      expect(response).to have_http_status(:unprocessable_content)
-      expect(response.parsed_body.dig("error", "fields", 0, "field")).to eq("declared_beneficial_owners")
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(response.parsed_body.dig("error", "fields", 0, "field")).to eq("declared_beneficial_owners")
+      end
     end
 
     it "rejects a bad check digit with a field error" do
