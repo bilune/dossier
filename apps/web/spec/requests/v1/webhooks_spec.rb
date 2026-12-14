@@ -13,31 +13,68 @@ RSpec.describe "Webhook endpoints and event replay" do
       expect(response.parsed_body["secret"]).to eq(WebhookEndpoint.sole.signing_secret)
     end
 
-    it "rejects a URL that is not http or https" do
-      post "/v1/webhook_endpoints", params: { url: "ftp://hooks.example.test" }.to_json, headers: headers
+    it "rejects URLs that are not http or https, not parseable or not local" do
+      [ "ftp://hooks.example.test", "mailto:test", "http://localhost:0/x", "https://hooks.example.com/x" ].each do |url|
+        post "/v1/webhook_endpoints", params: { url: }.to_json, headers: headers
 
-      expect(response).to have_http_status(:unprocessable_content)
-      assert_response_schema_confirm(422)
-      expect(response.parsed_body.dig("error", "fields", 0)).to include("field" => "url", "code" => "invalid_url")
+        expect(response).to have_http_status(:unprocessable_content), url
+        assert_response_schema_confirm(422)
+        expect(response.parsed_body.dig("error", "fields", 0)).to include("field" => "url", "code" => "invalid_url")
+      end
+    end
+
+    it "returns the original endpoint for a repeated Idempotency-Key" do
+      body = { url: "https://hooks.example.test/legajo" }.to_json
+      2.times { post "/v1/webhook_endpoints", params: body, headers: headers.merge("Idempotency-Key" => "key-1") }
+
+      expect(response).to have_http_status(:created)
+      expect(response.parsed_body["id"]).to eq(WebhookEndpoint.sole.public_id)
+    end
+
+    it "keeps the URL out of the logs" do
+      log = StringIO.new
+      original, Rails.logger, ActiveRecord::Base.logger = Rails.logger, ActiveSupport::Logger.new(log), ActiveSupport::Logger.new(log)
+      post "/v1/webhook_endpoints", params: { url: "https://hooks.example.test/secret-path" }.to_json, headers: headers
+      Rails.logger = ActiveRecord::Base.logger = original
+
+      expect(log.string).to include("webhook_endpoints")
+      expect(log.string).not_to include("secret-path")
     end
   end
 
   describe "POST /v1/events/{id}/replay" do
     let!(:endpoint) { create(:webhook_endpoint, tenant:) }
-    let(:event) { OutboxEvent.find_by!(subject_id: create(:submission, tenant:).id) }
+    let!(:event) { OutboxEvent.find_by!(subject_id: create(:submission, tenant:).id) }
+    let(:bodies) { [] }
 
-    before { stub_request(:post, endpoint.url).to_return(status: 200) }
+    before do
+      stub_request(:post, endpoint.url).to_return do |request|
+        bodies << [ request.headers["Legajo-Event-Id"], request.body ]
+        { status: 200 }
+      end
+    end
 
-    it "sends the same event ID and body again" do
+    it "sends the same event ID and body again after the original delivery" do
       WebhookDispatchJob.perform_now
-      post "/v1/events/#{event.public_id}/replay", headers: headers
+      expect(bodies.size).to eq(1)
 
+      post "/v1/events/#{event.public_id}/replay", headers: headers
       expect(response).to have_http_status(:accepted)
       assert_response_schema_confirm(202)
       WebhookDispatchJob.perform_now
-      bodies = WebMock::RequestRegistry.instance.requested_signatures.hash.keys.map(&:body)
-      expect(a_request(:post, endpoint.url).with(headers: { "Legajo-Event-Id" => event.public_id })).to have_been_made.twice
-      expect(bodies.uniq.size).to eq(1)
+
+      expect(bodies).to eq([ [ event.public_id, bodies.first.last ] ] * 2)
+    end
+
+    it "replays the stored answer for a repeated key and refuses the key on another event" do
+      2.times { post "/v1/events/#{event.public_id}/replay", headers: headers.merge("Idempotency-Key" => "key-1") }
+      expect(response).to have_http_status(:accepted)
+      expect(WebhookDelivery.count).to eq(1)
+
+      other = OutboxEvent.find_by!(subject_id: create(:submission, tenant:).id)
+      post "/v1/events/#{other.public_id}/replay", headers: headers.merge("Idempotency-Key" => "key-1")
+      expect(response).to have_http_status(:unprocessable_content)
+      assert_response_schema_confirm(422)
     end
 
     it "answers 404 for another tenant's event" do

@@ -955,6 +955,13 @@ CREATE INDEX index_outbox_events_on_tenant_id ON public.outbox_events USING btre
 
 
 --
+-- Name: index_outbox_events_on_tenant_id_and_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_outbox_events_on_tenant_id_and_id ON public.outbox_events USING btree (tenant_id, id);
+
+
+--
 -- Name: index_outbox_events_unpublished; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1221,6 +1228,13 @@ CREATE INDEX index_webhook_endpoints_on_tenant_id ON public.webhook_endpoints US
 
 
 --
+-- Name: index_webhook_endpoints_on_tenant_id_and_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_webhook_endpoints_on_tenant_id_and_id ON public.webhook_endpoints USING btree (tenant_id, id);
+
+
+--
 -- Name: outbox_events fk_rails_00e6bcedbf; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1242,14 +1256,6 @@ ALTER TABLE ONLY public.solid_queue_recurring_executions
 
 ALTER TABLE ONLY public.api_keys
     ADD CONSTRAINT fk_rails_38ba255d97 FOREIGN KEY (tenant_id) REFERENCES public.tenants(id);
-
-
---
--- Name: webhook_deliveries fk_rails_392378d371; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.webhook_deliveries
-    ADD CONSTRAINT fk_rails_392378d371 FOREIGN KEY (webhook_endpoint_id) REFERENCES public.webhook_endpoints(id);
 
 
 --
@@ -1285,11 +1291,11 @@ ALTER TABLE ONLY public.solid_queue_blocked_executions
 
 
 --
--- Name: webhook_deliveries fk_rails_7376e05cc2; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: webhook_deliveries fk_rails_743fb5097d; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.webhook_deliveries
-    ADD CONSTRAINT fk_rails_7376e05cc2 FOREIGN KEY (outbox_event_id) REFERENCES public.outbox_events(id);
+    ADD CONSTRAINT fk_rails_743fb5097d FOREIGN KEY (tenant_id, webhook_endpoint_id) REFERENCES public.webhook_endpoints(tenant_id, id);
 
 
 --
@@ -1330,6 +1336,14 @@ ALTER TABLE ONLY public.webhook_endpoints
 
 ALTER TABLE ONLY public.solid_queue_claimed_executions
     ADD CONSTRAINT fk_rails_9cfe4d4944 FOREIGN KEY (job_id) REFERENCES public.solid_queue_jobs(id) ON DELETE CASCADE;
+
+
+--
+-- Name: webhook_deliveries fk_rails_a7bb73f6e1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.webhook_deliveries
+    ADD CONSTRAINT fk_rails_a7bb73f6e1 FOREIGN KEY (tenant_id, outbox_event_id) REFERENCES public.outbox_events(tenant_id, id);
 
 
 --

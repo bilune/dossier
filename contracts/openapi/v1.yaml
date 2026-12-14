@@ -70,7 +70,12 @@ paths:
     post:
       operationId: createWebhookEndpoint
       summary: Register a webhook endpoint
-      description: The signing secret is returned only in this response.
+      description: >-
+        The signing secret is returned only in this response (and in its idempotent replay). Only
+        loopback addresses, hosts under the reserved .test domain and configured local hosts are
+        accepted, since every integration runs locally.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
       requestBody:
         required: true
         content:
@@ -113,10 +118,13 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
 webhooks:
   submission.created:
     post:
       summary: A submission was created
+      security: []
       parameters:
         - $ref: "#/components/parameters/WebhookEventId"
         - $ref: "#/components/parameters/WebhookTimestamp"
@@ -133,6 +141,7 @@ webhooks:
   submission.status_updated:
     post:
       summary: A submission changed status, including after a re-check
+      security: []
       parameters:
         - $ref: "#/components/parameters/WebhookEventId"
         - $ref: "#/components/parameters/WebhookTimestamp"

@@ -18,12 +18,16 @@ class Submission < ApplicationRecord
   after_create { OutboxEvent.record!(self, "submission.created") }
 
   # Changes the status and records the event in the caller's transaction, so neither commits
-  # without the other.
+  # without the other. The row lock makes the previous status the one actually replaced; a
+  # transition to the current status changes nothing and records nothing.
   def transition_to!(new_status)
-    transaction do
+    with_lock do
       previous_status = status
+      next false if previous_status == new_status
+
       update!(status: new_status)
       OutboxEvent.record!(self, "submission.status_updated", previous_status:)
+      true
     end
   end
 

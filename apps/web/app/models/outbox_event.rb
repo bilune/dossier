@@ -22,7 +22,6 @@ class OutboxEvent < ApplicationRecord
     create!(id:, tenant_id: submission.tenant_id, event_type:, subject_id: submission.id, payload:, created_at:)
   end
 
-  # Schedules one delivery per active endpoint of the event's tenant.
   def schedule_deliveries!
     WebhookEndpoint.active.where(tenant_id:).find_each do |endpoint|
       webhook_deliveries.create!(tenant_id:, webhook_endpoint: endpoint)
