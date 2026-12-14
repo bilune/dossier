@@ -26,8 +26,10 @@ Chosen option: monorepo with `apps/web` (Rails 8.1 on Ruby 4.0) and `python/` (o
 `legajo`). Contracts and country packs sit at the root because both sides read them. One Python lockfile
 and one test run keep agent loops short; package boundaries are enforced by import-linter contracts
 instead of packaging. Rails migrations are the only writer of the database schema, dumped to
-`db/structure.sql` (not `schema.rb`) so row-level security policies, roles and extensions survive; the
-Python tests load the same file.
+`db/structure.sql` (not `schema.rb`) so row-level security policies and extensions survive; the
+Python tests load the same file. Roles are cluster-wide and `pg_dump` leaves them out, so a separate
+idempotent bootstrap script creates them before any schema load, in development, in tests and on a
+fresh cluster.
 
 Toolchain pins live in `mise.toml`: Ruby 4.0.10, Python 3.14, Node 22 (only for the OpenSpec and
 markdownlint CLIs).

@@ -31,8 +31,9 @@ write the reviewer summary and RFI wording from verified facts only.
 
 ### Consequences
 
-- Good: explainable decisions; decision replay is exact (same facts and rule pack give the same
-  outcome).
+- Good: explainable decisions; decision replay is exact: the same facts, rule pack, policy version
+  and evaluation time give the same outcome. Freshness windows are measured from the recorded
+  evaluation time, never from the replay time.
 - Bad: some cases an LLM could "judge" go to human review instead.
 
 ## Revisit when
