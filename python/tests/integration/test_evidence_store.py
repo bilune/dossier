@@ -50,6 +50,7 @@ def test_stored_evidence_cannot_be_deleted_under_retention(client: S3Client) -> 
 def test_concurrent_writers_of_the_same_bytes_leave_one_version(client: S3Client) -> None:
     payload = os.urandom(32)
     sinks = [S3Sink(client, settings().s3_bucket, "evidence_test", "1.0.0") for _ in range(8)]
+
     def store(sink: S3Sink) -> str:
         return sink.put(payload, "op", "x").blob_key
 
