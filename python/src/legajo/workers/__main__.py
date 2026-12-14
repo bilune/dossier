@@ -1,5 +1,6 @@
 import threading
 import time
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -78,18 +79,35 @@ def probe_forever(registry: Registry, database_url: str) -> None:
             time.sleep(PROBE_SECONDS)
 
 
-def refresh_mirrors_forever(database_url: str) -> None:
+def refresh_mirrors_forever(
+    database_url: str,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+    check: Callable[[str], object] | None = None,
+) -> None:
     """Keeps the bulk mirrors inside their maximum age, on its own thread and connection. The first
-    check waits one period, so a fresh stack's explicit `legajo-mirrors` run never races it."""
-    next_check = time.monotonic() + MIRROR_CHECK_SECONDS
+    check waits one period, so a fresh stack's explicit `legajo-mirrors` run never races it, and a
+    check that overruns skips the periods it missed instead of replaying them."""
+    run = check or check_mirrors
+    next_check = clock() + MIRROR_CHECK_SECONDS
     while True:
-        time.sleep(max(0.0, next_check - time.monotonic()))
-        next_check += MIRROR_CHECK_SECONDS
+        sleep(max(0.0, next_check - clock()))
         try:
-            with httpx.Client(timeout=10) as http, psycopg.connect(database_url, autocommit=True) as conn:
-                refresh_due(conn, build_feeds(http), evidence_sinks())
+            run(database_url)
         except Exception:
             log.exception("mirror_schedule_failed")
+        next_check = next_period(next_check, clock(), MIRROR_CHECK_SECONDS)
+
+
+def next_period(previous: float, now: float, period: float) -> float:
+    """The first tick of the cadence started at `previous` that is still ahead of `now`."""
+    missed = max(0, int((now - previous) // period))
+    return previous + (missed + 1) * period
+
+
+def check_mirrors(database_url: str) -> None:
+    with httpx.Client(timeout=10) as http, psycopg.connect(database_url, autocommit=True) as conn:
+        refresh_due(conn, build_feeds(http), evidence_sinks())
 
 
 def main() -> None:
