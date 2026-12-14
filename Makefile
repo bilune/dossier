@@ -161,6 +161,10 @@ sim: ## Run the source simulator on :8090 (creates the development ARCA certific
 worker: ## Run the connector worker against the local stack and the simulator
 	$(DOTENV) $(PY) env $(ARCA_DEV) legajo-worker
 
+.PHONY: mirrors
+mirrors: ## Refresh the bulk-source mirrors from the simulator (SOURCES="..." for some of them)
+	$(DOTENV) $(PY) env $(ARCA_DEV) legajo-mirrors $(SOURCES)
+
 .PHONY: docpipe
 docpipe: ## Run the document pipeline service on :8091
 	$(PY) legajo-docpipe
