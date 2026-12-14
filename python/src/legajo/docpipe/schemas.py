@@ -115,5 +115,35 @@ SCHEMAS = {
                 }
             },
         ),
+        Schema(
+            "registro_acciones",
+            1,
+            {"legal_name": "text", "total_shares": "integer"},
+            {
+                "holders": {
+                    "name": "text",
+                    "id_type": "id_type",
+                    "id": "digits",
+                    "share_class": "text",
+                    "shares": "integer",
+                    "percentage": "percentage",
+                }
+            },
+        ),
+        Schema(
+            "poder",
+            1,
+            {
+                "grantor": "text",
+                "grantor_cuit": "cuit",
+                "granted_on": "date",
+                "notary": "text",
+                "notary_registry": "digits",
+                "signed_by": "text",
+                "acting": "text",
+                "valid_until": "date",
+            },
+            {"attorneys": {"name": "text", "dni": "digits"}, "powers": {"power": "power"}},
+        ),
     )
 }

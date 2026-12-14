@@ -30,7 +30,12 @@ from legajo.synth.render import Sheet
 SYNTHETIC = Path(__file__).parents[3] / "fixtures" / "synthetic"
 FAKE = FakeProvider(RESPONDERS)
 AS_OF = date(2026, 12, 1)
-TYPES = ("constancia_inscripcion_arca", "dni", "estatuto", "acta_designacion_autoridades")
+# Findings the synthetic documents carry by design, as of AS_OF.
+EXPECTED_FINDINGS = {
+    "30799900048-acta": ["mandate_expired", "mandate_expired"],
+    "30799900048-registro": ["shareholding_gap"],
+    "30799900021-poder": ["poder_expired"],
+}
 
 
 def cases() -> list[tuple[str, dict[str, Any]]]:
@@ -40,7 +45,9 @@ def cases() -> list[tuple[str, dict[str, Any]]]:
         for e in manifest["documents"]
     ]
     return [
-        (d, label) for d, label in labelled if label["document_type"] in TYPES and label.get("legible", True)
+        (d, label)
+        for d, label in labelled
+        if label["document_type"] in SCHEMAS and label.get("legible", True)
     ]
 
 
@@ -52,7 +59,15 @@ def run(data: bytes, document_type: str, provider: FakeProvider = FAKE) -> Docum
 
 
 def same(field: ExtractedField, expected: Any) -> bool:
+    if expected is None:
+        return field.status == "absent"
     return field.status == "grounded" and fold(str(field.value)) == fold(str(expected))
+
+
+def labelled_items(label: dict[str, Any], name: str, kinds: dict[str, Any]) -> list[dict[str, Any]]:
+    """A label's list as groups: a list of plain values (the poder's powers) is a one-field group."""
+    [only, *_] = kinds
+    return [item if isinstance(item, dict) else {only: item} for item in label[name]]
 
 
 def invariant_holds(field: ExtractedField) -> bool:
@@ -76,19 +91,21 @@ def text_pdf(text: str) -> bytes:
 @pytest.mark.parametrize(("doc_id", "label"), CASES, ids=[d for d, _ in CASES])
 def test_every_field_is_grounded_and_equals_the_label(doc_id: str, label: dict[str, Any]) -> None:
     result = run((SYNTHETIC / "documents" / f"{doc_id}.pdf").read_bytes(), label["document_type"])
+    schema = SCHEMAS[label["document_type"]]
     groups = [(result.fields, label)] + [
         (item, expected)
         for name, items in result.lists.items()
-        for item, expected in zip(items, label[name], strict=True)
+        for item, expected in zip(items, labelled_items(label, name, schema.lists[name]), strict=True)
     ]
     for fields, expected in groups:
         for name, field in fields.items():
             assert same(field, expected[name]), (name, field, expected[name])
-            assert field.page is not None
-            assert field.start is not None
-            assert field.end is not None
-            assert field.start < field.end
-    assert [f.code for f in result.findings if f.code != "mandate_expired"] == []
+            if field.status == "grounded":
+                assert field.page is not None
+                assert field.start is not None
+                assert field.end is not None
+                assert field.start < field.end
+    assert [f.code for f in result.findings] == EXPECTED_FINDINGS.get(doc_id, [])
 
 
 def test_an_expired_mandate_is_reported() -> None:
@@ -270,17 +287,19 @@ def test_every_schema_field_is_answered_and_its_span_states_the_value() -> None:
         for fields, kinds in groups:
             for name, field in fields.items():
                 assert invariant_holds(field)
+                if field.status != "grounded":
+                    continue
                 page = document.pages[cast(int, field.page) - 1].text
                 evidence = page[cast(int, field.start) : cast(int, field.end)]
                 assert supports(kinds[name], cast(str | int, field.value), evidence), (doc_id, name)
 
 
-def test_types_without_a_schema_are_refused() -> None:
+def test_an_unknown_type_is_refused() -> None:
     app = create_app(FAKE)
     client = TestClient(app)
     document = (SYNTHETIC / "documents" / "30799900013-registro.pdf").read_bytes()
     response = httpx.Client.post(
-        client, "/documents/extract", params={"document_type": "registro_acciones"}, content=document
+        client, "/documents/extract", params={"document_type": "factura"}, content=document
     )
     assert response.status_code == 422
     assert response.json()["detail"][0]["loc"] == ["query", "document_type"]
@@ -357,3 +376,55 @@ def test_a_malformed_answer_is_rejected_not_raised() -> None:
     answer: dict[str, Any] = {"legal_form": {"value": [], "page": 1, "quote": "S.A."}}
     field = run(data, "estatuto", answering(answer)).fields["legal_form"]
     assert (field.status, field.reason) == ("rejected", "invalid_value")
+
+
+def test_holdings_that_miss_shares_are_flagged() -> None:
+    text = (
+        "REGISTRO DE ACCIONES - LITORAL SERVICIOS S.A.\nTotal de acciones emitidas: 30.000.\n"
+        "ROBERTO DANIEL SOSA - DNI 90.000.005 - ORDINARIAS - 27.000 acciones - 90,00 %"
+    )
+    findings = run(text_pdf(text), "registro_acciones").findings
+    assert [(f.code, f.field) for f in findings] == [("shareholding_gap", "holders")]
+    complete = text.replace("27.000", "30.000").replace("90,00", "100,00")
+    assert run(text_pdf(complete), "registro_acciones").findings == []
+
+
+def test_holdings_that_cannot_be_read_are_flagged() -> None:
+    text = "REGISTRO DE ACCIONES - LITORAL SERVICIOS S.A.\nTotal de acciones emitidas: 30.000."
+    assert [f.code for f in run(text_pdf(text), "registro_acciones").findings] == ["shareholding_gap"]
+
+
+def poder_text(validity: str) -> str:
+    return (
+        "ESCRITURA DE PODER GENERAL\nFecha: 02/06/2025\nEscribano: JORGE ALBERTO PAZ\n"
+        "Otorgante: RIO CLARO ALIMENTOS S.A., CUIT 30-79990002-1, representada por ANA BELEN QUIROGA, "
+        "DNI 90.000.006.\nApoderados: LUCIA FERNANDA IBARRA, DNI 90.000.004, PABLO MARTIN ROLDAN, "
+        "DNI 90.000.007. Actuación: conjunta.\nFacultades: actos de disposición; poder general amplio.\n"
+        f"{validity}"
+    )
+
+
+def test_a_poder_is_expired_relative_to_the_reference_date() -> None:
+    data = text_pdf(poder_text("El presente poder tendrá vigencia hasta el 30/11/2026."))
+    assert [f.code for f in run(data, "poder").findings] == ["poder_expired"]
+    still_valid = extract(readable(data), data, "0" * 64, "poder", FAKE, date(2026, 11, 30))
+    assert still_valid.findings == []
+
+
+def test_an_indefinite_poder_has_no_validity_and_never_expires() -> None:
+    result = run(text_pdf(poder_text("El presente poder se otorga por tiempo indeterminado.")), "poder")
+    assert result.fields["valid_until"].status == "absent"
+    assert result.findings == []
+    assert [a["dni"].value for a in result.lists["attorneys"]] == ["90000004", "90000007"]
+    assert [p["power"].value for p in result.lists["powers"]] == ["disposicion", "general_amplio"]
+    assert result.fields["acting"].value == "conjunta"
+
+
+def test_a_power_its_quote_does_not_grant_is_rejected() -> None:
+    data = (SYNTHETIC / "documents" / "30799900021-poder.pdf").read_bytes()
+    claimed = {
+        "power": {"value": "disposicion", "page": 1, "quote": "Facultades: abrir y operar cuentas bancarias."}
+    }
+    provider = FakeProvider({"extract": lambda _: {"fields": {}, "lists": {"powers": [claimed]}}})
+    [power] = run(data, "poder", provider).lists["powers"]
+    assert (power["power"].status, power["power"].reason) == ("rejected", "not_in_quote")

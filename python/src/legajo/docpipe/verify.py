@@ -43,7 +43,7 @@ def ground(kind: values.Kind, answer: Any, pages: list[str]) -> ExtractedField:
     span = locate(quote, pages[page - 1])
     if span is None:
         return rejected("quote_not_found", page)
-    stated = cast(str | int, value)
+    stated = cast(str | int | float, value)
     if not values.supports(kind, stated, quote):
         return rejected("not_in_quote", page)
     if kind == "cuit" and not values.valid_cuit(str(stated)):

@@ -29,10 +29,6 @@ DocumentType = Literal[
 ]
 
 
-# Types with an extraction schema (`docpipe.schemas`).
-ExtractableType = Literal["constancia_inscripcion_arca", "estatuto", "acta_designacion_autoridades", "dni"]
-
-
 # An upload intake rejects, or malformed query parameters (FastAPI's own shape).
 REJECTED: dict[str, Any] = {
     "description": "Rejected upload or invalid parameters",
@@ -102,7 +98,7 @@ def create_app(provider: Provider) -> FastAPI:
     )
     async def extract(  # pyright: ignore[reportUnusedFunction]
         request: Request,
-        document_type: Annotated[ExtractableType, Query()],
+        document_type: Annotated[DocumentType, Query()],
         as_of: Annotated[date | None, Query()] = None,
     ) -> DocumentExtraction | JSONResponse:
         """Extracts the fields of a PDF of the given type; an upload intake rejects answers 422 with
