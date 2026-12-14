@@ -21,7 +21,7 @@ arg = '$(subst ','\'',$(value $(1)))'
 
 .PHONY: bootstrap
 bootstrap: ## Install pinned tools, git hooks, Ruby gems and the Python environment (idempotent)
-	mise trust --quiet
+	mise trust --quiet mise.toml
 	mise install
 	mise exec -- lefthook install
 	cd apps/web && mise exec -- bundle install --quiet
