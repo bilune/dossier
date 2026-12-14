@@ -5,10 +5,12 @@ name costs little."""
 
 import re
 import unicodedata
+from itertools import permutations
 
 HIT_THRESHOLD = 0.85
 BLOCK = 3
 INITIAL = 0.9
+MAX_EXACT = 7
 SUFFIX = "~"
 PARTICLES = frozenset({"DE", "DEL", "LA", "LAS", "LOS", "Y", "DA", "DI", "VON", "VAN", "EL"})
 # Legal-form suffixes say nothing about which organization a name is.
@@ -63,23 +65,15 @@ def block_keys(name: str) -> list[str]:
 
 
 def score(query: str, candidate: str) -> float:
-    """Similarity in [0, 1]. Tokens pair up best pair first; each token of the shorter name gets one
-    partner, and the average is discounted lightly by how many tokens the longer name has left over."""
-    a, b = [phonetic(t) for t in tokens(query)], [phonetic(t) for t in tokens(candidate)]
-    if not a or not b:
+    """Similarity in [0, 1]. Each token of the shorter name pairs with a different token of the longer
+    one so that the pairs' total is highest; the average is discounted lightly by how many tokens the
+    longer name has left over. A name of initials alone says too little to match anything."""
+    a, b = tokens(query), tokens(candidate)
+    if not a or not b or all(len(t) == 1 for t in a) or all(len(t) == 1 for t in b):
         return 0.0
     shorter, longer = (a, b) if len(a) <= len(b) else (b, a)
-    pairs = sorted(
-        ((_ratio(x, y), i, j) for i, x in enumerate(shorter) for j, y in enumerate(longer)), reverse=True
-    )
-    used_short: set[int] = set()
-    used_long: set[int] = set()
-    total = 0.0
-    for ratio, i, j in pairs:
-        if i not in used_short and j not in used_long:
-            total += ratio
-            used_short.add(i)
-            used_long.add(j)
+    ratios = [[_ratio(x, y) for y in longer] for x in shorter]
+    total = _best_pairing(ratios, len(longer))
     coverage = len(shorter) / len(longer)
     similarity = total / len(shorter) * (0.85 + 0.15 * coverage)
     # One shared word (a surname alone) is too little to call two longer names the same.
@@ -88,11 +82,33 @@ def score(query: str, candidate: str) -> float:
     return round(similarity, 3)
 
 
+def _best_pairing(ratios: list[list[float]], width: int) -> float:
+    """The highest total over one-to-one pairings, exact for names of up to MAX_EXACT tokens and best
+    pair first beyond that, so token order never changes the score of a real name."""
+    rows = range(len(ratios))
+    if width <= MAX_EXACT:
+        return max(
+            sum(ratios[i][j] for i, j in zip(rows, chosen, strict=True))
+            for chosen in permutations(range(width), len(ratios))
+        )
+    pairs = sorted(((ratios[i][j], i, j) for i in rows for j in range(width)), reverse=True)
+    used_rows: set[int] = set()
+    used_columns: set[int] = set()
+    total = 0.0
+    for ratio, i, j in pairs:
+        if i not in used_rows and j not in used_columns:
+            total += ratio
+            used_rows.add(i)
+            used_columns.add(j)
+    return total
+
+
 def _ratio(a: str, b: str) -> float:
     if min(len(a), len(b)) == 1:
-        # An initial stands for any name starting with it.
+        # An initial stands for any name starting with it, as written.
         return INITIAL if a[0] == b[0] else 0.0
-    return 1 - _distance(a, b) / max(len(a), len(b))
+    x, y = phonetic(a), phonetic(b)
+    return 1 - _distance(x, y) / max(len(x), len(y))
 
 
 def _distance(a: str, b: str) -> int:

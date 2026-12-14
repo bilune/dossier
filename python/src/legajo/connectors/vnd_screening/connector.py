@@ -1,3 +1,4 @@
+import math
 import time
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
@@ -5,7 +6,7 @@ from typing import Any, cast
 
 import httpx
 
-from legajo.common.names import HIT_THRESHOLD
+from legajo.common.names import HIT_THRESHOLD, tokens
 from legajo.connector_sdk.contract import (
     Authority,
     Fact,
@@ -68,7 +69,7 @@ class VendorScreening:
         snapshot = raw_sink.put(response.content, "search", "application/json")
         try:
             facts = _facts(req.capability, req.identifiers[0], query, response.json(), snapshot.sha256)
-        except ValueError, KeyError, TypeError, AttributeError, MalformedAnswerError:
+        except ValueError, KeyError, TypeError, AttributeError, OverflowError, MalformedAnswerError:
             return Result(Outcome.PARSE_ERROR, snapshots=[snapshot], error_detail="unreadable answer")
         return Result(Outcome.OK, facts=facts, snapshots=[snapshot])
 
@@ -78,11 +79,12 @@ class VendorScreening:
             response = self._search({"name": PROBE_NAME}, PEP, CALL_TIMEOUT_SECONDS)
         except httpx.HTTPError as error:
             return Health(False, int((time.monotonic() - started) * 1000), type(error).__name__)
-        return Health(
-            response.status_code == 200,
-            int((time.monotonic() - started) * 1000),
-            f"HTTP {response.status_code}",
-        )
+        elapsed = int((time.monotonic() - started) * 1000)
+        try:
+            healthy = response.status_code == 200 and isinstance(response.json()["candidates"], list)
+        except ValueError, KeyError, TypeError:
+            healthy = False
+        return Health(healthy, elapsed, f"HTTP {response.status_code}")
 
     def golden_records(self) -> Sequence[tuple[Request, Sequence[Fact]]]:
         deadline = datetime.now(UTC) + timedelta(seconds=10)
@@ -132,16 +134,19 @@ class VendorScreening:
 
 
 def _query(req: Request) -> dict[str, Any] | None:
-    """The name, and the DNI or birth year that narrow it down; None when the identifiers do not fit."""
-    if not req.identifiers or req.identifiers[0][0] != "person.name" or not req.identifiers[0][1].strip():
+    """The name, and the DNI or birth year that narrow it down; None when the identifiers do not fit,
+    including a name with nothing to match on and two different values for one refinement."""
+    if not req.identifiers or req.identifiers[0][0] != "person.name" or not tokens(req.identifiers[0][1]):
         return None
     query: dict[str, Any] = {"name": req.identifiers[0][1]}
     for scheme, value in req.identifiers[1:]:
         if scheme == "ar.dni" and value.isascii() and value.isdigit() and 7 <= len(value) <= 8:
-            query["dni"] = value
+            key, parsed = "dni", value
         elif scheme == "person.birth_year" and value.isascii() and value.isdigit() and len(value) == 4:
-            query["birth_year"] = int(value)
+            key, parsed = "birth_year", int(value)
         else:
+            return None
+        if query.setdefault(key, parsed) != parsed:
             return None
     return query
 
@@ -157,6 +162,13 @@ def _contradicts(query: dict[str, Any], candidate: dict[str, Any]) -> bool:
     )
 
 
+def _score(candidate: dict[str, Any]) -> float:
+    value = float(candidate["score"])
+    if not (math.isfinite(value) and 0 <= value <= 1):
+        raise MalformedAnswerError("score outside [0, 1]")
+    return value
+
+
 def _facts(
     capability: str, subject: tuple[str, str], query: dict[str, Any], body: Any, sha256: str
 ) -> list[Fact]:
@@ -168,7 +180,7 @@ def _facts(
     hits = [
         c
         for c in candidates
-        if c["dataset"] == dataset and float(c["score"]) >= HIT_THRESHOLD and not _contradicts(query, c)
+        if c["dataset"] == dataset and _score(c) >= HIT_THRESHOLD and not _contradicts(query, c)
     ]
     if capability == PEP:
         matches = [
