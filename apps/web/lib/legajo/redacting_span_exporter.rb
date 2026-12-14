@@ -1,9 +1,9 @@
 module Legajo
   # Masks identifiers in span names, attributes and events before they leave the process, and drops
-  # query strings, which can carry names a pattern cannot recognise (ADR 0009). The collector masks
-  # identifiers again as a second line of defence.
+  # query strings and exception messages, which can carry names a pattern cannot recognise
+  # (ADR 0009). The collector masks identifiers again as a second line of defence.
   class RedactingSpanExporter
-    QUERY_KEYS = %w[url.query].freeze
+    DROPPED_KEYS = %w[url.query exception.message].freeze
     URL_KEYS = %w[http.target http.url url.full].freeze
     MASKED_QUERY = "?#{Redactor::MASK}".freeze
 
@@ -27,16 +27,25 @@ module Legajo
 
     def attributes(attributes)
       attributes&.to_h do |key, value|
-        [ key, QUERY_KEYS.include?(key) ? Redactor::MASK : value(key, value) ]
+        [ key, DROPPED_KEYS.include?(key) ? Redactor::MASK : value(key, value) ]
       end
     end
 
     def value(key, value)
       case value
-      when String then Redactor.redact(URL_KEYS.include?(key) ? value.sub(/\?.*\z/m, MASKED_QUERY) : value)
+      when String
+        return Redactor.redact(stacktrace(value)) if key == "exception.stacktrace"
+
+        Redactor.redact(URL_KEYS.include?(key) ? value.sub(/\?.*\z/m, MASKED_QUERY) : value)
       when Array then value.map { it.is_a?(String) ? Redactor.redact(it) : it }
       else value
       end
+    end
+
+    # Ruby writes each exception's message, its causes' included, after the location of its first
+    # frame ("file:12:in 'method': message (Class)"); keep frame locations only.
+    def stacktrace(value)
+      value.each_line.map { it.start_with?("\tfrom ") ? it : "#{it[/\A.*?:\d+:in '[^']*'/]}\n" }.join
     end
   end
 end

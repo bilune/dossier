@@ -28,7 +28,9 @@ RSpec.describe InvariantCheckJob do
 
     described_class.perform_now
 
-    expect(check_run.current_tasks.sole).to have_attributes(capability: "entity.tax_status", status: "pending")
+    task = check_run.current_tasks.sole
+    expect(task).to have_attributes(capability: "entity.tax_status", status: "pending")
+    expect(task.trace_context["traceparent"].split("-")[1]).to eq(submission.reload.trace_context["traceparent"].split("-")[1])
   end
 
   it "reports a case found stuck again after a repair" do

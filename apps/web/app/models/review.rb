@@ -45,7 +45,8 @@ class Review < ApplicationRecord
         raise NotReviewable, "the case changed since you opened it; review it again"
       end
 
-      attributes = { "legajo.submission_id" => submission.public_id, "legajo.review_action" => action.to_s }
+      attributes = { "legajo.submission_id" => submission.public_id }
+      attributes["legajo.review_action"] = action if ACTIONS.include?(action)
       Legajo::Tracing.in_span_from(submission.trace_context, "case.review", attributes) do
         review = new(tenant_id: submission.tenant_id, submission:, action:, reason: reason.to_s.strip,
                      reviewer: reviewer.to_s.strip, channel:, previous_status: submission.status, created_at: Time.current)
