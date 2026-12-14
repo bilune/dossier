@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-review-console. Update Purpose after archive.
+Server-rendered screens where a tenant's reviewers work cases, open the evidence behind each check and record their decisions.
 
 ## Requirements
 
