@@ -1,0 +1,116 @@
+<% submission = @report.submission %>
+<% texts = @report.texts %>
+<% content_for :title, "#{texts['title']} · #{submission.public_id}" %>
+<header>
+  <h1><%= texts["title"] %></h1>
+  <div class="muted">Caso <span class="mono"><%= submission.public_id %></span><% if submission.external_id %> · referencia <%= submission.external_id %><% end %></div>
+</header>
+
+<dl class="meta">
+  <div><dt>CUIT</dt><dd><%= submission.tax_id %></dd></div>
+  <div><dt>Estado</dt><dd><%= @report.status_label %></dd></div>
+  <div><dt>Emitido</dt><dd><%= report_time(@report.generated_at) %></dd></div>
+  <div><dt>Política</dt><dd><%= submission.policy_id %></dd></div>
+  <div><dt>Reglas</dt><dd><%= @report.decision&.rule_pack || "–" %></dd></div>
+  <div><dt>Paquete de país</dt><dd><%= submission.pack_version %></dd></div>
+</dl>
+
+<section>
+  <h2>1. Datos de la persona jurídica</h2>
+  <% lines = @report.entity_lines %>
+  <% if lines.empty? %>
+    <p class="muted">No hay datos verificados de la persona jurídica.</p>
+  <% else %>
+    <table>
+      <thead><tr><th style="width: 30%">Dato</th><th style="width: 35%">Valor</th><th>Fuente y fecha</th></tr></thead>
+      <tbody>
+        <% lines.each do |line| %>
+          <tr><td><%= line.label %></td><td><%= line.value %></td><td><%= render "reports/citations", citations: line.citations %></td></tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+  <% if (conflicts = @report.conflicting_fields).any? %>
+    <p class="muted">Datos excluidos porque sus fuentes no coinciden: <%= conflicts.join(", ") %>.</p>
+  <% end %>
+</section>
+
+<section>
+  <h2>2. Autoridades, socios y apoderados</h2>
+  <% people = @report.people %>
+  <% if people.empty? %>
+    <p class="muted">No hay autoridades, socios ni apoderados verificados.</p>
+  <% end %>
+  <% people.each do |heading, rows| %>
+    <h3><%= heading %></h3>
+    <table>
+      <thead><tr><th style="width: 30%">Nombre</th><th style="width: 35%">Identificación y detalle</th><th>Fuente y fecha</th></tr></thead>
+      <tbody>
+        <% rows.each do |person| %>
+          <tr>
+            <td><%= person.name %></td>
+            <td><span class="mono"><%= person.identifier %></span><% if person.detail.present? %><br><%= person.detail %><% end %></td>
+            <td><%= render "reports/citations", citations: person.citations %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+</section>
+
+<section>
+  <h2>3. Beneficiarios finales</h2>
+  <% owners = @report.beneficial_owners %>
+  <% if owners.nil? %>
+    <p class="muted">La identificación de beneficiarios finales no está verificada.</p>
+  <% elsif owners.empty? %>
+    <p class="muted">Ninguna persona humana alcanza el umbral de titularidad de la política.</p>
+  <% else %>
+    <table>
+      <thead><tr><th style="width: 30%">Nombre</th><th style="width: 35%">Identificación y participación</th><th>Fuente y fecha</th></tr></thead>
+      <tbody>
+        <% owners.each do |owner| %>
+          <tr><td><%= owner.name %></td><td><%= owner.identifier %><% if owner.detail %><br><%= owner.detail %><% end %></td>
+            <td><%= render "reports/citations", citations: owner.citations %></td></tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+</section>
+
+<section>
+  <h2>4. Verificaciones realizadas</h2>
+  <table>
+    <thead><tr><th style="width: 30%">Verificación</th><th style="width: 20%">Resultado</th><th>Evidencia</th></tr></thead>
+    <tbody>
+      <% @report.checks.each do |check| %>
+        <tr>
+          <td><%= check.label %><br><span class="mono muted"><%= check.code %></span></td>
+          <td><span class="outcome-<%= check.outcome %>"><%= check.outcome_label %></span><% if check.reason_code %><br><span class="mono muted"><%= check.reason_code %></span><% end %></td>
+          <td><% if check.citations.empty? %><span class="muted">Sin evidencia citada.</span><% else %><%= render "reports/citations", citations: check.citations %><% end %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</section>
+
+<section>
+  <h2>5. Historial de decisiones</h2>
+  <table>
+    <thead><tr><th style="width: 22%">Fecha</th><th>Evento</th></tr></thead>
+    <tbody>
+      <% @report.history.each do |event| %>
+        <tr>
+          <td><%= report_time(event[:at]) %></td>
+          <td><%= report_event(event, texts) %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</section>
+
+<footer>
+  Informe generado a partir de hechos con fuente y fecha. Solo se incluyen datos verificados; cada dato cita la respuesta de la fuente
+  (huella SHA-256) o el documento y la página de donde se leyó.
+  <% if @report.decision %>Última decisión registrada con <%= @report.decision.rule_pack %>, huella de insumos <span class="mono"><%= @report.decision.inputs_sha256.first(16) %></span>.<% end %>
+</footer>

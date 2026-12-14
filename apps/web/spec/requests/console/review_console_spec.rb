@@ -71,6 +71,12 @@ RSpec.describe "Review console" do
     expect(Review.count).to eq(1)
   end
 
+  it "opens the verification report of a decided case" do
+    sign_in
+    get "/console/submissions/#{submission.public_id}/report"
+    expect(response.body).to include("Informe de verificación de persona jurídica")
+  end
+
   it "ends the session when the key is revoked" do
     sign_in
     issued.first.update!(revoked_at: Time.current)

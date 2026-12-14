@@ -10,6 +10,7 @@ Rails.application.routes.draw do
       resources :checks, only: :index
       resources :rfi_responses, only: :create
       resource :status, only: :update
+      resource :report, only: :show, defaults: { format: :html }
     end
     # Identifiers such as ar.cuit:30799900013 hold dots, which are not formats here.
     resources :entities, only: :show, constraints: { id: %r{[^/]+} } do
@@ -32,6 +33,7 @@ Rails.application.routes.draw do
     post "sign_in", to: "sessions#create"
     delete "sign_out", to: "sessions#destroy"
     resources :submissions, only: %i[index show] do
+      get :report, on: :member
       resources :reviews, only: :create
     end
     resources :facts, only: :show

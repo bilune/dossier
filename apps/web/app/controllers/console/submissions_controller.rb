@@ -20,6 +20,13 @@ module Console
       @case_version = Review.case_version(submission)
     end
 
+    def report
+      submission = Submission.lock("FOR SHARE").find_by_public_id!(params[:id])
+      return redirect_to(console_submission_path(submission.public_id), alert: "The case has no decision yet.") if submission.decisions.none?
+
+      render html: VerificationReport.render(submission, tenant_id: current_tenant.id)
+    end
+
     private
 
     # Checks the rule pack has an RFI message for, given their current reason.

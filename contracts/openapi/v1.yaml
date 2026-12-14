@@ -223,6 +223,34 @@ paths:
           $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/Unprocessable"
+  /v1/submissions/{id}/report:
+    get:
+      operationId: getSubmissionReport
+      summary: Get the printable verification report of a decided submission
+      description: >-
+        HTML in the country pack's language (Spanish for ar): the company's verified data, its
+        officers, owners and attorneys, the beneficial owners, every check with its evidence and
+        the decision history. Every statement cites its source and time; fields whose sources
+        disagree are listed by name only.
+      parameters:
+        - $ref: "#/components/parameters/SubmissionId"
+      responses:
+        "200":
+          description: The report
+          content:
+            text/html:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The submission has no decision yet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /v1/submissions/{id}/checks:
     get:
       operationId: listChecks

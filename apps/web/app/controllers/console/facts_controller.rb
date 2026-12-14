@@ -4,12 +4,6 @@ module Console
   class FactsController < BaseController
     UNSTORED = "unstored/".freeze
 
-    # A fact read from a list of a document carries one span per item field; the first one is cited.
-    def self.first_span(span)
-      span = span.to_h
-      span["page"] ? span : span.values.flatten.find { it.is_a?(Hash) && it["page"] } || {}
-    end
-
     def show
       @fact = Fact.visible_to(current_tenant.id).find(params[:id])
       if @fact.document_id
