@@ -1,0 +1,15 @@
+id: pol_ar_auto_approve
+version: 1
+checks: [business_existence, apocryphal_invoicer, registry_existence, credit_signal, ownership,
+         applicant_authorization, control_proof, watchlists]
+documents:
+  required: [constancia_inscripcion_arca, estatuto, acta_designacion_autoridades, dni]
+  optional: [registro_acciones, poder]
+# The default policy with auto-approve on: a case that meets every auto-approve condition of the
+# rule pack is approved without a reviewer.
+auto_approve: true
+rfi:
+  max_rounds: 2
+  expires_in_days: 7
+parameters:
+  ownership_threshold: 10

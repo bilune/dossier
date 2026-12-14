@@ -21,7 +21,7 @@ module SubmissionRun
 
       Legajo::Tracing.tracer.in_span("verification.run", attributes: span_attributes(submission)) do
         pack = Legajo::CountryPack.for(submission.country_code)
-        policy = pack.policy
+        policy = pack.policy(submission.policy_id || pack.default_policy_id)
         submission.update!(policy_id: policy.id, pack_version: pack.version, reference_date: Date.current,
                            trace_context: Legajo::Tracing.carrier)
         submission.transition_to!("processing")
