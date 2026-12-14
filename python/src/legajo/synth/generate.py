@@ -6,11 +6,12 @@ import json
 import re
 import shutil
 import sys
+import tempfile
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from legajo.synth.documents import documents
 from legajo.synth.world import AS_OF, FILES
@@ -34,8 +35,8 @@ class Injection(BaseModel):
 
     service: str
     failure: Literal["unavailable", "rate_limited", "soap_fault", "malformed"]
-    count: int | None = None
-    seconds: float | None = None
+    count: Annotated[int, Field(ge=1)] | None = None
+    seconds: Annotated[float, Field(gt=0, allow_inf_nan=False)] | None = None
 
 
 class Scenario(BaseModel):
@@ -100,21 +101,37 @@ def build_manifest(output: Path) -> dict[str, Any]:
     }
 
 
+def is_dataset(output: Path) -> bool:
+    """Whether `output` holds only a previous synthetic dataset: the generator's entries and a manifest
+    in its shape."""
+    if {p.name for p in output.iterdir()} - set(GENERATED):
+        return False
+    try:
+        manifest = json.loads((output / "manifest.json").read_text())
+    except OSError, ValueError:
+        return False
+    return isinstance(manifest, dict) and set(manifest) == {"as_of", "documents", "scenarios"}  # pyright: ignore[reportUnknownArgumentType]
+
+
 def generate(output: Path) -> dict[str, Any]:
-    """Replaces a dataset at `output`. Only an empty or missing directory, or a previous dataset, is
-    accepted, and only the generator's own files are removed."""
-    if output.exists() and any(output.iterdir()) and not (output / "manifest.json").is_file():
-        raise UnsafeOutput(f"{output} is not empty and holds no synthetic dataset; refusing to write there")
-    for name in GENERATED:
-        path = output / name
-        if path.is_dir():
-            shutil.rmtree(path)
-        else:
-            path.unlink(missing_ok=True)
-    (output / "documents").mkdir(parents=True)
-    (output / "labels").mkdir()
-    manifest = build_manifest(output)
-    (output / "manifest.json").write_bytes(canonical_json(manifest))
+    """Builds the dataset in a staging directory next to `output` and, only once it is complete,
+    replaces `output` with it. `output` must be missing, empty or a previous dataset."""
+    if output.is_symlink():
+        raise UnsafeOutput(f"{output} is a symbolic link; refusing to write there")
+    if output.exists() and any(output.iterdir()) and not is_dataset(output):
+        raise UnsafeOutput(f"{output} holds files that are not a synthetic dataset; refusing to write there")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{output.name}-", dir=output.parent))
+    try:
+        (staging / "documents").mkdir()
+        (staging / "labels").mkdir()
+        manifest = build_manifest(staging)
+        (staging / "manifest.json").write_bytes(canonical_json(manifest))
+        if output.exists():
+            shutil.rmtree(output)
+        staging.rename(output)
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
     return manifest
 
 

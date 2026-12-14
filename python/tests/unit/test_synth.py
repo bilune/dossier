@@ -148,3 +148,55 @@ def test_committed_files_match_the_committed_manifest() -> None:
         if path.is_file()
     }
     assert committed == expected
+
+
+def test_a_failed_generation_keeps_the_previous_dataset(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    output = tmp_path / "out"
+    synth.generate(output)
+    before = (output / "manifest.json").read_text()
+    broken = tmp_path / "scenarios.yaml"
+    broken.write_text(SCENARIO.format(company="30799900013", dni="90000001", document="missing-doc"))
+    monkeypatch.setattr(synth, "SCENARIOS", broken)
+    with pytest.raises(synth.InvalidScenario):
+        synth.generate(output)
+    assert (output / "manifest.json").read_text() == before
+    monkeypatch.undo()
+    synth.generate(output)
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["out", "scenarios.yaml"]
+
+
+def test_generation_refuses_a_foreign_manifest(tmp_path: Path) -> None:
+    (tmp_path / "manifest.json").write_text("{}")
+    (tmp_path / "documents").mkdir()
+    (tmp_path / "documents" / "keep.txt").write_text("keep me")
+    with pytest.raises(synth.UnsafeOutput):
+        synth.generate(tmp_path)
+    assert (tmp_path / "documents" / "keep.txt").exists()
+
+
+def test_generation_refuses_a_symbolic_link(tmp_path: Path) -> None:
+    (tmp_path / "real").mkdir()
+    (tmp_path / "link").symlink_to(tmp_path / "real")
+    with pytest.raises(synth.UnsafeOutput):
+        synth.generate(tmp_path / "link")
+
+
+@pytest.mark.parametrize(
+    "injection",
+    [
+        "{service: constancia, failure: unavailable, count: 0}",
+        "{service: constancia, failure: unavailable, seconds: -1}",
+        "{service: constancia, failure: unavailable, seconds: .inf}",
+    ],
+)
+def test_an_injection_the_simulator_would_refuse_fails(
+    injection: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scenarios = tmp_path / "scenarios.yaml"
+    text = SCENARIO.format(company="30799900013", dni="90000001", document="dni-90000001")
+    scenarios.write_text(text.replace("inject: []", f"inject: [{injection}]"))
+    monkeypatch.setattr(synth, "SCENARIOS", scenarios)
+    with pytest.raises(synth.InvalidScenario):
+        synth.generate(tmp_path / "out")
