@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -33,11 +33,11 @@ class ArcaApocrifos:
         input_schemes=frozenset({"ar.cuit", "ar.cuil"}),
         authority=Authority.AUTHORITATIVE,
         result_scope=ResultScope.PUBLIC,
-        freshness={"decision": timedelta(hours=24), "prefill": timedelta(days=7)},
+        # No freshness windows: a local lookup is cheap, and reuse would outlive refreshes.
     )
 
-    def __init__(self, conn: psycopg.Connection[Any]) -> None:
-        self._mirror = Mirror(conn, SOURCE, MAX_AGE)
+    def __init__(self, connect: Callable[[], psycopg.Connection[Any]]) -> None:
+        self._mirror = Mirror(connect, SOURCE, MAX_AGE)
 
     def fetch(self, req: Request, raw_sink: RawSink) -> Result:
         scheme, value = req.identifiers[0] if len(req.identifiers) == 1 else ("", "")
@@ -54,7 +54,7 @@ class ArcaApocrifos:
                 Fact(subject, "tax.apocryphal_since", min(r["published_on"] for r in records), None),
             ]
 
-        return self._mirror.lookup(KIND, [key], answer)
+        return self._mirror.lookup(req, KIND, [key], answer)
 
     def probe(self) -> Health:
         return self._mirror.probe()
