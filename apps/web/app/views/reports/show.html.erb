@@ -22,7 +22,7 @@
     <p class="muted">No hay datos verificados de la persona jurídica.</p>
   <% else %>
     <table>
-      <thead><tr><th style="width: 30%">Dato</th><th style="width: 35%">Valor</th><th>Fuente y fecha</th></tr></thead>
+      <thead><tr><th style="width: 24%">Dato</th><th style="width: 30%">Valor</th><th>Fuente y fecha</th></tr></thead>
       <tbody>
         <% lines.each do |line| %>
           <tr><td><%= line.label %></td><td><%= line.value %></td><td><%= render "reports/citations", citations: line.citations %></td></tr>
@@ -44,7 +44,7 @@
   <% people.each do |heading, rows| %>
     <h3><%= heading %></h3>
     <table>
-      <thead><tr><th style="width: 30%">Nombre</th><th style="width: 35%">Identificación y detalle</th><th>Fuente y fecha</th></tr></thead>
+      <thead><tr><th style="width: 24%">Nombre</th><th style="width: 30%">Identificación y detalle</th><th>Fuente y fecha</th></tr></thead>
       <tbody>
         <% rows.each do |person| %>
           <tr>
@@ -67,7 +67,7 @@
     <p class="muted">Ninguna persona humana alcanza el umbral de titularidad de la política.</p>
   <% else %>
     <table>
-      <thead><tr><th style="width: 30%">Nombre</th><th style="width: 35%">Identificación y participación</th><th>Fuente y fecha</th></tr></thead>
+      <thead><tr><th style="width: 24%">Nombre</th><th style="width: 30%">Identificación y participación</th><th>Fuente y fecha</th></tr></thead>
       <tbody>
         <% owners.each do |owner| %>
           <tr><td><%= owner.name %></td><td><%= owner.identifier %><% if owner.detail %><br><%= owner.detail %><% end %></td>
@@ -81,7 +81,7 @@
 <section>
   <h2>4. Verificaciones realizadas</h2>
   <table>
-    <thead><tr><th style="width: 30%">Verificación</th><th style="width: 20%">Resultado</th><th>Evidencia</th></tr></thead>
+    <thead><tr><th style="width: 24%">Verificación</th><th style="width: 16%">Resultado</th><th>Evidencia</th></tr></thead>
     <tbody>
       <% @report.checks.each do |check| %>
         <tr>
