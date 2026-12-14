@@ -5,3 +5,8 @@ documents:
   required: [constancia_inscripcion_arca, estatuto, acta_designacion_autoridades, dni]
   optional: [registro_acciones, poder]
 auto_approve: false
+# Requests for information: how many a case may get before it goes to an analyst, and how long the
+# applicant has to answer each.
+rfi:
+  max_rounds: 2
+  expires_in_days: 7
