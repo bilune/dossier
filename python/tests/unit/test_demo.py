@@ -4,7 +4,6 @@ import json
 import os
 import signal
 import subprocess
-import time
 from urllib.parse import parse_qs, urlparse
 
 import pytest
@@ -47,8 +46,11 @@ def test_the_demo_database_cannot_be_redirected(monkeypatch: pytest.MonkeyPatch)
 
 
 def test_stopping_a_service_stops_what_outlived_its_wrapper() -> None:
-    service = subprocess.Popen(["sh", "-c", "sleep 60 & wait"], start_new_session=True)  # noqa: S607
-    time.sleep(0.2)
+    service = subprocess.Popen(
+        ["/bin/sh", "-c", "sleep 60 & echo started; wait"], start_new_session=True, stdout=subprocess.PIPE
+    )
+    assert service.stdout
+    assert service.stdout.readline() == b"started\n"
     os.kill(service.pid, signal.SIGKILL)
     service.wait()
     assert group_alive(service.pid)
