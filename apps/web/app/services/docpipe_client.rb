@@ -56,7 +56,7 @@ module DocpipeClient
     uri.query = URI.encode_www_form(query) if query.any?
     options = { use_ssl: uri.scheme == "https", open_timeout: timeout, read_timeout: timeout }
     response = Net::HTTP.start(uri.hostname, uri.port, nil, nil, nil, nil, options) do |http|
-      http.post(uri.request_uri, body, "Content-Type" => "application/pdf")
+      http.post(uri.request_uri, body, { "Content-Type" => "application/pdf", **Legajo::Tracing.carrier })
     end
     JSON.parse(response.body) if response.is_a?(expected) && response.body.present?
   rescue JSON::ParserError

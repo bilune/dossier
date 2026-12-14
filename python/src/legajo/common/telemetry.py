@@ -1,15 +1,26 @@
-"""OpenTelemetry tracing; exports only when an endpoint is configured."""
+"""OpenTelemetry traces and metrics; both export only when an endpoint is configured."""
 
-from opentelemetry import trace
+from opentelemetry import metrics, trace
+from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+# Short enough that a local dashboard follows a demo run as it happens.
+METRIC_EXPORT_MILLIS = 10_000
 
 
 def configure(service_name: str, endpoint: str | None) -> None:
     if not endpoint:
         return
-    provider = TracerProvider(resource=Resource.create({"service.name": service_name}))
+    resource = Resource.create({"service.name": service_name})
+    provider = TracerProvider(resource=resource)
     provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(endpoint=f"{endpoint}/v1/traces")))
     trace.set_tracer_provider(provider)
+    reader = PeriodicExportingMetricReader(
+        OTLPMetricExporter(endpoint=f"{endpoint}/v1/metrics"), export_interval_millis=METRIC_EXPORT_MILLIS
+    )
+    metrics.set_meter_provider(MeterProvider(resource=resource, metric_readers=[reader]))

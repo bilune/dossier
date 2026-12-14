@@ -16,14 +16,15 @@ class DocumentExtractionJob < ApplicationJob
 
   private
 
+  # The call and what it starts (derived checks, their connector tasks) join the submission's trace.
   def extract_next
     claimed = claim or return false
-    answer = if claimed.attempts <= MAX_ATTEMPTS
-      Legajo::Tracing.tracer.in_span("document.extract", attributes: { "legajo.document_type" => claimed.document_type }) do
-        DocpipeClient.call(claimed, as_of: claimed.submission.reference_date)
-      end
+    submission = claimed.submission
+    attributes = { "legajo.submission_id" => submission.public_id, "legajo.document_type" => claimed.document_type }
+    Legajo::Tracing.in_span_from(submission.trace_context, "document.extract", attributes) do
+      answer = DocpipeClient.call(claimed, as_of: submission.reference_date) if claimed.attempts <= MAX_ATTEMPTS
+      apply(claimed, answer)
     end
-    apply(claimed, answer)
     true
   end
 

@@ -22,7 +22,8 @@ module SubmissionRun
       Legajo::Tracing.tracer.in_span("verification.run", attributes: span_attributes(submission)) do
         pack = Legajo::CountryPack.for(submission.country_code)
         policy = pack.policy
-        submission.update!(policy_id: policy.id, pack_version: pack.version, reference_date: Date.current)
+        submission.update!(policy_id: policy.id, pack_version: pack.version, reference_date: Date.current,
+                           trace_context: Legajo::Tracing.carrier)
         submission.transition_to!("processing")
         CheckPlanner.plan!(submission, pack:, policy:)
         advance!(submission)
@@ -55,7 +56,7 @@ module SubmissionRun
     submission.with_lock do
       next check_run.update!(next_run_at: nil) if submission.terminal?
 
-      Legajo::Tracing.tracer.in_span("verification.recheck", attributes: span_attributes(submission)) do
+      in_trace(submission, "verification.recheck") do
         check_run.restart!
         CheckPlanner.dispatch!(check_run)
       end
@@ -67,20 +68,25 @@ module SubmissionRun
   # Returns false, having expired the RFI, when the answer arrives past its deadline.
   def self.answer_rfi!(submission, document_ids)
     submission.with_lock do
-      rfi = submission.rfis.open.first
-      raise InvalidStatus, "only a submission in pending_rfi can answer an RFI" unless submission.status == "pending_rfi" && rfi
-      next expire_rfi!(submission, rfi) && false if rfi.expires_at <= Time.current
+      in_trace(submission, "verification.rfi_answer") do
+        rfi = submission.rfis.open.first
+        raise InvalidStatus, "only a submission in pending_rfi can answer an RFI" unless submission.status == "pending_rfi" && rfi
+        next expire_rfi!(submission, rfi) && false if rfi.expires_at <= Time.current
 
-      pack = pinned_pack!(submission)
-      documents = response_documents(submission, rfi, document_ids)
-      rfi.answer!(documents)
-      supersede_failed_uploads!(submission, rfi, documents, pack.rule_pack)
-      replan_checks!(submission, pack, documents.map(&:document_type).uniq)
-      submission.transition_to!("processing")
-      advance!(submission)
-      true
+        pack = pinned_pack!(submission)
+        documents = response_documents(submission, rfi, document_ids)
+        rfi.answer!(documents)
+        supersede_failed_uploads!(submission, rfi, documents, pack.rule_pack)
+        replan_checks!(submission, pack, documents.map(&:document_type).uniq)
+        submission.transition_to!("processing")
+        advance!(submission)
+        true
+      end
     end
   end
+
+  # Work done for a case after its run started joins the run's trace.
+  def self.in_trace(submission, name, &) = Legajo::Tracing.in_span_from(submission.trace_context, name, span_attributes(submission), &)
 
   def self.expire_rfi!(submission, rfi)
     submission.with_lock do
