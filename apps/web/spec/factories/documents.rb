@@ -7,11 +7,19 @@ FactoryBot.define do
     sha256 { Digest::SHA256.hexdigest(content) }
     byte_size { content.bytesize }
 
-    # A clean extraction for the document's own bytes, the shape the pipeline answers.
+    # The pipeline's answers for the document's own bytes: an accepted validation and an extraction.
     trait :extracted do
       status { "extracted" }
       settled_at { Time.current }
-      transient { findings { [] } }
+      transient do
+        findings { [] }
+        warnings { [] }
+      end
+      validation do
+        { "sha256" => sha256, "status" => "accepted", "page_count" => 1, "document_type" => document_type,
+          "confidence" => 0.9, "declared_type" => document_type, "errors" => [],
+          "warnings" => warnings.map { { "code" => it, "message" => it, "page" => nil } } }
+      end
       extraction do
         { "document_sha256" => sha256, "document_type" => document_type, "schema_version" => "#{document_type}@1",
           "fields" => {}, "lists" => {}, "findings" => findings.map { { "code" => it, "field" => nil, "message" => it } } }

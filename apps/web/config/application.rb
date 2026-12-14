@@ -35,6 +35,7 @@ module Legajo
     config.x.repository_root = Rails.root.join("../..").expand_path
     config.x.docpipe_url = ENV.fetch("LEGAJO_DOCPIPE_URL", "http://localhost:8091")
     # Shorter bases make the outage-and-recovery flow watchable in a demo (ADR 0008 sets 15 minutes).
-    config.x.recheck_base_delay = ENV.fetch("LEGAJO_RECHECK_BASE_SECONDS", "900").to_i.seconds
+    config.x.recheck_base_delay = Integer(ENV.fetch("LEGAJO_RECHECK_BASE_SECONDS", "900"), 10).seconds
+    raise ArgumentError, "LEGAJO_RECHECK_BASE_SECONDS must be positive" unless config.x.recheck_base_delay.positive?
   end
 end

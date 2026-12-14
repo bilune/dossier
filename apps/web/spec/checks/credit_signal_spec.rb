@@ -12,6 +12,11 @@ RSpec.describe CreditSignal do
     expect(described_class.evaluate("credit.debts" => clean, "credit.rejected_checks" => clean)).to eq(evaluation("pass"))
   end
 
+  it "is a source error when a value it compares is not an integer" do
+    expect(described_class.evaluate("credit.debts" => clean, "credit.rejected_checks" => input("ok", "credit.rejected_checks_unpaid" => nil)))
+      .to eq(evaluation("unverified", "source_error"))
+  end
+
   it "is unverified when either input is down" do
     expect(described_class.evaluate("credit.debts" => clean, "credit.rejected_checks" => input("unavailable")))
       .to eq(evaluation("unverified", "source_unavailable"))

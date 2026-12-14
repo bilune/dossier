@@ -8,7 +8,8 @@ RSpec.describe CheckRun do
     check_run.complete!(outcome: "unverified", reason_code: "source_unavailable", evidence_refs: [], next_run_at: 1.hour.from_now)
     check_run.restart!
 
-    expect(check_run.reload).to have_attributes(state: "running", attempt: 2, next_run_at: nil)
+    expect(check_run.reload).to have_attributes(state: "running", attempt: 2, next_run_at: nil, outcome: nil,
+                                                reason_code: nil, completed_at: nil)
   end
 
   it "refuses to complete a check twice or restart a running one" do

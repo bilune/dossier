@@ -22,13 +22,17 @@ module Idempotent
       return render_error(:unprocessable_content, "invalid_request", "Idempotency-Key must have 1 to #{MAX_KEY_LENGTH} characters")
     end
 
-    digest = OpenSSL::Digest::SHA256.hexdigest([ request.method, request.path, request.raw_post ].join("\n"))
+    digest = OpenSSL::Digest::SHA256.hexdigest([ request.method, request.path, request.raw_post, *idempotency_query ].join("\n"))
     claimed = IdempotencyKey.claim(tenant: current_tenant, key:, request_digest: digest)
     return replay_stored(IdempotencyKey.find_by!(tenant: current_tenant, key:), digest) unless claimed
 
     yield
     claimed.update!(response_status: response.status, response_body: response.body)
   end
+
+  # Query parameters that change what the request does; the rest of the query string (tracking
+  # parameters a retry may add) does not count.
+  def idempotency_query = []
 
   def replay_stored(stored, digest)
     unless stored.request_digest == digest

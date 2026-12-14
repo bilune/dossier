@@ -9,6 +9,9 @@ class AddOrchestration < ActiveRecord::Migration[8.1]
     end
 
     add_column :connector_tasks, :run_generation, :integer, null: false, default: 1
+    # The connector inputs resolved when the check was planned, so re-checks ask the same questions
+    # whatever pack version is deployed later.
+    add_column :check_runs, :inputs, :jsonb, null: false, default: []
     add_index :check_runs, :next_run_at, where: "next_run_at IS NOT NULL"
     add_index :connector_tasks, :deadline_at, where: "status = 'pending'", name: "index_connector_tasks_pending_deadline"
 
@@ -23,8 +26,8 @@ class AddOrchestration < ActiveRecord::Migration[8.1]
       t.string :status, null: false, default: "pending"
       t.integer :attempts, null: false, default: 0
       t.datetime :next_attempt_at
+      t.jsonb :validation
       t.jsonb :extraction
-      t.jsonb :rejection
       t.datetime :settled_at
       t.timestamps
     end
@@ -40,10 +43,16 @@ class AddOrchestration < ActiveRecord::Migration[8.1]
           CREATE POLICY tenant_isolation ON documents TO legajo_api
             USING (tenant_id::text = current_setting('app.tenant_id', true))
             WITH CHECK (tenant_id::text = current_setting('app.tenant_id', true));
+          CREATE POLICY api_inserts_pending_only ON documents AS RESTRICTIVE FOR INSERT TO legajo_api
+            WITH CHECK (status = 'pending' AND attempts = 0 AND next_attempt_at IS NULL AND validation IS NULL
+                        AND extraction IS NULL AND settled_at IS NULL);
         SQL
       end
       direction.down do
-        execute "DROP POLICY tenant_isolation ON documents;"
+        execute <<~SQL
+          DROP POLICY api_inserts_pending_only ON documents;
+          DROP POLICY tenant_isolation ON documents;
+        SQL
       end
     end
   end

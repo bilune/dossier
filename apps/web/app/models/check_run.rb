@@ -26,7 +26,8 @@ class CheckRun < ApplicationRecord
 
   # A re-check or a re-plan: a new attempt whose tasks get new idempotency keys.
   def restart!
-    move_to("running", attempt: attempt + 1, next_run_at: nil)
+    move_to("running", attempt: attempt + 1, next_run_at: nil, outcome: nil, reason_code: nil, evidence_refs: [],
+                       completed_at: nil)
   end
 
   private

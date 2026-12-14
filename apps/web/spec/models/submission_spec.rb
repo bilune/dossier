@@ -43,7 +43,9 @@ RSpec.describe Submission do
     end
 
     it "allows only the lifecycle's transitions" do
-      allowed = Submission::TRANSITIONS.flat_map { |from, tos| tos.map { [ from, it ] } }
+      allowed = [ %w[pending processing], %w[processing needs_review], %w[processing pending_rfi], %w[processing approved],
+                  %w[processing rejected], %w[needs_review pending_rfi], %w[needs_review approved], %w[needs_review rejected],
+                  %w[pending_rfi processing], %w[pending_rfi needs_review] ]
 
       Submission::STATUSES.product(Submission::STATUSES).reject { |from, to| from == to }.each do |from, to|
         submission.update_column(:status, from)
