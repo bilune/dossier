@@ -1,0 +1,10 @@
+version: 2
+secret:
+  # Local Docker credentials of the development stack (compose.yaml, .env.example); never used elsewhere.
+  ignored-matches:
+    - name: local stack Postgres role
+      match: legajo
+    - name: local stack evidence store secret
+      match: legajo-dev-only
+    - name: local stack jobs role
+      match: jobs-dev-only

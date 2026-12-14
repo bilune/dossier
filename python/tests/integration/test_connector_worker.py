@@ -1,5 +1,4 @@
 import json
-import os
 import uuid
 from collections.abc import Iterator
 from typing import Any
@@ -10,8 +9,8 @@ import pytest
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-from psycopg.conninfo import make_conninfo
 
+from legajo.common.settings import database_url_from_pg_env
 from legajo.connector_sdk.contract import Fact, Outcome, RawSink, Request, Result
 from legajo.connector_sdk.pg_state import PostgresState
 from legajo.connector_sdk.registry import Registry
@@ -22,13 +21,7 @@ from legajo.workers import connector_worker
 from legajo.workers.connector_worker import run_once
 
 pytestmark = pytest.mark.integration
-TEST_DATABASE = make_conninfo(
-    host=os.environ.get("PGHOST", "localhost"),
-    port=os.environ.get("PGPORT", "5433"),
-    user=os.environ.get("PGUSER", "legajo"),
-    password=os.environ.get("PGPASSWORD", "legajo"),
-    dbname="legajo_test",
-)
+TEST_DATABASE = database_url_from_pg_env("legajo_test")
 TRACEPARENT = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
 
 

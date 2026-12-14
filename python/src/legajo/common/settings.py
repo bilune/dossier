@@ -6,23 +6,25 @@ from psycopg.conninfo import make_conninfo
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+LOCAL_STACK_ROLE = "legajo"  # compose.yaml's Postgres user and password; local Docker only
 
-def _database_url_from_pg_env() -> str:
+
+def database_url_from_pg_env(dbname: str = "legajo_development") -> str:
     """The same PG* variables Docker Compose and Rails read, with the stack's defaults."""
     env = os.environ.get
     return make_conninfo(
         host=env("PGHOST", "localhost"),
         port=env("PGPORT", "5433"),
-        user=env("PGUSER", "legajo"),
-        password=env("PGPASSWORD", "legajo"),
-        dbname="legajo_development",
+        user=env("PGUSER", LOCAL_STACK_ROLE),
+        password=env("PGPASSWORD", LOCAL_STACK_ROLE),
+        dbname=dbname,
     )
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="LEGAJO_", extra="ignore")
 
-    database_url: str = Field(default_factory=_database_url_from_pg_env)
+    database_url: str = Field(default_factory=database_url_from_pg_env)
     sim_url: str = "http://localhost:8090"
     llm_mode: str = "fake"
     otel_endpoint: str | None = Field(
