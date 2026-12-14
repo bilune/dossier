@@ -29,6 +29,9 @@ KEEP_PREVIOUS = 1
 MIN_RETAINED_SHARE = 0.5
 
 
+_REFRESHING: dict[str, threading.Lock] = {}
+
+
 class RefreshInProgressError(Exception):
     pass
 
@@ -119,12 +122,19 @@ def refresh(conn: psycopg.Connection[Any], feed: Feed, sink: RawSink) -> int:
     the load is recorded as failed, the current load stays, and the error propagates. `conn` must be
     in autocommit mode. Refreshes of one source are serialized, so an older download can never be
     published over a newer one."""
-    if not _one(conn.execute(LOCK, (feed.source,)))[0]:
+    # Session advisory locks are reentrant, so threads sharing a connection also need a local lock.
+    local = _REFRESHING.setdefault(feed.source, threading.Lock())
+    if not local.acquire(blocking=False):
         raise RefreshInProgressError(feed.source)
     try:
-        return _refresh(conn, feed, sink)
+        if not _one(conn.execute(LOCK, (feed.source,)))[0]:
+            raise RefreshInProgressError(feed.source)
+        try:
+            return _refresh(conn, feed, sink)
+        finally:
+            conn.execute(UNLOCK, (feed.source,))
     finally:
-        conn.execute(UNLOCK, (feed.source,))
+        local.release()
 
 
 def _refresh(conn: psycopg.Connection[Any], feed: Feed, sink: RawSink) -> int:
@@ -201,10 +211,14 @@ class Mirror:
         answer: Callable[[Load, list[dict[str, Any]]], Sequence[Fact]],
     ) -> Result:
         try:
-            timeout = budget(req.deadline, READ_TIMEOUT_SECONDS)
-            load, records = self._read(timeout, lambda conn: find(conn, self.source, kind, keys))
-        except DeadlineExceededError, errors.QueryCanceled:
+            load, records = self._read(req.deadline, lambda conn: find(conn, self.source, kind, keys))
+        except DeadlineExceededError:
             return Result(Outcome.UNAVAILABLE, error_detail=DEADLINE_EXCEEDED)
+        except errors.QueryCanceled:
+            expired = datetime.now(UTC) >= req.deadline
+            return Result(
+                Outcome.UNAVAILABLE, error_detail=DEADLINE_EXCEEDED if expired else MIRROR_READ_FAILED
+            )
         except psycopg.Error:
             return Result(Outcome.UNAVAILABLE, error_detail=MIRROR_READ_FAILED)
         if refusal := self._refusal(load):
@@ -216,22 +230,34 @@ class Mirror:
     def probe(self) -> Health:
         started = time.monotonic()
         try:
-            load = self._read(READ_TIMEOUT_SECONDS, lambda conn: current(conn, self.source))
-        except psycopg.Error as error:
+            deadline = datetime.now(UTC) + timedelta(seconds=READ_TIMEOUT_SECONDS)
+            load = self._read(deadline, lambda conn: current(conn, self.source))
+        except (psycopg.Error, DeadlineExceededError) as error:
             return Health(False, _elapsed_ms(started), type(error).__name__)
         refusal = self._refusal(load)
         detail = refusal.error_detail if refusal else f"load {load.id if load else '-'}"
         return Health(refusal is None, _elapsed_ms(started), detail or "")
 
-    def _read[T](self, timeout: float, query: Callable[[psycopg.Connection[Any]], T]) -> T:
-        with self._lock:
+    def _read[T](self, deadline: datetime, query: Callable[[psycopg.Connection[Any]], T]) -> T:
+        """Runs `query` within the deadline, counting the wait for the connection; an answer that
+        arrives late is discarded."""
+        if not self._lock.acquire(timeout=budget(deadline, float("inf"))):
+            raise DeadlineExceededError
+        try:
             if self._conn is None or self._conn.closed or self._conn.broken:
                 self._conn = self._connect()
+            # statement_timeout 0 means no limit, so a budget under a millisecond counts as spent.
+            timeout_ms = int(budget(deadline, READ_TIMEOUT_SECONDS) * 1000)
+            if timeout_ms < 1:
+                raise DeadlineExceededError
             with self._conn.transaction():
-                self._conn.execute(
-                    "SELECT set_config('statement_timeout', %s, true)", (f"{int(timeout * 1000)}ms",)
-                )
-                return query(self._conn)
+                self._conn.execute("SELECT set_config('statement_timeout', %s, true)", (f"{timeout_ms}ms",))
+                answer = query(self._conn)
+        finally:
+            self._lock.release()
+        if datetime.now(UTC) >= deadline:
+            raise DeadlineExceededError
+        return answer
 
     def _refusal(self, load: Load | None) -> Result | None:
         if load is None:
