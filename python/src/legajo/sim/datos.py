@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from legajo.sim.control import Control
 from legajo.sim.registries import IGJ_MODIFIED, RNS_MODIFIED, igj_zip, rns_csv
 
-RNS = "registro-nacional-sociedades"
+RNS = "registro-nacional-de-sociedades"
 IGJ = "entidades-constituidas-en-la-inspeccion-general-de-justicia-igj"
 DATASETS: dict[str, tuple[str, str, str, str, Callable[[], bytes]]] = {
     # package id: (service, metadata_modified, file, format, content)

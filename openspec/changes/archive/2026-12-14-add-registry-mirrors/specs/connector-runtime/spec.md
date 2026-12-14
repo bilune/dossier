@@ -21,7 +21,8 @@ date. A CUIT absent from the load SHALL be `not_found` with the list file as its
 
 The `ar_igj` connector SHALL answer `entity.officers` for an `ar.cuit` with one `entity.officer` fact
 per authority (name, role, document type and number), and `person.roles` for an `ar.dni` with one
-`person.role` fact per company where that document holds a role (company CUIT and name, role).
+`person.role` fact per company where that document holds a role (company CUIT and name, and its
+roles there).
 Keys absent from the current load SHALL be `not_found`.
 
 #### Scenario: Reverse person search

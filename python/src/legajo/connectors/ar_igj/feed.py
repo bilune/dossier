@@ -32,8 +32,8 @@ class IgjFeed:
         return latest_resource(self._http, self._portal, PACKAGE, "ZIP", "application/zip")
 
     def parse(self, download: Download) -> Iterator[Record]:
-        """One record per entity, keyed by CUIT, listing its authorities; one per authority role,
-        keyed by document number, for the reverse search. Entities without a CUIT cannot be looked
+        """One record per entity, keyed by CUIT, listing its authorities; one per DNI and company,
+        with that person's roles there, for the reverse search. Entities without a CUIT cannot be looked
         up and are skipped."""
         try:
             with zipfile.ZipFile(io.BytesIO(download.payload)) as archive:
@@ -41,18 +41,29 @@ class IgjFeed:
                 authorities = _rows(
                     archive,
                     "autoridades.csv",
-                    {"numero_correlativo", "apellido_nombre", "tipo_administrador"},
+                    {
+                        "numero_correlativo",
+                        "apellido_nombre",
+                        "tipo_administrador",
+                        "tipo_documento",
+                        "numero_documento",
+                    },
                 )
         except zipfile.BadZipFile as error:
             raise MalformedDatasetError("not a ZIP archive") from error
+        correlativos = [entity["numero_correlativo"] for entity in entities]
+        if "" in correlativos or len(set(correlativos)) != len(correlativos):
+            raise MalformedDatasetError("entities with a missing or repeated numero_correlativo")
+        if any(not row["numero_correlativo"] for row in authorities):
+            raise MalformedDatasetError("authorities without numero_correlativo")
         by_correlativo: dict[str, list[dict[str, str]]] = defaultdict(list)
         for row in authorities:
             by_correlativo[row["numero_correlativo"]].append(
                 {
                     "name": row["apellido_nombre"],
                     "role": row["tipo_administrador"],
-                    "document_type": row.get("tipo_documento", ""),
-                    "document_number": row.get("numero_documento", ""),
+                    "document_type": row["tipo_documento"],
+                    "document_number": row["numero_documento"],
                 }
             )
         for entity in entities:
@@ -68,9 +79,12 @@ class IgjFeed:
             yield Record(
                 ENTITY, cuit, {**company, "type": entity.get("tipo_societario", ""), "officers": officers}
             )
+            roles_by_dni: dict[str, list[str]] = defaultdict(list)
             for officer in officers:
                 if officer["document_type"] == "DNI" and officer["document_number"]:
-                    yield Record(OFFICER, officer["document_number"], {**officer, "company": company})
+                    roles_by_dni[officer["document_number"]].append(officer["role"])
+            for dni, roles in roles_by_dni.items():
+                yield Record(OFFICER, dni, {"company": company, "roles": sorted(set(roles))})
 
 
 def _rows(archive: zipfile.ZipFile, name: str, required: set[str]) -> list[dict[str, str]]:
@@ -81,4 +95,7 @@ def _rows(archive: zipfile.ZipFile, name: str, required: set[str]) -> list[dict[
     reader = csv.DictReader(io.StringIO(content))
     if not required <= set(reader.fieldnames or ()):
         raise MalformedDatasetError(f"{name} lacks {sorted(required - set(reader.fieldnames or ()))}")
-    return [{k: (v or "").strip() for k, v in row.items() if k} for row in reader]
+    rows = list(reader)
+    if any(None in row or None in row.values() for row in rows):
+        raise MalformedDatasetError(f"{name} has rows that do not match the header")
+    return [{k: str(v).strip() for k, v in row.items()} for row in rows]
