@@ -38,14 +38,14 @@ RSpec.describe "POST /v1/submissions/{id}/rfi_responses" do
     expect(Rfi.sole).to have_attributes(status: "open", opened_by: "rule", decision: Decision.sole)
   end
 
-  it "re-runs only the checks of the answered types and asks again for what is still missing", :aggregate_failures do
+  it "re-runs only the checks reading the answered types and asks again for what is still missing", :aggregate_failures do
     run_without_documents
     estatuto = create(:document, :extracted, submission:, document_type: "estatuto")
     answer([ estatuto.public_id ])
 
     expect(response).to have_http_status(:accepted)
     assert_response_schema_confirm(202)
-    expect(attempts.select { |_, attempt| attempt > 1 }.keys).to eq([ "document_estatuto" ])
+    expect(attempts.select { |_, attempt| attempt > 1 }.keys).to eq(%w[applicant_authorization control_proof document_estatuto watchlists])
     expect(CheckRun.find_by!(check_code: "document_estatuto")).to have_attributes(outcome: "pass")
     expect(status_events.pluck("status")).to eq(%w[processing pending_rfi processing pending_rfi])
     expect(Rfi.order(:created_at).pluck(:status)).to eq(%w[answered open])

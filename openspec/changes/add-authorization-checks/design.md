@@ -25,8 +25,9 @@ They are stored as JSON on the submission and returned with it.
 | `case.people_with_dni` | `person.name` plus `ar.dni` when known |
 
 The case's people (`CasePeople`) are the applicant, the acta's officers, the register's natural-person
-holders, the poder's attorneys and the beneficial owners the ownership derivation finds, merged by
-DNI (a person without DNI is kept by normalized name). A person without a name is not screened.
+holders, the poder's attorneys, the declared beneficial owners and those the ownership derivation
+finds, read from the case's current documents and merged by DNI (a person without DNI is kept by
+normalized name). A person without a matchable name is not screened.
 
 ## Applicant authorization
 
@@ -39,7 +40,8 @@ applicant's DNI. Signals:
   represent the company);
 - `registry_applies`: the estatuto names IGJ as registry or CABA as jurisdiction;
 - `registry_corroborated`: an IGJ role of the applicant for the company's CUIT;
-- `attorney`: `valid`, `expired`, `insufficient_powers`, `grantor_unverified` or `none`. Valid means
+- `attorney`: `valid`, `expired`, `validity_unknown` (the term was rejected by the verifier),
+  `insufficient_powers`, `grantor_unverified` or `none`. Valid means
   the applicant is named in a poder whose `valid_until` is absent (open-ended) or not before the
   reference date, with a power in `params.sufficient_powers` (`administracion`, `bancario`, `general_amplio`), signed by a person whose name matches
   a representative officer of the acta whose mandate covered the grant date.
@@ -47,9 +49,9 @@ applicant's DNI. Signals:
 Rules, first match: no applicant `unverified applicant_unknown`; officer in force and corroborated or
 outside IGJ `pass`; valid attorney `pass`; officer in force but missing from IGJ
 `warn officer_not_in_registry`; expired mandate `warn mandate_expired`; expired poder
-`warn poder_expired`; insufficient powers `warn poder_insufficient_powers`; unverified grantor
-`warn poder_grantor_unverified`; otherwise `fail no_authority`. The mandate and poder items request
-the acta and the poder.
+`warn poder_expired`; unreadable term `warn poder_validity_unknown`; insufficient powers `warn poder_insufficient_powers`; unverified grantor
+`warn poder_grantor_unverified`; otherwise `fail no_authority`. The mandate, poder and `no_authority` items
+request the acta or the poder.
 
 ## Control proof
 
@@ -58,6 +60,15 @@ corroborated or outside IGJ), an identity verification that matched the applican
 account whose titular CUIT is the company's with a matching result. `strength` is `strong` (two or
 more), `single` or `none`; rules give `pass`, `warn control_proof_single_signal` and
 `unverified control_proof_unavailable`.
+
+## Rules without a task
+
+A connector condition about a capability the check asked nobody about (no subject known) matches
+nothing, instead of raising.
+
+## Versions
+
+The pack moves to 0.3.0, the rule pack to `ar/rules@0.3` and `pol_ar_default` to version 3.
 
 ## Watchlists
 

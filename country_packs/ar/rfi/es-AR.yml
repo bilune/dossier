@@ -23,9 +23,11 @@ items:
     message: "No pudimos procesar %{document}: subilo de nuevo."
   poder_expired:
     code: rfi.poder_expired
+    document_type: poder
     message: "El poder está vencido: subí un poder vigente."
   mandate_expired:
     code: rfi.acta_designacion_expired
+    document_type: acta_designacion_autoridades
     message: "El mandato de las autoridades está vencido: subí el acta de designación vigente."
   mandate_order:
     code: rfi.acta_designacion_inconsistent
@@ -50,3 +52,19 @@ items:
     code: rfi.bo_declaration_mismatch
     document_type: registro_acciones
     message: "Los beneficiarios finales declarados no coinciden con el registro de acciones: subí la nómina de socios actualizada."
+  poder_insufficient_powers:
+    code: rfi.poder_insufficient_powers
+    document_type: poder
+    message: "El poder no da facultades de administración ni bancarias: subí un poder que las incluya."
+  poder_grantor_unverified:
+    code: rfi.poder_grantor_unverified
+    document_type: poder
+    message: "No pudimos confirmar que quien firmó el poder fuera autoridad de la sociedad al otorgarlo: subí el acta de designación de esa fecha o un poder otorgado por las autoridades vigentes."
+  poder_validity_unknown:
+    code: rfi.poder_validity_unknown
+    document_type: poder
+    message: "No pudimos leer la vigencia del poder: subilo de nuevo en PDF legible."
+  no_authority:
+    code: rfi.applicant_authority_missing
+    document_type: poder
+    message: "Quien presenta el trámite no figura como autoridad vigente ni como apoderado: subí un poder a su nombre."

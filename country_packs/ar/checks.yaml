@@ -22,3 +22,33 @@ checks:
     params:
       # CUIT prefixes ARCA assigns to legal persons abroad (CUIT país) (verify).
       foreign_cuit_prefixes: ["50", "51", "55"]
+  applicant_authorization:
+    inputs:
+      - { capability: person.roles, subject: applicant.dni }
+    documents: [acta_designacion_autoridades, estatuto, poder]
+    derivation: applicant_authorization
+    params:
+      # Roles that represent the company: the president of an SA, the managers of an SRL, the
+      # titular administrators of an SAS (Ley 19.550 arts. 157 and 268, Ley 27.349 art. 51).
+      representative_roles: [PRESIDENTE, SOCIO GERENTE, GERENTE, ADMINISTRADOR TITULAR]
+      # Powers that let an attorney open and operate the company's accounts (argentina.md §1.4).
+      sufficient_powers: [administracion, bancario, general_amplio]
+      # A registry or jurisdiction naming IGJ or CABA means IGJ keeps the company's authorities.
+      igj_markers: [Inspección General de Justicia, Ciudad Autónoma de Buenos Aires, CABA]
+  control_proof:
+    inputs:
+      - { capability: person.roles, subject: applicant.dni }
+    documents: [acta_designacion_autoridades, estatuto]
+    derivation: control_proof
+    params:
+      # As for applicant_authorization.
+      representative_roles: [PRESIDENTE, SOCIO GERENTE, GERENTE, ADMINISTRADOR TITULAR]
+      igj_markers: [Inspección General de Justicia, Ciudad Autónoma de Buenos Aires, CABA]
+  watchlists:
+    inputs:
+      - { capability: screening.sanctions, subject: case.entity_name }
+      - { capability: screening.sanctions, subject: case.people }
+      - { capability: screening.pep, subject: case.people_with_dni }
+      - { capability: screening.adverse_media, subject: case.people_with_dni }
+    documents: [constancia_inscripcion_arca, estatuto, acta_designacion_autoridades, registro_acciones, poder]
+    derivation: watchlists

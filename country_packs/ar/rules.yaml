@@ -1,4 +1,4 @@
-# Rule pack ar/rules@0.2 (ADR 0007, argentina.md §1.2 and §2.8). Rules run in order and the first
+# Rule pack ar/rules@0.3 (ADR 0007, argentina.md §1.2 and §2.8). Rules run in order and the first
 # whose conditions hold decides; every list ends with a rule without conditions. A connector input
 # that did not answer leaves its check unverified before any rule runs (ADR 0008).
 #
@@ -7,7 +7,7 @@
 # or alone (any value). Derived checks may also match `signal` with `is` (equal to the value) or alone
 # (present and not empty or false). Document conditions: `document` (missing, failed, rejected), `warning` or
 # `finding` (a code, a list or `any`); a reason of `{matched}` names the code that matched.
-version: ar/rules@0.2
+version: ar/rules@0.3
 
 checks:
   business_existence:
@@ -56,6 +56,45 @@ checks:
         then: [warn, bo_declaration_missing]
       - when: { signal: declaration_matches, is: false }
         then: [warn, bo_declaration_mismatch]
+      - then: [pass]
+  applicant_authorization:
+    rules:
+      - when: { signal: applicant, is: missing }
+        then: [unverified, applicant_unknown]
+      - when: { signal: officer_match, is: true }
+        then: [pass]
+      - when: { signal: attorney, is: valid }
+        then: [pass]
+      - when: { signal: officer, is: in_force }
+        then: [warn, officer_not_in_registry]
+      - when: { signal: officer, is: expired }
+        then: [warn, mandate_expired]
+      - when: { signal: attorney, is: expired }
+        then: [warn, poder_expired]
+      - when: { signal: attorney, is: validity_unknown }
+        then: [warn, poder_validity_unknown]
+      - when: { signal: attorney, is: insufficient_powers }
+        then: [warn, poder_insufficient_powers]
+      - when: { signal: attorney, is: grantor_unverified }
+        then: [warn, poder_grantor_unverified]
+      - then: [fail, no_authority]
+  control_proof:
+    rules:
+      - when: { signal: strength, is: strong }
+        then: [pass]
+      - when: { signal: strength, is: single }
+        then: [warn, control_proof_single_signal]
+      - then: [unverified, control_proof_unavailable]
+  watchlists:
+    rules:
+      - when: { input: screening.sanctions, field: screening.sanctions_hits, above: 0 }
+        then: [warn, sanctions_hit]
+      - when: { input: screening.pep, field: screening.pep_hits, above: 0 }
+        then: [warn, pep_match]
+      - when: { input: screening.adverse_media, field: screening.adverse_media_hits, above: 0 }
+        then: [warn, adverse_media_hit]
+      - when: { signal: entity_name, is: missing }
+        then: [warn, entity_name_unknown]
       - then: [pass]
 
 documents:
