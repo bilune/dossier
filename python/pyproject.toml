@@ -7,15 +7,20 @@ dependencies = [
   "boto3>=1.44.23",
   "cryptography>=46",
   "fastapi>=0.120",
+  "fpdf2>=2.9.0",
   "httpx>=0.28",
   "lxml>=6",
   "opentelemetry-exporter-otlp-proto-http>=1.38",
   "opentelemetry-sdk>=1.38",
+  "pillow>=13.0.0",
   "psycopg[binary]>=3.2",
   "pydantic>=2.12",
   "pydantic-settings>=2.11",
+  "pypdf>=7.3.1",
+  "pyyaml>=6.0.4",
   "structlog>=25",
   "uvicorn>=0.38",
+  "zxing-cpp>=3.2.2",
 ]
 
 [project.scripts]
@@ -23,6 +28,7 @@ legajo-sim = "legajo.sim.__main__:main"
 legajo-worker = "legajo.workers.__main__:main"
 legajo-mirrors = "legajo.workers.mirrors:cli"
 legajo-docpipe = "legajo.docpipe.__main__:main"
+legajo-synth = "legajo.synth.generate:main"
 
 [dependency-groups]
 dev = [
@@ -33,6 +39,7 @@ dev = [
   "pyright>=1.1.400",
   "pytest>=8.4",
   "ruff>=0.14",
+  "types-pyyaml>=6.0.12.20261206",
 ]
 
 [build-system]
@@ -83,10 +90,10 @@ forbidden_modules = ["legajo.connectors", "legajo.sim", "legajo.workers"]
 name = "The simulator is independent of connectors and workers"
 type = "forbidden"
 source_modules = ["legajo.sim"]
-forbidden_modules = ["legajo.connectors", "legajo.connector_sdk", "legajo.workers", "legajo.llm"]
+forbidden_modules = ["legajo.connectors", "legajo.connector_sdk", "legajo.workers", "legajo.llm", "legajo.synth"]
 
 [[tool.importlinter.contracts]]
 name = "Production code never imports the simulator"
 type = "forbidden"
 source_modules = ["legajo.common", "legajo.connectors", "legajo.workers", "legajo.llm", "legajo.docpipe"]
-forbidden_modules = ["legajo.sim"]
+forbidden_modules = ["legajo.sim", "legajo.synth"]

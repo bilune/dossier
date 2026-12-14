@@ -1,0 +1,100 @@
+import io
+import json
+import re
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+import zxingcpp
+from PIL import Image
+from pypdf import PdfReader
+
+from legajo.common import cuit
+from legajo.common.dni import DniBarcode
+from legajo.synth import generate as synth
+
+COMMITTED = synth.DEFAULT_OUTPUT
+COMPANY_CUIT = re.compile(r"307999[0-9]{5}")
+PERSON_CUIL = re.compile(r"2[037]900000[0-9]{3}")
+DNI = re.compile(r"900000[0-9]{2}")
+NOT_IDENTIFIERS = {"procedure_number"}
+
+
+@pytest.fixture(scope="module")
+def generated(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    output = tmp_path_factory.mktemp("synthetic")
+    synth.generate(output)
+    return output
+
+
+def labels(root: Path) -> Iterator[dict[str, Any]]:
+    for path in sorted((root / "labels").glob("*.json")):
+        yield json.loads(path.read_text())
+
+
+def identifiers(value: Any, key: str = "") -> Iterator[tuple[str, str]]:
+    if isinstance(value, dict):
+        for k, v in value.items():  # pyright: ignore[reportUnknownVariableType]
+            yield from identifiers(v, str(k))  # pyright: ignore[reportUnknownArgumentType]
+    elif isinstance(value, list):
+        for item in value:  # pyright: ignore[reportUnknownVariableType]
+            yield from identifiers(item, key)
+    elif isinstance(value, str) and value.isdigit() and len(value) in (8, 11) and key not in NOT_IDENTIFIERS:
+        yield key, value
+
+
+def test_generation_is_deterministic_and_matches_the_committed_fixtures(
+    generated: Path, tmp_path: Path
+) -> None:
+    again = synth.generate(tmp_path / "again")
+    manifest = (generated / "manifest.json").read_text()
+    assert json.loads(manifest) == again
+    assert manifest == (COMMITTED / "manifest.json").read_text(), "fixtures are stale: run make synth"
+
+
+def test_every_identifier_is_valid_and_synthetic(generated: Path) -> None:
+    seen = 0
+    for label in labels(generated):
+        for _, value in identifiers(label):
+            if len(value) == 11:
+                assert cuit.is_valid(value), value
+                assert COMPANY_CUIT.fullmatch(value) or PERSON_CUIL.fullmatch(value), value
+            else:
+                assert DNI.fullmatch(value), value
+            seen += 1
+    assert seen > 30
+
+
+def test_dni_barcodes_decode_to_the_label_values(generated: Path) -> None:
+    dnis = [label for label in labels(generated) if label["document_type"] == "dni"]
+    assert len(dnis) == 7
+    for label in dnis:
+        page = PdfReader(generated / "documents" / f"dni-{label['document_number']}.pdf").pages[0]
+        [image] = page.images
+        [result] = zxingcpp.read_barcodes(cast(Image.Image, image.image))  # pyright: ignore[reportUnknownMemberType]
+        assert result.format == zxingcpp.BarcodeFormat.PDF417
+        barcode = DniBarcode.decode(result.text)
+        assert barcode is not None
+        decoded = {k: str(v) if k in ("birth_date", "issued_on") else v for k, v in vars(barcode).items()}
+        assert decoded == {k: label[k] for k in decoded}
+
+
+def test_text_layers_hold_the_label_values(generated: Path) -> None:
+    label = json.loads((generated / "labels" / "30799900021-registro.json").read_text())
+    pdf = (generated / "documents" / "30799900021-registro.pdf").read_bytes()
+    text = "".join(page.extract_text() for page in PdfReader(io.BytesIO(pdf)).pages)
+    assert all(holder["name"] in text for holder in label["holders"])
+
+
+def test_unreadable_scan_has_no_text_layer(generated: Path) -> None:
+    reader = PdfReader(generated / "documents" / "30799900013-estatuto-scan.pdf")
+    assert reader.pages[0].extract_text().strip() == ""
+
+
+def test_a_scenario_citing_an_unknown_document_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    scenarios = tmp_path / "scenarios.yaml"
+    scenarios.write_text('as_of: "2026-12-01"\nscenarios:\n  - name: broken\n    documents: [missing-doc]\n')
+    monkeypatch.setattr(synth, "SCENARIOS", scenarios)
+    with pytest.raises(synth.UnknownDocument, match="broken cites unknown document missing-doc"):
+        synth.generate(tmp_path / "out")

@@ -14,6 +14,7 @@ country packs. Every external integration runs against local simulators; nothing
 | `apps/web/` | Rails control plane; see `apps/web/AGENTS.md` |
 | `python/` | Data plane: connectors, source simulator, worker, LLM gateway; see `python/AGENTS.md` |
 | `contracts/` | OpenAPI document of the public API, JSON Schemas of internal payloads, shared examples, capability catalog (`capabilities.json`) |
+| `fixtures/synthetic/` | Generated synthetic documents, labels, scenarios and manifest (`make synth`) |
 | `infra/` | Postgres init scripts, evidence bucket setup, OpenTelemetry collector config |
 | `compose.yaml` | Local stack: Postgres 18, S3-compatible evidence store, collector, Grafana LGTM |
 | `docs/` | Architecture, ADRs, glossary, roadmap, runbooks; start at `docs/README.md` |
@@ -49,6 +50,7 @@ change ports.
 | `make test-py-integration` | Python tests against the local stack |
 | `make contracts` / `make contracts-check` | Regenerate the Python models from `contracts/schemas` / fail when they are stale |
 | `make sim` / `make worker` / `make docpipe` | Run the source simulator, connector worker, document pipeline |
+| `make synth` | Regenerate the synthetic documents, labels and scenarios in `fixtures/synthetic/` |
 | `make mirrors` | Refresh the bulk-source mirrors from the simulator (`SOURCES="..."` for some) |
 | `make docs-check` | Markdown lint, relative links, ADR records and index, AGENTS.md commands and layout |
 | `make spec-check` | `openspec validate --all --strict` |

@@ -169,6 +169,10 @@ mirrors: ## Refresh the bulk-source mirrors from the simulator (SOURCES="..." fo
 docpipe: ## Run the document pipeline service on :8091
 	$(PY) legajo-docpipe
 
+.PHONY: synth
+synth: ## Regenerate the synthetic documents, labels and scenarios in fixtures/synthetic
+	$(PY) legajo-synth
+
 ##@ Decisions
 
 .PHONY: adr-new

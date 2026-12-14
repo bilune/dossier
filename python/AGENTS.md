@@ -10,11 +10,12 @@ pipeline, in one `legajo` package. Root conventions in [../AGENTS.md](../AGENTS.
 | `src/legajo/connector_sdk/` | Connector contract, registry, resilience guard and its Postgres state, evidence and memory sinks, mirrors of bulk sources, contract suite |
 | `src/legajo/connectors/` | One module or package per source (`ar_arca_ci`, `ar_arca_a13`, ...); `ar_arca` holds the shared WSAA and SOAP plumbing, `ckan.py` the open-data portal downloads, `sanctions` the list mirrors, `vnd_screening` the PEP and adverse media vendor |
 | `src/legajo/sim/` | Source simulator (FastAPI) and its synthetic dataset; never imported by production code |
+| `src/legajo/synth/` | Synthetic dataset generator (`make synth`): companies on top of the simulator dataset, PDF documents with labels, `scenarios.yaml`; never imported by production code |
 | `src/legajo/workers/` | Connector worker claiming `connector_tasks`; mirror refresh job (`legajo-mirrors`) |
 | `src/legajo/llm/` | Provider protocol, fake and replay providers |
 | `src/legajo/docpipe/` | Document pipeline service |
 | `src/legajo/contracts/` | Pydantic models generated from `contracts/schemas` by `make contracts`; never edit by hand |
-| `src/legajo/common/` | Settings (`LEGAJO_` prefix), JSON logging with redaction, telemetry, CUIT check digit, capability catalog, Spanish name matching |
+| `src/legajo/common/` | Settings (`LEGAJO_` prefix), JSON logging with redaction, telemetry, CUIT check digit, DNI barcode payload, capability catalog, Spanish name matching |
 | `tests/unit/`, `tests/integration/` | Integration tests need `make up` and are marked `integration` |
 
 ## Running

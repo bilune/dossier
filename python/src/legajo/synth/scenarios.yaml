@@ -1,0 +1,60 @@
+# Named synthetic cases. Each lists the documents a submission would carry, the simulator failures
+# to inject before running it, and the findings the pipeline is expected to raise.
+as_of: "2026-12-01"
+scenarios:
+  - name: pampa_sur_complete
+    description: SRL in CABA with every document in order and an attorney with banking powers
+    company: "30799900013"
+    applicant_dni: "90000007"
+    documents: [30799900013-constancia, 30799900013-estatuto, 30799900013-acta, 30799900013-registro,
+                30799900013-poder, dni-90000001, dni-90000002, dni-90000007]
+    inject: []
+    findings: []
+  - name: rio_claro_corporate_owner_expired_poder
+    description: SA with a corporate shareholder; the applicant's poder expired before the as-of date
+    company: "30799900021"
+    applicant_dni: "90000004"
+    documents: [30799900021-constancia, 30799900021-estatuto, 30799900021-acta, 30799900021-registro,
+                30799900021-poder, dni-90000006, dni-90000001, dni-90000004]
+    inject: []
+    findings: [poder_expired]
+  - name: talleres_mandate_expired
+    description: SAS inactive in ARCA whose administrators' mandate expired and whose register misses shares
+    company: "30799900048"
+    applicant_dni: "90000008"
+    documents: [30799900048-constancia, 30799900048-estatuto, 30799900048-acta, 30799900048-registro,
+                dni-90000008, dni-90000007]
+    inject: []
+    findings: [mandate_expired, shareholding_gap]
+  - name: litoral_apocryphal_invoicer
+    description: SA listed as apocryphal invoicer, a deceased minority shareholder
+    company: "30799900064"
+    applicant_dni: "90000005"
+    documents: [30799900064-constancia, 30799900064-estatuto, 30799900064-acta, 30799900064-registro,
+                dni-90000005]
+    inject: []
+    findings: []
+  - name: andes_minera_provincial
+    description: SA registered in Mendoza, outside IGJ, with an open-ended poder
+    company: "30799900072"
+    applicant_dni: "90000007"
+    documents: [30799900072-constancia, 30799900072-estatuto, 30799900072-acta, 30799900072-registro,
+                30799900072-poder, dni-90000002, dni-90000004, dni-90000007]
+    inject: []
+    findings: []
+  - name: arca_outage_recovers
+    description: the complete SRL case while the ARCA constancia service fails three times, then recovers
+    company: "30799900013"
+    applicant_dni: "90000007"
+    documents: [30799900013-constancia, 30799900013-estatuto, 30799900013-acta, 30799900013-registro,
+                30799900013-poder, dni-90000001, dni-90000002, dni-90000007]
+    inject:
+      - {service: constancia, failure: unavailable, count: 3}
+    findings: []
+  - name: unreadable_scan
+    description: an estatuto uploaded as a low-resolution scan without a text layer
+    company: "30799900013"
+    applicant_dni: "90000001"
+    documents: [30799900013-estatuto-scan]
+    inject: []
+    findings: [document_unreadable]
