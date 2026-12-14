@@ -23,6 +23,10 @@ THRESHOLDS = REPOSITORY / "evals" / "thresholds.json"
 OUTPUT = REPOSITORY / "evals" / "out"
 
 
+class UnscoredDocument(Exception):
+    """A legible labelled document no extraction schema covers: it would silently leave the score."""
+
+
 @dataclass(frozen=True)
 class Threshold:
     min_accuracy: float
@@ -37,20 +41,25 @@ class Breach:
 
 
 def evaluate(provider: Provider, dataset: Path = DATASET) -> tuple[Scores, int]:
-    """Scores over every legible document with an extraction schema, and how many were extracted."""
+    """Scores over every legible labelled document, and how many were extracted. Only documents
+    labelled illegible are skipped (intake rejects them before extraction)."""
     manifest = json.loads((dataset / "manifest.json").read_text())
     as_of = date.fromisoformat(manifest["as_of"])
     scores, documents = Scores(), 0
     for entry in manifest["documents"]:
         label = json.loads((dataset / "labels" / f"{entry['id']}.json").read_text())
-        schema = SCHEMAS.get(label["document_type"])
-        if schema is None or label.get("legible", True) is False:
+        if label.get("legible", True) is False:
             continue
+        schema = SCHEMAS.get(label["document_type"])
+        if schema is None:
+            raise UnscoredDocument(f"{entry['id']}: no extraction schema for {label['document_type']}")
         data = (dataset / "documents" / f"{entry['id']}.pdf").read_bytes()
         sha256 = hashlib.sha256(data).hexdigest()
         extraction = extract(readable(data), data, sha256, schema.document_type, provider, as_of)
         scores.add(score_document(extraction, label, schema))
         documents += 1
+    if not documents:
+        raise UnscoredDocument(f"{dataset}: no document to score")
     return scores, documents
 
 

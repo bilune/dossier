@@ -4,14 +4,17 @@ from typing import Any
 
 import pytest
 
+from legajo.common.settings import Settings
 from legajo.docpipe.fake_models import RESPONDERS
 from legajo.docpipe.fake_models import extract as read_fields
 from legajo.evals import run
-from legajo.evals.run import Breach, breaches, evaluate, load_thresholds, table
-from legajo.evals.score import FieldScore, Scores
+from legajo.evals.run import Breach, UnscoredDocument, breaches, evaluate, load_thresholds, table
+from legajo.evals.score import FieldScore, Scores, matches
 from legajo.llm.fake import FakeProvider
 from legajo.llm.provider import Prompt
+from legajo.llm.replay import RecordingProvider, ReplayProvider
 
+SYNTHETIC = Path(__file__).parents[3] / "fixtures" / "synthetic"
 THRESHOLDS = {"default": {"min_accuracy": 0.98, "max_omission_rate": 0.02}, "fields": {}}
 
 
@@ -101,6 +104,7 @@ def test_field_overrides_change_the_limit() -> None:
 def test_the_command_prints_the_table_writes_results_and_fails_on_a_breach(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    monkeypatch.setattr(run, "settings", lambda: Settings(llm_mode="fake"))
     strict = tmp_path / "thresholds.json"
     strict.write_text(json.dumps({"default": {"min_accuracy": 1.0, "max_omission_rate": 0.0}, "fields": {}}))
     monkeypatch.setattr(run, "THRESHOLDS", strict)
@@ -135,3 +139,52 @@ def test_the_table_has_a_row_per_field() -> None:
     scores = Scores()
     scores.by_field[("poder", "acting")] = FieldScore(total=3, labelled=3, correct=3)
     assert table(scores).splitlines()[1].split() == ["poder", "acting", "3", "1.000", "0.000", "0", "0"]
+
+
+def test_a_replayed_run_scores_like_the_recorded_one(tmp_path: Path) -> None:
+    recorded, _ = evaluate(RecordingProvider(FakeProvider(RESPONDERS), tmp_path))
+    replayed, documents = evaluate(ReplayProvider(tmp_path, "fake"))
+    assert documents == 30
+    assert replayed.by_field == recorded.by_field
+
+
+def dataset_with(tmp_path: Path, labels: dict[str, dict[str, Any]]) -> Path:
+    (tmp_path / "labels").mkdir()
+    (tmp_path / "documents").mkdir()
+    for doc_id, label in labels.items():
+        (tmp_path / "labels" / f"{doc_id}.json").write_text(json.dumps(label))
+        (tmp_path / "documents" / f"{doc_id}.pdf").write_bytes(
+            (SYNTHETIC / "documents" / f"{doc_id}.pdf").read_bytes()
+        )
+    manifest = {"as_of": "2026-12-01", "documents": [{"id": doc_id} for doc_id in labels]}
+    (tmp_path / "manifest.json").write_text(json.dumps(manifest))
+    return tmp_path
+
+
+def test_a_legible_document_without_a_schema_fails_instead_of_leaving_the_score(tmp_path: Path) -> None:
+    dataset = dataset_with(tmp_path, {"30799900013-poder": {"document_type": "factura"}})
+    with pytest.raises(UnscoredDocument, match="30799900013-poder"):
+        evaluate(FakeProvider(RESPONDERS), dataset)
+
+
+def test_a_dataset_with_nothing_to_score_fails(tmp_path: Path) -> None:
+    dataset = dataset_with(tmp_path, {"30799900013-poder": {"document_type": "poder", "legible": False}})
+    with pytest.raises(UnscoredDocument):
+        evaluate(FakeProvider(RESPONDERS), dataset)
+
+
+@pytest.mark.parametrize("row", [{}, {"shares": {"value": 5, "page": 1, "quote": "no such text"}}])
+def test_extra_empty_or_rejected_rows_are_fabrications(row: dict[str, Any]) -> None:
+    def pad(document_type: str, answer: dict[str, Any]) -> None:
+        if document_type == "registro_acciones":
+            answer["lists"]["holders"].append(row)
+
+    shares = evaluate(tampered(pad))[0].by_field[("registro_acciones", "holders.shares")]
+    assert (shares.total, shares.correct, shares.fabricated) == (16, 11, 5)
+
+
+def test_integers_compare_exactly() -> None:
+    assert not matches(1_000_000_001, 1_000_000_000)
+    assert not matches(60.0, 60)
+    assert matches(60.0, 60.00)
+    assert matches(" pampa  sur ", "PAMPA SUR")
