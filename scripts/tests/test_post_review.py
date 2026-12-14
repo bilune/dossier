@@ -33,6 +33,24 @@ codex
 UNESCAPED_QUOTE = STRICT.replace('"Body one."', '"Run `make x TITLE=\'a ` + "`pwd`" + `\'` here."')
 
 
+PROSE = f"""exec
+{{
+  "findings": []
+}}
+codex
+The change has one problem.
+
+Full review comments:
+
+- [P1] Fix the thing — {REPO}/scripts/adr.py:7-9
+  First line of the body
+  and its second line.
+
+- [P3] Small nit — {REPO}/Makefile:3-3
+  Nit body.
+"""
+
+
 class ParseTest(unittest.TestCase):
     def test_reads_strict_json(self) -> None:
         explanation, findings = post_review.parse(STRICT)
@@ -45,13 +63,36 @@ class ParseTest(unittest.TestCase):
         self.assertIn('"`pwd`"', findings[0]["body"])
         self.assertEqual(post_review.location(findings[0]), ("scripts/adr.py", 4))
 
-    def test_takes_the_last_review_object(self) -> None:
+    def test_reads_prose_findings_after_an_earlier_json_fixture(self) -> None:
+        explanation, findings = post_review.parse(PROSE)
+        self.assertEqual(explanation, "The change has one problem.\n\nFull review comments:")
+        self.assertEqual([f["title"] for f in findings], ["[P1] Fix the thing", "[P3] Small nit"])
+        self.assertEqual(findings[0]["body"], "First line of the body and its second line.")
+        self.assertEqual(post_review.location(findings[0]), ("scripts/adr.py", 9))
+
+    def test_reads_a_response_printed_twice_once(self) -> None:
+        response = PROSE.split("codex\n", 1)[1]
+        _, findings = post_review.parse(PROSE + response)
+        self.assertEqual(len(findings), 2)
+
+    def test_takes_the_last_response(self) -> None:
         _, findings = post_review.parse(STRICT + STRICT.replace("First", "Second"))
         self.assertEqual(findings[0]["title"], "[P2] Second")
 
-    def test_fails_closed_without_a_review_object(self) -> None:
+    def test_fails_closed_without_a_final_response(self) -> None:
+        with self.assertRaises(post_review.UnparseableReview):
+            post_review.parse("exec\n{\n  \"findings\": []\n}\n")
+
+    def test_accepts_an_explicit_no_findings_answer(self) -> None:
+        self.assertEqual(post_review.parse("codex\nChecked everything.\nNo findings.\n")[1], [])
+
+    def test_fails_closed_on_prose_without_findings(self) -> None:
         with self.assertRaises(post_review.UnparseableReview):
             post_review.parse("codex\nLooks good to me.\n")
+
+    def test_fails_closed_on_truncated_json(self) -> None:
+        with self.assertRaises(post_review.UnparseableReview):
+            post_review.parse('codex\n{\n  "findings": [\n')
 
     def test_fails_closed_without_a_findings_list(self) -> None:
         with self.assertRaises(post_review.UnparseableReview):
