@@ -75,7 +75,9 @@ def _page(number: int, page: PageObject) -> Page:
 
 @dataclass(frozen=True)
 class PaintedImage:
-    key: tuple[str, ...] | None  # resource path of an image XObject (forms first); None when inline
+    # How pypdf's page.images names it: the resource path of an image XObject (forms first), or
+    # ("~n~",) for the page's n-th inline image; None for inline images inside forms.
+    key: tuple[str, ...] | None
     width: int  # pixels
     height: int
     matrix: tuple[float, ...]  # user space transformation it was painted under
@@ -88,10 +90,12 @@ def painted_images(page: PageObject) -> list[PaintedImage]:
     if contents is None:
         return []
     found: list[PaintedImage] = []
+    inline_count = 0
 
     def walk(
-        stream: Any, resources: DictionaryObject, start: tuple[float, ...], path: tuple[str, ...]
+        stream: Any, resources: DictionaryObject, start: tuple[float, ...], path: tuple[str, ...], depth: int
     ) -> None:
+        nonlocal inline_count
         xobjects = cast(DictionaryObject, resources.get("/XObject") or DictionaryObject())
         matrix, stack = start, list[tuple[float, ...]]()
         operations: list[tuple[Any, bytes]] = ContentStream(stream, page.pdf).operations
@@ -107,7 +111,9 @@ def painted_images(page: PageObject) -> list[PaintedImage]:
                 if operands["data"]:
                     width = settings.get("/W", settings.get("/Width"))
                     height = settings.get("/H", settings.get("/Height"))
-                    found.append(PaintedImage(None, int(cast(int, width)), int(cast(int, height)), matrix))
+                    key = (f"~{inline_count}~",) if depth == 0 else None
+                    inline_count += depth == 0
+                    found.append(PaintedImage(key, int(cast(int, width)), int(cast(int, height)), matrix))
             elif operator == b"Do":
                 name = str(operands[0])
                 xobject = cast(StreamObject | None, xobjects.get(name))
@@ -117,12 +123,14 @@ def painted_images(page: PageObject) -> list[PaintedImage]:
                 if xobject.get("/Subtype") == "/Image" and _has_data(xobject):
                     width, height = int(cast(int, xobject["/Width"])), int(cast(int, xobject["/Height"]))
                     found.append(PaintedImage((*path, name), width, height, matrix))
-                elif xobject.get("/Subtype") == "/Form" and len(path) < MAX_FORM_DEPTH:
+                elif xobject.get("/Subtype") == "/Form" and depth < MAX_FORM_DEPTH:
                     form = tuple(float(v) for v in cast(list[Any], xobject.get("/Matrix") or IDENTITY))
-                    inner = cast(DictionaryObject, xobject.get("/Resources") or resources)
-                    walk(xobject, inner, _multiply(form, matrix), (*path, name))
+                    own = cast(DictionaryObject | None, xobject.get("/Resources"))
+                    # A form without resources draws from its parent's, so image paths stay the parent's.
+                    inner, inner_path = (own, (*path, name)) if own is not None else (resources, path)
+                    walk(xobject, inner, _multiply(form, matrix), inner_path, depth + 1)
 
-    walk(contents, cast(DictionaryObject, page.get("/Resources") or DictionaryObject()), IDENTITY, ())
+    walk(contents, cast(DictionaryObject, page.get("/Resources") or DictionaryObject()), IDENTITY, (), 0)
     return found
 
 

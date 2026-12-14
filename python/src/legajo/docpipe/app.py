@@ -3,7 +3,7 @@
 import hashlib
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse
@@ -31,6 +31,22 @@ DocumentType = Literal[
 
 # Types with an extraction schema (`docpipe.schemas`).
 ExtractableType = Literal["constancia_inscripcion_arca", "estatuto", "acta_designacion_autoridades", "dni"]
+
+
+# An upload intake rejects, or malformed query parameters (FastAPI's own shape).
+REJECTED: dict[str, Any] = {
+    "description": "Rejected upload or invalid parameters",
+    "content": {
+        "application/json": {
+            "schema": {
+                "oneOf": [
+                    {"$ref": "#/components/schemas/DocumentValidation"},
+                    {"$ref": "#/components/schemas/HTTPValidationError"},
+                ]
+            }
+        }
+    },
+}
 
 
 def refused(rejection: DocumentValidation) -> JSONResponse:
@@ -82,7 +98,7 @@ def create_app(provider: Provider) -> FastAPI:
     @app.post(
         "/documents/extract",
         response_model=DocumentExtraction,
-        responses={422: {"model": DocumentValidation}},
+        responses={422: REJECTED},
     )
     async def extract(  # pyright: ignore[reportUnusedFunction]
         request: Request,
