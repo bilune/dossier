@@ -75,8 +75,8 @@ CREATE TABLE public.check_runs (
     updated_at timestamp(6) without time zone NOT NULL,
     inputs jsonb DEFAULT '[]'::jsonb NOT NULL,
     evaluated_inputs jsonb,
-    CONSTRAINT check_runs_outcome CHECK (((outcome)::text = ANY (ARRAY[('pass'::character varying)::text, ('fail'::character varying)::text, ('warn'::character varying)::text, ('unverified'::character varying)::text]))),
-    CONSTRAINT check_runs_state CHECK (((state)::text = ANY (ARRAY[('pending'::character varying)::text, ('running'::character varying)::text, ('completed'::character varying)::text])))
+    CONSTRAINT check_runs_outcome CHECK (((outcome)::text = ANY ((ARRAY['pass'::character varying, 'fail'::character varying, 'warn'::character varying, 'unverified'::character varying])::text[]))),
+    CONSTRAINT check_runs_state CHECK (((state)::text = ANY ((ARRAY['pending'::character varying, 'running'::character varying, 'completed'::character varying])::text[])))
 );
 
 
@@ -90,7 +90,7 @@ CREATE TABLE public.connector_breakers (
     consecutive_failures integer DEFAULT 0 NOT NULL,
     opened_at timestamp with time zone,
     updated_at timestamp with time zone NOT NULL,
-    CONSTRAINT connector_breakers_state CHECK (((state)::text = ANY (ARRAY[('closed'::character varying)::text, ('open'::character varying)::text, ('half_open'::character varying)::text])))
+    CONSTRAINT connector_breakers_state CHECK (((state)::text = ANY ((ARRAY['closed'::character varying, 'open'::character varying, 'half_open'::character varying])::text[])))
 );
 
 
@@ -133,8 +133,8 @@ CREATE TABLE public.connector_tasks (
     collected_at timestamp(6) without time zone,
     use character varying DEFAULT 'decision'::character varying NOT NULL,
     run_generation integer DEFAULT 1 NOT NULL,
-    CONSTRAINT connector_tasks_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('running'::character varying)::text, ('done'::character varying)::text]))),
-    CONSTRAINT connector_tasks_use CHECK (((use)::text = ANY (ARRAY[('decision'::character varying)::text, ('prefill'::character varying)::text, ('monitoring'::character varying)::text])))
+    CONSTRAINT connector_tasks_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'running'::character varying, 'done'::character varying])::text[]))),
+    CONSTRAINT connector_tasks_use CHECK (((use)::text = ANY ((ARRAY['decision'::character varying, 'prefill'::character varying, 'monitoring'::character varying])::text[])))
 );
 
 
@@ -159,7 +159,7 @@ CREATE TABLE public.decisions (
     rfi_items jsonb DEFAULT '[]'::jsonb NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
     rfi_allowed boolean DEFAULT false NOT NULL,
-    CONSTRAINT decisions_outcome CHECK (((outcome)::text = ANY (ARRAY[('approved'::character varying)::text, ('rejected'::character varying)::text, ('needs_review'::character varying)::text, ('pending_rfi'::character varying)::text])))
+    CONSTRAINT decisions_outcome CHECK (((outcome)::text = ANY ((ARRAY['approved'::character varying, 'rejected'::character varying, 'needs_review'::character varying, 'pending_rfi'::character varying])::text[])))
 );
 
 
@@ -184,7 +184,7 @@ CREATE TABLE public.documents (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     superseded_at timestamp(6) without time zone,
-    CONSTRAINT documents_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('extracted'::character varying)::text, ('rejected'::character varying)::text, ('failed'::character varying)::text])))
+    CONSTRAINT documents_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'extracted'::character varying, 'rejected'::character varying, 'failed'::character varying])::text[])))
 );
 
 
@@ -256,7 +256,7 @@ CREATE TABLE public.identifiers (
     tenant_id uuid,
     created_at timestamp(6) without time zone NOT NULL,
     CONSTRAINT identifiers_scope CHECK (((((scope)::text = 'public'::text) AND (tenant_id IS NULL)) OR (((scope)::text = 'tenant'::text) AND (tenant_id IS NOT NULL)))),
-    CONSTRAINT identifiers_subject_type CHECK (((subject_type)::text = ANY (ARRAY[('entity'::character varying)::text, ('person'::character varying)::text])))
+    CONSTRAINT identifiers_subject_type CHECK (((subject_type)::text = ANY ((ARRAY['entity'::character varying, 'person'::character varying])::text[])))
 );
 
 
@@ -291,7 +291,7 @@ CREATE TABLE public.mirror_loads (
     started_at timestamp with time zone NOT NULL,
     finished_at timestamp with time zone,
     CONSTRAINT mirror_loads_ready_has_snapshot CHECK ((((status)::text <> 'ready'::text) OR ((snapshot_sha256 IS NOT NULL) AND (snapshot_blob_key IS NOT NULL)))),
-    CONSTRAINT mirror_loads_status CHECK (((status)::text = ANY (ARRAY[('loading'::character varying)::text, ('ready'::character varying)::text, ('failed'::character varying)::text])))
+    CONSTRAINT mirror_loads_status CHECK (((status)::text = ANY ((ARRAY['loading'::character varying, 'ready'::character varying, 'failed'::character varying])::text[])))
 );
 
 
@@ -386,8 +386,8 @@ CREATE TABLE public.relationships (
     tenant_id uuid,
     source character varying NOT NULL,
     observed_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT relationships_holder_type CHECK (((holder_type)::text = ANY (ARRAY[('entity'::character varying)::text, ('person'::character varying)::text]))),
-    CONSTRAINT relationships_kind CHECK (((kind)::text = ANY (ARRAY[('officer'::character varying)::text, ('owner'::character varying)::text, ('attorney'::character varying)::text]))),
+    CONSTRAINT relationships_holder_type CHECK (((holder_type)::text = ANY ((ARRAY['entity'::character varying, 'person'::character varying])::text[]))),
+    CONSTRAINT relationships_kind CHECK (((kind)::text = ANY ((ARRAY['officer'::character varying, 'owner'::character varying, 'attorney'::character varying])::text[]))),
     CONSTRAINT relationships_scope CHECK (((((scope)::text = 'public'::text) AND (tenant_id IS NULL)) OR (((scope)::text = 'tenant'::text) AND (tenant_id IS NOT NULL))))
 );
 
@@ -407,7 +407,7 @@ CREATE TABLE public.resolution_proposals (
     scope character varying NOT NULL,
     tenant_id uuid,
     created_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT resolution_proposals_kind CHECK (((kind)::text = ANY (ARRAY[('officer'::character varying)::text, ('owner'::character varying)::text, ('attorney'::character varying)::text]))),
+    CONSTRAINT resolution_proposals_kind CHECK (((kind)::text = ANY ((ARRAY['officer'::character varying, 'owner'::character varying, 'attorney'::character varying])::text[]))),
     CONSTRAINT resolution_proposals_scope CHECK (((((scope)::text = 'public'::text) AND (tenant_id IS NULL)) OR (((scope)::text = 'tenant'::text) AND (tenant_id IS NOT NULL))))
 );
 
@@ -427,9 +427,9 @@ CREATE TABLE public.reviews (
     channel character varying NOT NULL,
     previous_status character varying NOT NULL,
     created_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT reviews_action CHECK (((action)::text = ANY (ARRAY[('approve'::character varying)::text, ('reject'::character varying)::text, ('request_information'::character varying)::text]))),
+    CONSTRAINT reviews_action CHECK (((action)::text = ANY ((ARRAY['approve'::character varying, 'reject'::character varying, 'request_information'::character varying])::text[]))),
     CONSTRAINT reviews_attributed CHECK (((length(btrim(reason)) > 0) AND (length(btrim((reviewer)::text)) > 0))),
-    CONSTRAINT reviews_channel CHECK (((channel)::text = ANY (ARRAY[('console'::character varying)::text, ('api'::character varying)::text])))
+    CONSTRAINT reviews_channel CHECK (((channel)::text = ANY ((ARRAY['console'::character varying, 'api'::character varying])::text[])))
 );
 
 
@@ -451,8 +451,8 @@ CREATE TABLE public.rfis (
     expired_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT rfis_opened_by CHECK (((opened_by)::text = ANY (ARRAY[('rule'::character varying)::text, ('analyst'::character varying)::text]))),
-    CONSTRAINT rfis_status CHECK (((status)::text = ANY (ARRAY[('open'::character varying)::text, ('answered'::character varying)::text, ('expired'::character varying)::text])))
+    CONSTRAINT rfis_opened_by CHECK (((opened_by)::text = ANY ((ARRAY['rule'::character varying, 'analyst'::character varying])::text[]))),
+    CONSTRAINT rfis_status CHECK (((status)::text = ANY ((ARRAY['open'::character varying, 'answered'::character varying, 'expired'::character varying])::text[])))
 );
 
 
@@ -946,7 +946,7 @@ CREATE TABLE public.submissions (
     identity_verification jsonb,
     bank_account jsonb,
     trace_context jsonb DEFAULT '{}'::jsonb NOT NULL,
-    CONSTRAINT submissions_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('processing'::character varying)::text, ('needs_review'::character varying)::text, ('pending_rfi'::character varying)::text, ('approved'::character varying)::text, ('rejected'::character varying)::text])))
+    CONSTRAINT submissions_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'processing'::character varying, 'needs_review'::character varying, 'pending_rfi'::character varying, 'approved'::character varying, 'rejected'::character varying])::text[])))
 );
 
 
@@ -979,7 +979,7 @@ CREATE TABLE public.webhook_deliveries (
     delivered_at timestamp(6) without time zone,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
-    CONSTRAINT webhook_deliveries_status CHECK (((status)::text = ANY (ARRAY[('pending'::character varying)::text, ('delivered'::character varying)::text, ('failed'::character varying)::text])))
+    CONSTRAINT webhook_deliveries_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'delivered'::character varying, 'failed'::character varying])::text[])))
 );
 
 
