@@ -64,18 +64,22 @@ review_actions:
   approve: aprobó
   reject: rechazó
   request_information: solicitó información
-values:
+booleans:
   "true": Sí
   "false": "No"
-  active: Activa
-  inactive: Inactiva
-  unknown: Desconocido
-  normal: Normal (situación 1)
-  special_watch: Con seguimiento especial (situación 2)
-  substandard: Con problemas (situación 3)
-  high_insolvency_risk: Con alto riesgo de insolvencia (situación 4)
-  irrecoverable: Irrecuperable (situación 5)
-  irrecoverable_technical: Irrecuperable por disposición técnica (situación 6)
+# Translations of coded values, per field; any other value prints as the source gave it.
+values:
+  entity.status:
+    active: Activa
+    inactive: Inactiva
+    unknown: Desconocido
+  credit.status:
+    normal: Normal (situación 1)
+    special_watch: Con seguimiento especial (situación 2)
+    substandard: Con problemas (situación 3)
+    high_insolvency_risk: Con alto riesgo de insolvencia (situación 4)
+    irrecoverable: Irrecuperable (situación 5)
+    irrecoverable_technical: Irrecuperable por disposición técnica (situación 6)
 statuses:
   pending: Pendiente
   processing: En proceso

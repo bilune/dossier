@@ -1,8 +1,9 @@
 # The printable verification report of a case (argentina.md §2.9): the company's verified data, its
 # officers, owners and attorneys, the beneficial owners, every check with its evidence and the
 # decision history, each statement with its source and time. Only verified data appears: a field
-# whose sources disagree is named and left out, and nothing read from a document that the
-# applicant-authorization check could not tie to the company is reported.
+# whose sources disagree is named and left out, a document counts only when it is one of this case's
+# and, for an acta or a poder, the applicant-authorization check tied it to the company, and owners
+# of corporate owners appear only when the ownership check passed.
 class VerificationReport
   Citation = Data.define(:source, :observed_at, :reference)
   Line = Data.define(:label, :value, :citations)
@@ -11,14 +12,17 @@ class VerificationReport
 
   # A newer "no debts reported" answer supersedes these figures, which stay in the profile.
   DEBT_FIELDS = %w[credit.status credit.total_debt_ars credit.max_days_late].freeze
-  UNTIED_DOCUMENTS = { "acta" => %w[mismatch company_unknown], "attorney" => %w[grantor_unverified] }.freeze
-  UNTIED_TYPES = { "acta" => "acta_designacion_autoridades", "attorney" => "poder" }.freeze
+  # The applicant-authorization signal that ties each kind of document to the company.
+  TYING_SIGNALS = { "acta_designacion_autoridades" => %w[acta matches], "poder" => %w[attorney valid] }.freeze
 
   attr_reader :case_file, :texts, :generated_at
 
   # A case being processed again has check runs in flight, which would no longer show what the
   # recorded decision rested on.
-  def self.available?(submission) = submission.status != "processing" && submission.decisions.exists?
+  def self.available?(submission)
+    submission.status != "processing" && submission.decisions.exists? &&
+      submission.check_runs.where.not(state: "completed").none?
+  end
 
   def self.render(submission, tenant_id:)
     report = new(CaseFile.new(submission, tenant_id:))
@@ -45,21 +49,20 @@ class VerificationReport
 
   def entity_lines
     texts.fetch("fields").filter_map do |field, label|
-      profile_field = case_file.fields[field]
-      next if profile_field.nil? || profile_field.conflict || superseded?(field)
+      facts = verified_facts(field)
+      next if facts.empty? || conflict?(field, facts) || superseded?(field)
 
-      facts = profile_field.values.flat_map(&:facts).reject { untied?(it) }
-      Line.new(label:, value: format_value(profile_field.value), citations: facts.map { cite(it) }.uniq) if facts.any?
+      Line.new(label:, value: format_value(field, facts.last.value), citations: facts.map { cite(it) }.uniq)
     end
   end
 
   def conflicting_fields
-    texts.fetch("fields").filter_map { |field, label| label if case_file.fields[field]&.conflict }
+    texts.fetch("fields").filter_map { |field, label| label if conflict?(field, verified_facts(field)) }
   end
 
   # Current officers, owners and attorneys per kind, owners of corporate owners included.
   def people
-    edges = case_file.relationships.reject { untied?(it.relationship.fact) }
+    edges = case_file.relationships.select { it.depth > 1 ? ownership_passed? : verified?(it.relationship.fact) }
     edges.group_by { it.relationship.kind }.sort_by { |kind, _| Relationship::KINDS.index(kind) }.to_h do |kind, kind_edges|
       [ label("relationships", kind), kind_edges.map { person(it) } ]
     end
@@ -67,9 +70,9 @@ class VerificationReport
 
   # The beneficial owners the ownership check derived, only when that check passed.
   def beneficial_owners
-    ownership = case_file.check_runs.find { it.check_code == "ownership" }
-    return unless ownership&.outcome == "pass"
+    return unless ownership_passed?
 
+    ownership = check_run("ownership")
     citations = case_file.evidence(ownership).grep(Document).map { cite_document(it) }
     case_file.signals(ownership).fetch("beneficial_owners", []).map do |owner|
       Person.new(name: owner["name"], identifier: owner["dni"] && "DNI #{owner['dni']}",
@@ -108,17 +111,35 @@ class VerificationReport
 
   private
 
-  # Documents the applicant-authorization check found to belong to no company, or another one.
-  def untied_documents
-    @untied_documents ||= begin
-      authorization = case_file.check_runs.find { it.check_code == "applicant_authorization" }
+  def check_run(code) = case_file.check_runs.find { it.check_code == code }
+
+  def ownership_passed? = check_run("ownership")&.outcome == "pass"
+
+  # This case's documents tied to the company.
+  def tied_documents
+    @tied_documents ||= begin
+      authorization = check_run("applicant_authorization")
       signals = authorization ? case_file.signals(authorization) : {}
-      types = UNTIED_DOCUMENTS.filter_map { |signal, states| UNTIED_TYPES[signal] if states.include?(signals[signal]) }
-      case_file.documents.select { types.include?(it.document_type) }.to_set(&:id)
+      case_file.documents.select do |document|
+        signal, state = TYING_SIGNALS[document.document_type]
+        signal.nil? || signals[signal] == state
+      end.to_set(&:id)
     end
   end
 
-  def untied?(fact) = fact.document_id && untied_documents.include?(fact.document_id)
+  def verified?(fact) = fact.document_id.nil? || tied_documents.include?(fact.document_id)
+
+  # The latest verified fact from each source, oldest first.
+  def verified_facts(field)
+    profile_field = case_file.fields[field] or return []
+    facts = profile_field.values.flat_map(&:facts).select { verified?(it) }
+    facts.group_by { case_file.profile.source_of(it) }.values.map { it.max_by { [ it.observed_at, it.recorded_at ] } }
+         .sort_by { [ it.observed_at, it.recorded_at ] }
+  end
+
+  def conflict?(field, facts)
+    facts.map { EntityProfile::NAME_FIELDS.include?(field) ? Legajo::Names.normalize(it.value) : it.value }.uniq.size > 1
+  end
 
   def superseded?(field) = DEBT_FIELDS.include?(field) && case_file.fields["credit.reported"]&.value == false
 
@@ -167,12 +188,12 @@ class VerificationReport
                  reference: "#{document.public_id}, SHA-256 #{document.sha256.first(16)}")
   end
 
-  def format_value(value)
+  def format_value(field, value)
     case value
-    when true, false, nil then label("values", value.to_s)
+    when true, false then label("booleans", value.to_s)
     when Numeric then number(value)
     when /\A\d{4}-\d{2}-\d{2}\z/ then date(value)
-    else label("values", value.to_s)
+    else texts.dig("values", field, value.to_s) || value.to_s
     end
   end
 
