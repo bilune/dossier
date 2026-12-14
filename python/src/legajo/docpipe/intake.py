@@ -44,9 +44,14 @@ def rejected(sha256: str, declared_type: str | None, rejection: Rejected) -> Doc
     )
 
 
-def oversized(sha256: str, declared_type: str | None) -> DocumentValidation:
-    """The answer for an upload the service stopped buffering at the size limit."""
-    return rejected(sha256, declared_type, too_large())
+def oversized(sha256: str, head: bytes, declared_type: str | None) -> DocumentValidation:
+    """The answer for an upload the service stopped buffering at the size limit; `head` is what it kept."""
+    problems = [] if head.startswith(PDF_MAGIC) else unsupported().problems
+    return rejected(sha256, declared_type, Rejected(*problems, *too_large().problems))
+
+
+def unsupported() -> Rejected:
+    return Rejected(problem("unsupported_type", "Upload the document as a PDF file."))
 
 
 def too_large() -> Rejected:
@@ -95,7 +100,7 @@ def validate(data: bytes, declared_type: str | None, provider: Provider) -> Docu
 def readable(data: bytes) -> pdf.Pdf:
     """The parsed upload, or `Rejected` with every reason it cannot be processed."""
     if not data.startswith(PDF_MAGIC):
-        raise Rejected(problem("unsupported_type", "Upload the document as a PDF file."))
+        raise unsupported()
     if len(data) > MAX_BYTES:
         raise too_large()
     try:

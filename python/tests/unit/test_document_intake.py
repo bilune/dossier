@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import logging
@@ -198,19 +199,126 @@ def test_odd_page_geometry_never_escapes_validation(mediabox: tuple[int, ...]) -
     assert validate(buffer.getvalue(), None, FAKE).status in ("accepted", "rejected")
 
 
+class Collect(logging.Handler):
+    def __init__(self) -> None:
+        super().__init__(logging.DEBUG)
+        self.records: list[logging.LogRecord] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.records.append(record)
+
+
 def test_parser_complaints_about_a_damaged_upload_stay_out_of_the_logs(
-    capfd: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
+    capfd: pytest.CaptureFixture[str],
 ) -> None:
-    damaged = text_pdf("Titular DNI 90000001").replace(b"startxref", b"startxrex")
-    caplog.set_level(logging.DEBUG)
-    validate(damaged, None, FAKE)
-    assert not [r for r in caplog.records if r.name.startswith("pypdf")]
-    assert "90000001" not in capfd.readouterr().err
+    # A wrong cross-reference offset makes pypdf log a complaint while it still reads the file.
+    text = "Constancia de inscripción del titular con DNI 90000001 emitida hoy"
+    damaged = text_pdf(text).replace(b"startxref\n", b"startxref\n9")
+    root, collect = logging.getLogger(), Collect()
+    root.addHandler(collect)
+    try:
+        assert validate(damaged, None, FAKE).status == "accepted"
+    finally:
+        root.removeHandler(collect)
+    assert collect.records == []
+    assert capfd.readouterr().err == ""
 
 
-def test_an_oversized_upload_is_refused_without_buffering_it(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("upload", "codes"),
+    [
+        (pdf_bytes("dni-90000002"), ["too_large"]),
+        (b"GIF89a" + bytes(3000), ["unsupported_type", "too_large"]),
+    ],
+)
+def test_an_oversized_upload_is_refused_without_buffering_it(
+    upload: bytes, codes: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(intake, "MAX_BYTES", 1000)
+    buffered: list[int] = []
+    real_oversized = intake.oversized
+
+    def spy(sha256: str, head: bytes, declared_type: str | None) -> object:
+        buffered.append(len(head))
+        return real_oversized(sha256, head, declared_type)
+
+    monkeypatch.setattr(intake, "oversized", spy)
     client = TestClient(create_app(FAKE))
-    response = httpx.Client.post(client, "/documents/validate", content=pdf_bytes("dni-90000002"))
-    body = response.json()
-    assert (body["status"], body["errors"][0]["code"]) == ("rejected", "too_large")
+    body = httpx.Client.post(client, "/documents/validate", content=upload).json()
+    assert (body["status"], [e["code"] for e in body["errors"]]) == ("rejected", codes)
+    assert body["sha256"] == hashlib.sha256(upload).hexdigest()
+    assert buffered == [1001]
+
+
+def raw_pdf(page: str, content: bytes, *objects: bytes) -> bytes:
+    """A one-page PDF from raw objects: 1 catalog, 2 pages, 3 the page (`page` adds keys), 4 its
+    content stream, then `objects` from 5 on."""
+    bodies = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R {page} >>".encode(),
+        b"<< /Length %d >>\nstream\n%s\nendstream" % (len(content), content),
+        *objects,
+    ]
+    out = bytearray(b"%PDF-1.7\n")
+    offsets: list[int] = []
+    for number, body in enumerate(bodies, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(bodies) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(bodies) + 1, xref)
+    return bytes(out)
+
+
+def image_object(width: int, height: int, data: bytes) -> bytes:
+    header = b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceGray " % (
+        width,
+        height,
+    )
+    return header + b"/BitsPerComponent 8 /Length %d >>\nstream\n%s\nendstream" % (len(data), data)
+
+
+FULL_PAGE = b"q 595 0 0 842 0 0 cm "
+
+
+def test_a_logo_does_not_vouch_for_an_unreadable_scan() -> None:
+    pdf = FPDF()
+    pdf.add_page()
+    pdf.image(Image.new("L", (180, 250), 210), x=0, y=0, w=210, h=297)
+    pdf.image(Image.new("L", (150, 150), 90), x=10, y=10, w=10, h=10)
+    assert [e.code for e in validate(bytes(pdf.output()), None, FAKE).errors] == ["illegible"]
+
+
+def test_scans_inside_forms_and_inline_images_count() -> None:
+    form = (
+        b"<< /Type /XObject /Subtype /Form /BBox [0 0 1 1] /Resources << /XObject << /Im1 6 0 R >> >> "
+        b"/Length 8 >>\nstream\n/Im1 Do\nendstream"
+    )
+    nested = raw_pdf(
+        "/Resources << /XObject << /Fm1 5 0 R >> >>",
+        FULL_PAGE + b"/Fm1 Do Q",
+        form,
+        image_object(1300, 1800, b"pixels"),
+    )
+    inline = raw_pdf("", FULL_PAGE + b"BI /W 1300 /H 1800 /BPC 8 /CS /G ID pixels EI Q")
+    assert validate(nested, None, FAKE).status == "accepted"
+    assert validate(inline, None, FAKE).status == "accepted"
+
+
+def test_an_image_without_data_is_no_scan() -> None:
+    empty = raw_pdf(
+        "/Resources << /XObject << /Im1 5 0 R >> >>", FULL_PAGE + b"/Im1 Do Q", image_object(1300, 1800, b"")
+    )
+    assert [e.code for e in validate(empty, None, FAKE).errors] == ["illegible"]
+
+
+def test_the_page_user_unit_scales_the_resolution() -> None:
+    scaled = raw_pdf(
+        "/UserUnit 2 /Resources << /XObject << /Im1 5 0 R >> >>",
+        b"q 297.5 0 0 421 0 0 cm /Im1 Do Q",
+        image_object(650, 900, b"pixels"),
+    ).replace(b"/MediaBox [0 0 595 842]", b"/MediaBox [0 0 297.5 421]")
+    [error] = validate(scaled, None, FAKE).errors
+    assert (error.code, "77 dpi" in error.message) == ("illegible", True)

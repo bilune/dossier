@@ -45,12 +45,13 @@ def create_app(provider: Provider) -> FastAPI:
         size limit; past it the rest is hashed and dropped. Parsing runs off the event loop."""
         digest = hashlib.sha256()
         body = bytearray()
+        size = 0
         async for chunk in request.stream():
             digest.update(chunk)
-            if len(body) <= intake.MAX_BYTES:
-                body.extend(chunk)
-        if len(body) > intake.MAX_BYTES:
-            return intake.oversized(digest.hexdigest(), declared_type)
+            size += len(chunk)
+            body.extend(chunk[: max(0, intake.MAX_BYTES + 1 - len(body))])
+        if size > intake.MAX_BYTES:
+            return intake.oversized(digest.hexdigest(), bytes(body), declared_type)
         return await run_in_threadpool(intake.validate, bytes(body), declared_type, provider)
 
     return app
