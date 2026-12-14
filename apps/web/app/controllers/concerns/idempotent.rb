@@ -17,10 +17,12 @@ module Idempotent
 
   def idempotently
     key = request.headers[HEADER]
-    return yield if key.blank?
-    return render_error(:unprocessable_content, "invalid_request", "Idempotency-Key is too long") if key.length > MAX_KEY_LENGTH
+    return yield if key.nil?
+    unless key.strip.present? && key.length <= MAX_KEY_LENGTH
+      return render_error(:unprocessable_content, "invalid_request", "Idempotency-Key must have 1 to #{MAX_KEY_LENGTH} characters")
+    end
 
-    digest = OpenSSL::Digest::SHA256.hexdigest([ request.method, request.path, request.raw_post ].join("\n"))
+    digest = OpenSSL::Digest::SHA256.hexdigest([ request.method, request.fullpath, request.raw_post ].join("\n"))
     claimed = IdempotencyKey.claim(tenant: current_tenant, key:, request_digest: digest)
     return replay(IdempotencyKey.find_by!(tenant: current_tenant, key:), digest) unless claimed
 

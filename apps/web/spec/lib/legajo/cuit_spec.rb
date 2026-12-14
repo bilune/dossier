@@ -13,9 +13,9 @@ RSpec.describe Legajo::Cuit do
     expect(described_class.error("30799900014")).to eq(:invalid_check_digit)
   end
 
-  it "rejects every body whose check digit would be 10" do
-    body = (1_000_000_000..).lazy.map(&:to_s).find { |b| described_class.check_digit(b).nil? }
-
-    (0..9).each { |digit| expect(described_class.error("#{body}#{digit}")).to eq(:invalid_check_digit) }
+  # 1000000009: 1*5 + 9*2 = 23, 23 % 11 = 1, 11 - 1 = 10, which no digit can carry.
+  it "rejects every suffix of a body whose check digit would be 10" do
+    expect(described_class.check_digit("1000000009")).to be_nil
+    (0..9).each { |digit| expect(described_class.error("1000000009#{digit}")).to eq(:invalid_check_digit) }
   end
 end

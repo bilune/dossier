@@ -6,7 +6,7 @@ class Submission < ApplicationRecord
   belongs_to :tenant
 
   validates :status, inclusion: { in: STATUSES }
-  validates :external_id, length: { maximum: 255 }
+  validates :external_id, length: { maximum: 255 }, format: { without: /\u0000/ }
   validate :country_code_supported
   validate :tax_id_valid
 
