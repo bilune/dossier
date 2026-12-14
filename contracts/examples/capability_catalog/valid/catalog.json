@@ -1,0 +1,11 @@
+{
+  "capabilities": {
+    "entity.tax_status": {
+      "description": "Legal name and tax key status of a CUIT.",
+      "subject_schemes": ["ar.cuit"],
+      "extra_schemes": [],
+      "fields": ["entity.legal_name", "entity.status"],
+      "routing": "first"
+    }
+  }
+}
