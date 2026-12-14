@@ -1,0 +1,20 @@
+# Decides a case whose checks are all completed with the rule pack and records the decision
+# (c4.md §4.4). The evaluation time is kept to the second, so the record replays it exactly.
+module CaseDecider
+  def self.decide!(submission, check_runs, now: Time.current)
+    pack = Legajo::CountryPack.for(submission.country_code)
+    policy = pack.policy(submission.policy_id)
+    checks = check_runs.sort_by(&:check_code).to_h do
+      [ it.check_code, { "outcome" => it.outcome, "reason_code" => it.reason_code, "inputs" => it.evaluated_inputs } ]
+    end
+    checks = JSON.parse(checks.to_json)
+    evaluated_at = now.utc.floor
+    decided = pack.rule_pack.decide(checks:, auto_approve: policy.auto_approve, evaluated_at:)
+    Decision.create!(
+      tenant_id: submission.tenant_id, submission:, outcome: decided.outcome, rule_pack: pack.rule_pack.version,
+      pack_version: pack.version, policy_id: policy.id, policy_version: policy.version, auto_approve: policy.auto_approve,
+      evaluated_at:, checks:, inputs_sha256: Decision.inputs_sha256(checks), blockers: decided.blockers,
+      rfi_items: decided.rfi_items, created_at: now
+    )
+  end
+end

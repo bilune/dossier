@@ -1,38 +1,57 @@
-# Evaluates a running check once its inputs are settled: the connector tasks of its current attempt,
-# or the current documents of its type.
+# Evaluates a running check once its inputs are settled: captures them as JSON (the connector tasks
+# of its current attempt, or the current documents of its type) and hands that to the rule pack, so
+# a recorded decision can be replayed from exactly what was evaluated.
 module CheckEvaluator
-  CONNECTOR_CHECKS = {
-    "business_existence" => BusinessExistence,
-    "apocryphal_invoicer" => ApocryphalInvoicer,
-    "registry_existence" => RegistryExistence,
-    "credit_signal" => CreditSignal
-  }.freeze
-
-  Result = Data.define(:evaluation, :evidence_refs)
+  Result = Data.define(:evaluation, :inputs, :evidence_refs)
 
   # nil while an input is still pending.
-  def self.call(check_run)
-    check_run.document_type ? documents(check_run) : connector(check_run)
+  def self.call(check_run, rule_pack)
+    inputs = check_run.document_type ? document_inputs(check_run) : connector_inputs(check_run)
+    return unless inputs
+
+    Result.new(rule_pack.evaluate(check_run.check_code, inputs), inputs, evidence(inputs))
   end
 
-  def self.connector(check_run)
+  def self.connector_inputs(check_run)
     tasks = check_run.current_tasks.to_a
     return if tasks.empty? || tasks.any? { it.collected_at.nil? }
 
-    inputs = tasks.to_h { [ it.capability, ConnectorInput.new(outcome: it.trusted_result ? it.outcome : "invalid_result", facts: facts_about_subject(it)) ] }
-    evidence = inputs.values.flat_map(&:facts).map { { fact_id: it.id, snapshot_sha256: it.snapshot_sha256 } }
-    Result.new(CONNECTOR_CHECKS.fetch(check_run.check_code).evaluate(inputs), evidence)
+    by_capability = tasks.sort_by(&:capability).to_h do |task|
+      [ task.capability, { "outcome" => task.trusted_result ? task.outcome : "invalid_result",
+                           "facts" => facts_about_subject(task).map { fact_json(it) } } ]
+    end
+    { "kind" => "connector", "inputs" => by_capability }
   end
 
-  def self.documents(check_run)
+  def self.document_inputs(check_run)
     documents = Document.current(check_run.submission, check_run.document_type)
     return unless documents.all?(&:settled?)
 
-    Result.new(DocumentCheck.evaluate(documents), documents.map { { document_id: it.public_id, sha256: it.sha256 } })
+    { "kind" => "documents", "documents" => documents.map { document_json(it) } }
   end
 
   def self.facts_about_subject(task)
     task.facts.where(subject: Fact.subject_key(*task.identifiers.first)).order(:recorded_at, :id).to_a
   end
-  private_class_method :connector, :documents, :facts_about_subject
+
+  def self.fact_json(fact)
+    { "fact_id" => fact.id, "field" => fact.field, "value" => fact.value, "country_ext" => fact.country_ext,
+      "source" => fact.source, "confidence" => fact.confidence.to_s, "observed_at" => fact.observed_at.utc.iso8601(6),
+      "snapshot_sha256" => fact.snapshot_sha256 }
+  end
+
+  def self.document_json(document)
+    { "document_id" => document.public_id, "sha256" => document.sha256, "status" => document.status,
+      "warnings" => document.validation&.fetch("warnings")&.pluck("code").to_a,
+      "findings" => document.extraction&.fetch("findings")&.pluck("code").to_a }
+  end
+
+  def self.evidence(inputs)
+    if inputs["kind"] == "documents"
+      inputs["documents"].map { it.slice("document_id", "sha256") }
+    else
+      inputs["inputs"].values.flat_map { it["facts"] }.map { it.slice("fact_id", "snapshot_sha256") }
+    end
+  end
+  private_class_method :connector_inputs, :document_inputs, :facts_about_subject, :fact_json, :document_json, :evidence
 end

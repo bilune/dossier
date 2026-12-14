@@ -1,0 +1,44 @@
+# Append-only record of a case decision (ADR 0007, c4.md §4.4): the rule pack, policy and evaluation
+# time it was made with, and every check's inputs and outcome, enough to replay it exactly.
+class Decision < ApplicationRecord
+  # Tenants are not readable under the API role, so the foreign key alone guards this reference.
+  belongs_to :tenant, optional: true
+  belongs_to :submission
+
+  Replay = Data.define(:outcome, :checks) do
+    def matches?(decision) = outcome == decision.outcome && checks == decision.checks.transform_values { it.slice("outcome", "reason_code") }
+  end
+
+  class ReplayRefused < StandardError; end
+
+  def self.inputs_sha256(checks) = OpenSSL::Digest::SHA256.hexdigest(canonical(checks).to_json)
+
+  # Keys sorted at every level, so equal content always hashes the same.
+  def self.canonical(value)
+    case value
+    when Hash then value.sort.to_h { |key, inner| [ key, canonical(inner) ] }
+    when Array then value.map { canonical(it) }
+    else value
+    end
+  end
+
+  def readonly? = persisted?
+
+  # Re-evaluates every check from its recorded inputs and decides again with the recorded policy
+  # flag and evaluation time; nothing is read from the live tables.
+  def replay(rule_pack = Legajo::CountryPack.for(submission.country_code).rule_pack)
+    raise ReplayRefused, "recorded with #{self.rule_pack}, loaded #{rule_pack.version}" unless rule_pack.version == self.rule_pack
+    raise ReplayRefused, "recorded inputs changed" unless self.class.inputs_sha256(checks) == inputs_sha256
+
+    # Checks recorded without inputs have no rules in this pack; their outcome stands as recorded.
+    replayed = checks.to_h do |code, check|
+      next [ code, check.slice("outcome", "reason_code") ] if check["inputs"].nil?
+
+      evaluation = rule_pack.evaluate(code, check["inputs"])
+      [ code, { "outcome" => evaluation.outcome, "reason_code" => evaluation.reason_code } ]
+    end
+    decided = rule_pack.decide(checks: checks.to_h { |code, check| [ code, check.merge(replayed[code]) ] },
+                               auto_approve:, evaluated_at:)
+    Replay.new(decided.outcome, replayed)
+  end
+end

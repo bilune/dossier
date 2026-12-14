@@ -20,14 +20,14 @@ class CheckRun < ApplicationRecord
   # The connector tasks of the current attempt; earlier attempts' tasks stay for the audit trail.
   def current_tasks = connector_tasks.where(run_generation: attempt)
 
-  def complete!(outcome:, reason_code:, evidence_refs:, next_run_at: nil)
-    move_to("completed", outcome:, reason_code:, evidence_refs:, next_run_at:, completed_at: Time.current)
+  def complete!(outcome:, reason_code:, evidence_refs:, evaluated_inputs: nil, next_run_at: nil)
+    move_to("completed", outcome:, reason_code:, evidence_refs:, evaluated_inputs:, next_run_at:, completed_at: Time.current)
   end
 
   # A re-check or a re-plan: a new attempt whose tasks get new idempotency keys.
   def restart!
     move_to("running", attempt: attempt + 1, next_run_at: nil, outcome: nil, reason_code: nil, evidence_refs: [],
-                       completed_at: nil)
+                       evaluated_inputs: nil, completed_at: nil)
   end
 
   private

@@ -74,6 +74,7 @@ CREATE TABLE public.check_runs (
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
     inputs jsonb DEFAULT '[]'::jsonb NOT NULL,
+    evaluated_inputs jsonb,
     CONSTRAINT check_runs_outcome CHECK (((outcome)::text = ANY ((ARRAY['pass'::character varying, 'fail'::character varying, 'warn'::character varying, 'unverified'::character varying])::text[]))),
     CONSTRAINT check_runs_state CHECK (((state)::text = ANY ((ARRAY['pending'::character varying, 'running'::character varying, 'completed'::character varying])::text[])))
 );
@@ -134,6 +135,30 @@ CREATE TABLE public.connector_tasks (
     run_generation integer DEFAULT 1 NOT NULL,
     CONSTRAINT connector_tasks_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'running'::character varying, 'done'::character varying])::text[]))),
     CONSTRAINT connector_tasks_use CHECK (((use)::text = ANY ((ARRAY['decision'::character varying, 'prefill'::character varying, 'monitoring'::character varying])::text[])))
+);
+
+
+--
+-- Name: decisions; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.decisions (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    submission_id uuid NOT NULL,
+    outcome character varying NOT NULL,
+    rule_pack character varying NOT NULL,
+    pack_version character varying NOT NULL,
+    policy_id character varying NOT NULL,
+    policy_version integer NOT NULL,
+    auto_approve boolean NOT NULL,
+    evaluated_at timestamp(6) without time zone NOT NULL,
+    checks jsonb NOT NULL,
+    inputs_sha256 character varying NOT NULL,
+    blockers jsonb DEFAULT '[]'::jsonb NOT NULL,
+    rfi_items jsonb DEFAULT '[]'::jsonb NOT NULL,
+    created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT decisions_outcome CHECK (((outcome)::text = ANY ((ARRAY['approved'::character varying, 'rejected'::character varying, 'needs_review'::character varying, 'pending_rfi'::character varying])::text[])))
 );
 
 
@@ -977,6 +1002,14 @@ ALTER TABLE ONLY public.connector_tasks
 
 
 --
+-- Name: decisions decisions_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.decisions
+    ADD CONSTRAINT decisions_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: documents documents_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1266,6 +1299,13 @@ CREATE INDEX index_connector_tasks_reusable ON public.connector_tasks USING btre
 --
 
 CREATE INDEX index_connector_tasks_uncollected ON public.connector_tasks USING btree (completed_at) WHERE (((status)::text = 'done'::text) AND (collected_at IS NULL) AND (check_run_id IS NOT NULL));
+
+
+--
+-- Name: index_decisions_on_submission_id_and_created_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_decisions_on_submission_id_and_created_at ON public.decisions USING btree (submission_id, created_at);
 
 
 --
@@ -1685,6 +1725,14 @@ ALTER TABLE ONLY public.webhook_deliveries
 
 
 --
+-- Name: decisions fk_rails_771ef3341b; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.decisions
+    ADD CONSTRAINT fk_rails_771ef3341b FOREIGN KEY (tenant_id, submission_id) REFERENCES public.submissions(tenant_id, id);
+
+
+--
 -- Name: facts fk_rails_7af18899f1; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1839,6 +1887,12 @@ ALTER TABLE public.check_runs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.connector_tasks ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: decisions; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.decisions ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: documents; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -1887,6 +1941,13 @@ CREATE POLICY tenant_isolation ON public.check_runs TO legajo_api USING (((tenan
 --
 
 CREATE POLICY tenant_isolation ON public.connector_tasks TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+
+
+--
+-- Name: decisions tenant_isolation; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY tenant_isolation ON public.decisions TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
 
 
 --
@@ -1950,6 +2011,7 @@ ALTER TABLE public.webhook_endpoints ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261214000013'),
 ('20261214000012'),
 ('20261214000011'),
 ('20261214000010'),

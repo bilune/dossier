@@ -1,7 +1,9 @@
 require "yaml"
+require_relative "rule_pack"
 
 module Legajo
-  # A country pack's connector checks and policies, read from country_packs/<country> (c4.md §6.1).
+  # A country pack's connector checks, policies and rule pack, read from country_packs/<country>
+  # (c4.md §6.1).
   class CountryPack
     DIRECTORY = File.expand_path("../../../../country_packs", __dir__)
 
@@ -12,7 +14,7 @@ module Legajo
 
     class UnknownPolicy < StandardError; end
 
-    attr_reader :country, :version, :checks
+    attr_reader :country, :version, :checks, :rule_pack
 
     def self.for(country)
       @packs ||= {}
@@ -26,6 +28,12 @@ module Legajo
       @checks = read("checks.yaml").fetch("checks").transform_values do |definition|
         definition.fetch("inputs").map { Input.new(capability: it.fetch("capability"), subject: it.fetch("subject")) }
       end.freeze
+      @rule_pack = RulePack.new(read("rules.yaml"), read("rfi/es-AR.yml"))
+      raise ArgumentError, "#{country} pack names #{read('pack.yaml')['rule_pack']}, rules are #{@rule_pack.version}" unless
+        read("pack.yaml")["rule_pack"] == @rule_pack.version
+      unknown = checks.keys - @rule_pack.check_codes
+      raise ArgumentError, "no rules for checks: #{unknown.join(', ')}" if unknown.any?
+
       @policies = {}
     end
 

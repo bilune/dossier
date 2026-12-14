@@ -4,9 +4,6 @@
 module SubmissionRun
   class InvalidStatus < StandardError; end
 
-  # Auto-reject only on hard facts (ADR 0007); everything else waits for a human, since auto-approve
-  # is off by default.
-  HARD_FACTS = %w[entity_not_found entity_inactive apocryphal_listed].freeze
   DECIDABLE = %w[processing needs_review].freeze
 
   def self.start!(submission)
@@ -28,10 +25,11 @@ module SubmissionRun
   # Idempotent: calling it again with nothing new changes nothing.
   def self.advance!(submission)
     submission.with_lock do
+      rule_pack = Legajo::CountryPack.for(submission.country_code).rule_pack
       submission.check_runs.running.order(:check_code).each do |check_run|
-        result = CheckEvaluator.call(check_run) or next
+        result = CheckEvaluator.call(check_run, rule_pack) or next
         check_run.complete!(outcome: result.evaluation.outcome, reason_code: result.evaluation.reason_code,
-                            evidence_refs: result.evidence_refs,
+                            evidence_refs: result.evidence_refs, evaluated_inputs: result.inputs,
                             next_run_at: Recheck.next_run_at(check_run.attempt, result.evaluation))
       end
       decide!(submission)
@@ -74,8 +72,7 @@ module SubmissionRun
     check_runs = submission.check_runs.to_a
     return unless check_runs.all? { it.state == "completed" }
 
-    hard_fact = check_runs.any? { it.outcome == "fail" && HARD_FACTS.include?(it.reason_code) }
-    submission.transition_to!(hard_fact ? "rejected" : "needs_review")
+    submission.transition_to!(CaseDecider.decide!(submission, check_runs).outcome)
     submission.check_runs.with_timer.update_all(next_run_at: nil, updated_at: Time.current) if submission.terminal?
   end
 
