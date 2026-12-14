@@ -56,6 +56,21 @@ POWERS = {
     "general_amplio": "poder general amplio",
 }
 ID_TYPES = ("dni", "cuit", "cuil")
+# Words that turn a mention of a power into its exclusion or a condition on it.
+NEGATIONS = (
+    "NO",
+    "NI",
+    "SIN",
+    "SALVO",
+    "EXCEPTO",
+    "EXCLUYE",
+    "EXCLUYEN",
+    "EXCLUIDO",
+    "EXCLUIDOS",
+    "EXCLUSION",
+)
+# A percentage as printed: an Argentine number followed by the percent sign.
+PERCENTAGE = re.compile(r"(\d[\d.,]*\d|\d)\s*%")
 Kind = Literal["text", "date", "integer", "percentage", "cuit", "digits", "id_type", "legal_form", "power"]
 
 
@@ -119,6 +134,14 @@ def legal_form(text: str) -> str | None:
     return None
 
 
+def percentages(text: str) -> list[Decimal]:
+    return [n for token in PERCENTAGE.findall(text) for n in numbers(token)]
+
+
+def negated(text: str) -> bool:
+    return bool(set(fold(text).split()) & set(NEGATIONS))
+
+
 def power(text: str) -> str | None:
     return next((code for code, wording in POWERS.items() if contains_words(text, wording)), None)
 
@@ -134,7 +157,7 @@ def supports(kind: Kind, value: str | int | float, quote: str) -> bool:
         case "integer":
             return isinstance(value, int) and value in integers(quote)
         case "percentage":
-            return not isinstance(value, str) and Decimal(str(value)) in numbers(quote)
+            return not isinstance(value, str) and Decimal(str(value)) in percentages(quote)
         case "cuit" | "digits":
             return isinstance(value, str) and value in identifiers(quote)
         case "id_type":
@@ -142,7 +165,8 @@ def supports(kind: Kind, value: str | int | float, quote: str) -> bool:
         case "legal_form":
             return isinstance(value, str) and legal_form(quote) == value
         case "power":
-            return isinstance(value, str) and value in POWERS and contains_words(quote, POWERS[value])
+            granted = value in POWERS and contains_words(quote, POWERS[value]) and not negated(quote)
+            return isinstance(value, str) and granted
 
 
 def well_formed(kind: Kind, value: object) -> bool:

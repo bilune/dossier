@@ -378,15 +378,55 @@ def test_a_malformed_answer_is_rejected_not_raised() -> None:
     assert (field.status, field.reason) == ("rejected", "invalid_value")
 
 
-def test_holdings_that_miss_shares_are_flagged() -> None:
-    text = (
+def register(shares: str, percentage: str, holder_id: str = "DNI 90.000.005") -> bytes:
+    return text_pdf(
         "REGISTRO DE ACCIONES - LITORAL SERVICIOS S.A.\nTotal de acciones emitidas: 30.000.\n"
-        "ROBERTO DANIEL SOSA - DNI 90.000.005 - ORDINARIAS - 27.000 acciones - 90,00 %"
+        f"ROBERTO DANIEL SOSA - {holder_id} - ORDINARIAS - {shares} acciones - {percentage} %"
     )
-    findings = run(text_pdf(text), "registro_acciones").findings
+
+
+@pytest.mark.parametrize(
+    ("shares", "percentage"), [("27.000", "90,00"), ("30.000", "90,00"), ("27.000", "100,00")]
+)
+def test_holdings_that_miss_shares_or_percent_are_flagged(shares: str, percentage: str) -> None:
+    findings = run(register(shares, percentage), "registro_acciones").findings
     assert [(f.code, f.field) for f in findings] == [("shareholding_gap", "holders")]
-    complete = text.replace("27.000", "30.000").replace("90,00", "100,00")
-    assert run(text_pdf(complete), "registro_acciones").findings == []
+
+
+def test_complete_holdings_are_not_flagged() -> None:
+    assert run(register("30.000", "100,00"), "registro_acciones").findings == []
+
+
+def test_a_percentage_is_read_only_where_a_percent_sign_follows() -> None:
+    data = register("100", "90,00")
+    quote = "ROBERTO DANIEL SOSA - DNI 90.000.005 - ORDINARIAS - 100 acciones - 90,00 %"
+    claimed = {"percentage": {"value": 100, "page": 1, "quote": quote}}
+    provider = FakeProvider({"extract": lambda _: {"fields": {}, "lists": {"holders": [claimed]}}})
+    [holder] = run(data, "registro_acciones", provider).lists["holders"]
+    assert (holder["percentage"].status, holder["percentage"].reason) == ("rejected", "not_in_quote")
+
+
+def test_a_corporate_holder_cuit_is_check_digit_validated() -> None:
+    [holder] = run(register("30.000", "100,00", "CUIT 30-79990001-4"), "registro_acciones").lists["holders"]
+    assert (holder["id"].status, holder["id"].reason) == ("rejected", "invalid_check_digit")
+    [valid] = run(register("30.000", "100,00", "CUIT 30-79990001-3"), "registro_acciones").lists["holders"]
+    assert valid["id"].status == "grounded"
+    [person] = run(register("30.000", "100,00"), "registro_acciones").lists["holders"]
+    assert person["id"].status == "grounded"
+
+
+def test_an_excluded_power_is_not_granted() -> None:
+    text = poder_text("El presente poder se otorga por tiempo indeterminado.").replace(
+        "actos de disposición; poder general amplio",
+        "actos de administración; se excluyen actos de disposición",
+    )
+    data = text_pdf(text)
+    assert [p["power"].value for p in run(data, "poder").lists["powers"]] == ["administracion"]
+    for quote in ("se excluyen actos de disposición", "actos de disposición"):
+        claimed = {"power": {"value": "disposicion", "page": 1, "quote": quote}}
+        provider = FakeProvider({"extract": lambda _, c=claimed: {"fields": {}, "lists": {"powers": [c]}}})
+        [power] = run(data, "poder", provider).lists["powers"]
+        assert (power["power"].status, power["power"].reason) == ("rejected", "not_in_quote")
 
 
 def test_holdings_that_cannot_be_read_are_flagged() -> None:
