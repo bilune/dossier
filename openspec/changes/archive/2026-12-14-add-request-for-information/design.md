@@ -28,8 +28,9 @@ for, and be the latest upload of its type unless the type allows several (DNIs).
 endpoint answers `422`. A case not in `pending_rfi` answers `409`, and so does an answer past the
 deadline, which expires the RFI under the same lock.
 
-Earlier DNIs that fail when evaluated alone are set aside (`documents.superseded_at`) when the
-answer brings new DNIs, so a corrected DNI replaces the bad one while the others still count.
+DNIs uploaded before the RFI opened that fail when evaluated alone are set aside
+(`documents.superseded_at`) when the answer brings new DNIs, so a corrected DNI replaces the bad
+one; DNIs that pass or only warn, and later uploads, still count.
 
 Under the submission lock, the request:
 
@@ -55,6 +56,7 @@ case to `needs_review`.
 ## API
 
 `Submission.rfi` is the open RFI (`id`, `items`, `expires_at`) in `pending_rfi`, `null` otherwise;
-it is optional in the schema because stored payloads from before RFIs are replayed unchanged.
+it is required only in `pending_rfi`, because stored payloads from before RFIs are replayed
+unchanged.
 `GET /v1/submissions/{id}` takes a share lock so the status and the RFI agree. Each item has `code`,
 `check`, `document_type` and `message`. `legajo_api` gains `SELECT, INSERT, UPDATE` on `rfis`.
