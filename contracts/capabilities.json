@@ -147,6 +147,36 @@
         "screening.sanctions_hit"
       ],
       "routing": "all"
+    },
+    "screening.pep": {
+      "description": "PEP matches for a person's name, narrowed by DNI or birth year.",
+      "subject_schemes": [
+        "person.name"
+      ],
+      "extra_schemes": [
+        "ar.dni",
+        "person.birth_year"
+      ],
+      "fields": [
+        "screening.pep_hits",
+        "screening.pep_match"
+      ],
+      "routing": "first"
+    },
+    "screening.adverse_media": {
+      "description": "Adverse media articles about a person's name, narrowed by DNI or birth year.",
+      "subject_schemes": [
+        "person.name"
+      ],
+      "extra_schemes": [
+        "ar.dni",
+        "person.birth_year"
+      ],
+      "fields": [
+        "screening.adverse_media_hits",
+        "screening.adverse_media_hit"
+      ],
+      "routing": "first"
     }
   }
 }

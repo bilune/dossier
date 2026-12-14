@@ -24,6 +24,7 @@ from legajo.connectors.ar_igj.connector import InspeccionGeneralJusticia
 from legajo.connectors.ar_rns.connector import RegistroNacionalSociedades
 from legajo.connectors.sanctions.connector import ar_repet, un_sc_list, us_ofac_sdn
 from legajo.connectors.system_echo import SystemEcho
+from legajo.connectors.vnd_screening.connector import VendorScreening
 from legajo.workers.connector_worker import run_once
 
 log = structlog.get_logger()
@@ -51,6 +52,7 @@ def build_registry(http: httpx.Client) -> Registry:
             un_sc_list(mirror_connection),
             us_ofac_sdn(mirror_connection),
             ar_repet(mirror_connection),
+            VendorScreening(http, f"{config.sim_url}/vendor/v2", config.vendor_api_key),
         ]
     )
     require_catalogued({c for connector in registry.all() for c in connector.manifest.capabilities})
