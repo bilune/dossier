@@ -1,4 +1,5 @@
-"""Documentation checks: relative links resolve, AGENTS.md files only document what exists.
+"""Documentation checks: relative links and their heading fragments resolve, AGENTS.md files only
+document what exists.
 
 For every AGENTS.md: each `make <target>` it mentions in inline code must be a Makefile target, and each
 backticked path in the first column of its Layout section table must exist (relative to that file).
@@ -10,6 +11,8 @@ import sys
 from pathlib import Path
 
 LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)\s]+)\)")
+REFERENCE = re.compile(r"^ {0,3}\[[^\]]+\]:\s*<?([^>\s]+)>?", re.MULTILINE)
+HEADING = re.compile(r"^#{1,6} +(.+?) *#*$", re.MULTILINE)
 FENCE = re.compile(r"^```.*?^```", re.MULTILINE | re.DOTALL)
 INLINE_CODE = re.compile(r"`[^`\n]*`")
 MAKE_TARGET = re.compile(r"`make ([a-z][a-z0-9-]*)")
@@ -26,15 +29,31 @@ def markdown_files() -> list[Path]:
     return [Path(p) for p in listed if Path(p).is_file() and not p.startswith(SKIPPED_PREFIXES)]
 
 
+def anchors(path: Path) -> set[str]:
+    """GitHub heading anchors: lowercase, punctuation dropped, spaces to hyphens, repeats numbered."""
+    counts: dict[str, int] = {}
+    found = set()
+    for heading in HEADING.findall(FENCE.sub("", path.read_text())):
+        text = INLINE_CODE.sub(lambda code: code.group(0)[1:-1], heading).lower()
+        slug = re.sub(r"[^\w\- ]", "", text).replace(" ", "-")
+        repeat = counts.get(slug, 0)
+        found.add(slug if repeat == 0 else f"{slug}-{repeat}")
+        counts[slug] = repeat + 1
+    return found
+
+
 def broken_links(path: Path) -> list[str]:
     text = INLINE_CODE.sub("", FENCE.sub("", path.read_text()))
     problems = []
-    for target in LINK.findall(text):
-        if re.match(r"^[a-z]+:", target) or target.startswith("#"):
+    for target in LINK.findall(text) + REFERENCE.findall(text):
+        if re.match(r"^[a-z]+:", target):
             continue
-        file_part = target.split("#", 1)[0]
-        if not (path.parent / file_part).exists():
+        file_part, _, fragment = target.partition("#")
+        destination = path.parent / file_part if file_part else path
+        if not destination.exists():
             problems.append(f"{path}: broken link to {target}")
+        elif fragment and destination.suffix == ".md" and fragment not in anchors(destination):
+            problems.append(f"{path}: link to {target} names a heading that does not exist")
     return problems
 
 
