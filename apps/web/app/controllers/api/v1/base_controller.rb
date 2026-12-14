@@ -3,6 +3,8 @@ module Api
     class BaseController < ActionController::API
       include ApiKeyAuthentication
       include TenantScoped
+      include ErrorRendering
+      include Idempotent
     end
   end
 end

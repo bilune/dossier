@@ -24,13 +24,133 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /v1/submissions:
+    post:
+      operationId: createSubmission
+      summary: Create a submission
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmissionCreate"
+      responses:
+        "201":
+          description: The submission was created in status pending
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Submission"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /v1/submissions/{id}:
+    get:
+      operationId: getSubmission
+      summary: Read a submission
+      parameters:
+        - $ref: "#/components/parameters/SubmissionId"
+      responses:
+        "200":
+          description: The submission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Submission"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: >-
+        Repeating a request with the same key replays the stored response; reusing a key for a
+        different request answers 422 with code idempotency_key_reused.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+    SubmissionId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^sub_[0-9a-f]{32}$"
+  responses:
+    Unauthorized:
+      description: Missing or invalid API key
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: The resource does not exist or belongs to another tenant
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Unprocessable:
+      description: Invalid input, with field-level errors when fields are at fault
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
   securitySchemes:
     apiKey:
       type: apiKey
       in: header
       name: apiKey
   schemas:
+    SubmissionCreate:
+      type: object
+      required: [country_code, tax_id]
+      properties:
+        country_code:
+          type: string
+          description: Country of the business; only ar is supported.
+          example: ar
+        tax_id:
+          type: string
+          description: The business's tax ID; for ar a CUIT, hyphens allowed.
+          example: 30-79990001-3
+        external_id:
+          type: [string, "null"]
+          maxLength: 255
+          description: The client's own reference for the submission.
+    Submission:
+      type: object
+      additionalProperties: false
+      required: [id, status, country_code, tax_id, external_id, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          pattern: "^sub_[0-9a-f]{32}$"
+        status:
+          $ref: "#/components/schemas/SubmissionStatus"
+        country_code:
+          type: string
+        tax_id:
+          type: string
+          description: Normalized tax ID, digits only.
+        external_id:
+          type: [string, "null"]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SubmissionStatus:
+      type: string
+      enum: [pending, processing, needs_review, pending_rfi, approved, rejected]
     Ping:
       type: object
       additionalProperties: false
@@ -55,3 +175,19 @@ components:
               type: string
             message:
               type: string
+            fields:
+              type: array
+              items:
+                $ref: "#/components/schemas/FieldError"
+    FieldError:
+      type: object
+      additionalProperties: false
+      required: [field, code, message]
+      properties:
+        field:
+          type: string
+        code:
+          type: string
+          description: Machine-readable reason, for example required, invalid_format or invalid_check_digit.
+        message:
+          type: string

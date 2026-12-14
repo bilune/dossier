@@ -1,0 +1,13 @@
+module SubmissionSerializer
+  def self.call(submission)
+    {
+      id: submission.public_id,
+      status: submission.status,
+      country_code: submission.country_code,
+      tax_id: submission.tax_id,
+      external_id: submission.external_id,
+      created_at: submission.created_at.iso8601(6),
+      updated_at: submission.updated_at.iso8601(6)
+    }
+  end
+end

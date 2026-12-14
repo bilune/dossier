@@ -1,0 +1,38 @@
+# Replays the stored response of a POST repeated with the same Idempotency-Key. Runs inside the
+# tenant scope's transaction, so the key, the effect and the stored response commit or roll back
+# together.
+module Idempotent
+  extend ActiveSupport::Concern
+
+  HEADER = "Idempotency-Key".freeze
+  MAX_KEY_LENGTH = 255
+
+  class_methods do
+    def idempotent(*actions)
+      around_action :idempotently, only: actions
+    end
+  end
+
+  private
+
+  def idempotently
+    key = request.headers[HEADER]
+    return yield if key.blank?
+    return render_error(:unprocessable_content, "invalid_request", "Idempotency-Key is too long") if key.length > MAX_KEY_LENGTH
+
+    digest = OpenSSL::Digest::SHA256.hexdigest([ request.method, request.path, request.raw_post ].join("\n"))
+    claimed = IdempotencyKey.claim(tenant: current_tenant, key:, request_digest: digest)
+    return replay(IdempotencyKey.find_by!(tenant: current_tenant, key:), digest) unless claimed
+
+    yield
+    claimed.update!(response_status: response.status, response_body: response.body)
+  end
+
+  def replay(stored, digest)
+    unless stored.request_digest == digest
+      return render_error(:unprocessable_content, "idempotency_key_reused", "Idempotency-Key was used for a different request")
+    end
+
+    render json: stored.response_body, status: stored.response_status
+  end
+end
