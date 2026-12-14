@@ -41,6 +41,7 @@ class ConnectorResultsJob < ApplicationJob
   end
 
   def record_facts(task, result)
+    record_snapshots(task, result["snapshots"])
     observed_at = result["snapshots"].to_h { [ it["sha256"], it["fetched_at"] ] }
     tenant_id = task.tenant_id if result["scope"] == "tenant"
     result["facts"].map do |fact|
@@ -51,6 +52,17 @@ class ConnectorResultsJob < ApplicationJob
         observed_at: observed_at.fetch(fact["snapshot_sha256"]), recorded_at: Time.current
       )
     end
+  end
+
+  # Same bytes, same snapshot: a content address seen before keeps its first row.
+  def record_snapshots(task, snapshots)
+    return if snapshots.empty?
+
+    rows = snapshots.map do
+      it.slice("sha256", "operation", "content_type", "connector_version", "blob_key", "fetched_at")
+        .merge("connector" => task.connector, "recorded_at" => Time.current)
+    end
+    SourceSnapshot.insert_all(rows, unique_by: :sha256)
   end
 
   # Only a single status about the submission's own CUIT counts; anything else leaves it unknown.

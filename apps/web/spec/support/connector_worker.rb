@@ -7,7 +7,8 @@ module ConnectorWorkerHelpers
     facts = status ? [ { subject: task.identifiers.first, field: "entity.status", value: status, snapshot_sha256: SNAPSHOT,
                          country_ext: {}, confidence: 1.0 } ] : []
     snapshots = status ? [ { sha256: SNAPSHOT, operation: "getPersona_v2", content_type: "text/xml",
-                             fetched_at: "2026-12-14T10:00:00+00:00", connector_version: "0.1.0" } ] : []
+                             fetched_at: "2026-12-14T10:00:00+00:00", connector_version: "0.1.0",
+                             blob_key: "snapshots/ar_arca_ci/9f/#{SNAPSHOT}" } ] : []
     result ||= { scope: "public", facts:, snapshots:, error_detail: nil, cached: false }
     task.update!(status: "done", outcome:, connector: "ar_arca_ci", result:, completed_at: Time.current)
   end
