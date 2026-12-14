@@ -921,6 +921,9 @@ CREATE TABLE public.submissions (
     repaired_at timestamp(6) without time zone,
     reference_date date,
     declared_beneficial_owners jsonb,
+    applicant jsonb,
+    identity_verification jsonb,
+    bank_account jsonb,
     CONSTRAINT submissions_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'processing'::character varying, 'needs_review'::character varying, 'pending_rfi'::character varying, 'approved'::character varying, 'rejected'::character varying])::text[])))
 );
 
@@ -2429,6 +2432,7 @@ ALTER TABLE public.webhook_endpoints ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261214000017'),
 ('20261214000016'),
 ('20261214000015'),
 ('20261214000014'),

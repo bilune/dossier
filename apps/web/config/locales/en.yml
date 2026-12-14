@@ -7,3 +7,4 @@ en:
       invalid_check_digit: "has an invalid check digit"
       invalid_url: "must be an absolute http or https URL on an allowed local host"
       invalid_owner: "each owner needs a name without null bytes and a DNI of 7 or 8 digits"
+      invalid_evidence: "needs a DNI of 7 or 8 digits (an 11-digit CUIT for a bank account) and no null bytes"
