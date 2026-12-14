@@ -2,6 +2,7 @@ import os
 from functools import cache
 from pathlib import Path
 
+from psycopg.conninfo import make_conninfo
 from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -9,9 +10,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 def _database_url_from_pg_env() -> str:
     """The same PG* variables Docker Compose and Rails read, with the stack's defaults."""
     env = os.environ.get
-    return (
-        f"postgresql://{env('PGUSER', 'legajo')}:{env('PGPASSWORD', 'legajo')}"
-        f"@{env('PGHOST', 'localhost')}:{env('PGPORT', '5433')}/legajo_development"
+    return make_conninfo(
+        host=env("PGHOST", "localhost"),
+        port=env("PGPORT", "5433"),
+        user=env("PGUSER", "legajo"),
+        password=env("PGPASSWORD", "legajo"),
+        dbname="legajo_development",
     )
 
 

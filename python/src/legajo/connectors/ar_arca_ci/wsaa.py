@@ -27,11 +27,11 @@ class WsaaClient:
         self._http, self._url, self._credentials = http, url, credentials
         self._tickets: dict[str, Ticket] = {}
 
-    def ticket(self, service: str) -> Ticket:
+    def ticket(self, service: str, timeout: float | None = None) -> Ticket:
         cached = self._tickets.get(service)
         if cached and cached.expires_at - timedelta(minutes=5) > datetime.now(UTC):
             return cached
-        ticket = self._login(service)
+        ticket = self._login(service, timeout)
         self._tickets[service] = ticket
         return ticket
 
@@ -39,9 +39,9 @@ class WsaaClient:
         """Drop a cached ticket the service rejected, so the next call logs in again."""
         self._tickets.pop(service, None)
 
-    def _login(self, service: str) -> Ticket:
+    def _login(self, service: str, timeout: float | None) -> Ticket:
         body = f'<loginCms xmlns="http://wsaa.view.sua.dvadac.desein.afip.gov"><in0>{self._signed_tra(service)}</in0></loginCms>'
-        root = call(self._http, self._url, body).root
+        root = call(self._http, self._url, body, timeout).root
         returned = root.findtext(".//{*}loginCmsReturn") or root.findtext(".//loginCmsReturn")
         if not returned:
             raise SoapError("loginCms returned no ticket")

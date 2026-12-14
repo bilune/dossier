@@ -67,8 +67,9 @@ def create_app(trusted_certificates: set[bytes], clock: Callable[[], datetime] =
             token, sign, service = login_ticket(soap.local_text(call, "in0"), trusted_certificates, clock())
         except WsaaError as error:
             return Response(soap.fault(f"ns1:{error}", str(error)), status_code=500, media_type=XML)
-        tickets[token] = IssuedTicket(sign, service, clock() + TICKET_LIFETIME)
-        ticket = ticket_response(token, sign, clock())
+        issued_at = clock()
+        tickets[token] = IssuedTicket(sign, service, issued_at + TICKET_LIFETIME)
+        ticket = ticket_response(token, sign, issued_at)
         escaped = ticket.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         return Response(
             soap.envelope(f"<loginCmsResponse><loginCmsReturn>{escaped}</loginCmsReturn></loginCmsResponse>"),
