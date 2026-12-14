@@ -39,14 +39,14 @@ came from, and SHALL collect each task exactly once. A result that breaks
 
 ### Requirement: Evaluate the check and finish the run
 
-When every input of a running check is settled the check SHALL be evaluated, and once every check of
-a case in `processing` or `needs_review` is completed the case SHALL be decided: `rejected` when a
-check failed on a hard fact (`entity_not_found`, `entity_inactive`, `apocryphal_listed`), else
-`needs_review`. Facts, outcome and status change SHALL commit together.
+When every input of a running check is settled the check SHALL be evaluated by the rule pack and its
+inputs stored, and once every check of a case in `processing` or `needs_review` is completed the case
+SHALL be decided by the rule pack and the decision recorded. Facts, outcome, decision and status
+change SHALL commit together.
 
 #### Scenario: Active business
 
-- **WHEN** every check is completed and none failed on a hard fact
+- **WHEN** every check is completed, none failed on a hard fact and auto-approve is off
 - **THEN** the submission moves to `needs_review`
 
 #### Scenario: Unknown business
@@ -58,6 +58,11 @@ check failed on a hard fact (`entity_not_found`, `entity_inactive`, `apocryphal_
 
 - **WHEN** the tax status task completes as `unavailable`
 - **THEN** the check is `unverified` with `source_unavailable` and the case still reaches a status
+
+#### Scenario: Recovery with auto-approve
+
+- **WHEN** auto-approve is enabled, every other condition holds and the re-check finds the CUIT active
+- **THEN** the submission moves from `needs_review` to `approved`
 
 ### Requirement: One trace per run
 
