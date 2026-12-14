@@ -1,0 +1,44 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  batch: {}
+  # Last line of defence: services redact before export, the collector masks whatever slips through.
+  redaction:
+    allow_all_keys: true
+    blocked_values:
+      - "\\b(20|23|24|27|30|33|34)-?\\d{8}-?\\d\\b"
+      - "\\b\\d{2}\\.?\\d{3}\\.?\\d{3}\\b"
+    summary: info
+  transform/logs:
+    log_statements:
+      - context: log
+        statements:
+          - replace_pattern(body, "\\b(20|23|24|27|30|33|34)-?\\d{8}-?\\d\\b", "****")
+          - replace_pattern(body, "\\b\\d{2}\\.?\\d{3}\\.?\\d{3}\\b", "****")
+
+exporters:
+  otlp/lgtm:
+    endpoint: lgtm:4317
+    tls:
+      insecure: true
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [redaction, batch]
+      exporters: [otlp/lgtm]
+    metrics:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [otlp/lgtm]
+    logs:
+      receivers: [otlp]
+      processors: [redaction, transform/logs, batch]
+      exporters: [otlp/lgtm]
