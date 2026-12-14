@@ -136,7 +136,7 @@ LIST_PATTERNS: dict[str, dict[str, tuple[re.Pattern[str], ...]]] = {
     },
     "poder": {
         "attorneys": (words(r"(?P<name>[A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ ]+?), DNI (?P<dni>[\d.]+)"),),
-        "powers": (words("(?P<power>" + "|".join(values.POWERS.values()) + ")"),),
+        "powers": (re.compile(r"(?P<power>[^;]+)"),),  # each clause of the powers section
     },
 }
 # Lists read only inside a part of the page: the attorneys among the deed's people, the powers in
@@ -169,7 +169,7 @@ def canonical(kind: str, raw: str) -> str | int | float | None:
         case "legal_form":
             return values.legal_form(text)
         case "power":
-            return values.power(text)
+            return None if values.negated(text) else values.power(text)
         case _:
             return text
 
@@ -192,13 +192,14 @@ def extract(prompt: Prompt) -> dict[str, Any]:
     lists: dict[str, list[dict[str, Any]]] = {}
     for name, kinds in schema.lists.items():
         section = LIST_SECTIONS.get(document_type, {}).get(name)
-        lists[name] = [
+        items = [
             {field: answer(kind, match, field, number) for field, kind in kinds.items()}
             for pattern in LIST_PATTERNS[document_type][name]
             for number, page in enumerate(pages, 1)
             for text in _sections(page, section)
             for match in pattern.finditer(text)
         ]
+        lists[name] = [item for item in items if any(a["value"] is not None for a in item.values())]
     return {"fields": fields, "lists": lists}
 
 
