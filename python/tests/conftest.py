@@ -10,6 +10,7 @@ from legajo.connectors.ar_arca.wsaa import WsaaClient
 from legajo.connectors.ar_arca_a13.connector import ArcaPadronA13
 from legajo.connectors.ar_arca_ci.connector import ArcaConstancia
 from legajo.connectors.ar_bcra_cdeu.connector import BcraCentralDeudores
+from legajo.connectors.vnd_screening.connector import VendorScreening
 from legajo.sim.app import create_app
 from legajo.sim.wsaa import fingerprint
 
@@ -56,3 +57,8 @@ def injector(sim: TestClient) -> Callable[[str], Inject]:
 @pytest.fixture
 def bcra(sim: TestClient) -> BcraCentralDeudores:
     return BcraCentralDeudores(sim, "/bcra/CentralDeDeudores/v1.0", "30799900013")
+
+
+@pytest.fixture
+def vendor(sim: TestClient) -> VendorScreening:
+    return VendorScreening(sim, "/vendor/v2", "legajo-dev-only")
