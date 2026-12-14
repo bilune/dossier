@@ -24,10 +24,13 @@ def check_golden_records(connector: Connector) -> None:
         sink = MemorySink(connector.manifest.version)
         result = connector.fetch(request, sink)
         assert result.outcome is Outcome.OK, (request.identifiers, result)
-        assert {(f.field, repr(f.value)) for f in expected} <= {
-            (f.field, repr(f.value)) for f in result.facts
-        }
+        assert {_semantic(f) for f in expected} <= {_semantic(f) for f in result.facts}
         check_provenance(result.facts, sink)
+
+
+def _semantic(fact: Fact) -> tuple[tuple[str, str], str, str, str]:
+    """A fact without its provenance: subject, field, value and country extensions."""
+    return fact.subject, fact.field, repr(fact.value), repr(sorted(fact.country_ext.items()))
 
 
 def check_provenance(facts: Sequence[Fact], sink: MemorySink) -> None:

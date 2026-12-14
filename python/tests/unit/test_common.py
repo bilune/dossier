@@ -24,7 +24,12 @@ def test_redaction_masks_identifiers_only() -> None:
 
 def test_logs_are_json_without_identifiers(capsys: pytest.CaptureFixture[str]) -> None:
     logging.configure()
-    structlog.get_logger().info("lookup", cuit="20281234561")
+    structlog.get_logger().info(
+        "lookup", cuit="20281234561", identifiers=[("ar.cuit", "30799900013")], dni=28123456, attempt=2
+    )
     line = json.loads(capsys.readouterr().out)
     assert line["cuit"] == "****"
+    assert line["identifiers"] == [["ar.cuit", "****"]]
+    assert line["dni"] == "****"
+    assert line["attempt"] == 2
     assert line["event"] == "lookup"

@@ -6,6 +6,7 @@ from enum import StrEnum
 
 class Failure(StrEnum):
     UNAVAILABLE = "unavailable"
+    RATE_LIMITED = "rate_limited"
     SOAP_FAULT = "soap_fault"
     MALFORMED = "malformed"
 

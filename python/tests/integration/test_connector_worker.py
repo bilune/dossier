@@ -20,44 +20,74 @@ TEST_DATABASE = make_conninfo(
     password=os.environ.get("PGPASSWORD", "legajo"),
     dbname="legajo_test",
 )
+TRACEPARENT = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
 
 
 @pytest.fixture
 def conn() -> Iterator[psycopg.Connection[Any]]:
     with psycopg.connect(TEST_DATABASE, autocommit=True) as connection:
         connection.execute("DELETE FROM connector_tasks")
+        connection.execute("DELETE FROM tenants WHERE name = 'worker-test'")
         yield connection
         connection.execute("DELETE FROM connector_tasks")
+        connection.execute("DELETE FROM tenants WHERE name = 'worker-test'")
 
 
-def test_claims_runs_and_completes_a_pending_task(conn: psycopg.Connection[Any]) -> None:
-    tenant = conn.execute(
-        "INSERT INTO tenants (name, created_at, updated_at) VALUES ('t', now(), now()) RETURNING id"
-    ).fetchone()
+def enqueue(
+    conn: psycopg.Connection[Any], capability: str, identifiers: Any, deadline: str = "1 minute"
+) -> None:
+    insert_tenant = (
+        "INSERT INTO tenants (name, created_at, updated_at) VALUES ('worker-test', now(), now()) RETURNING id"
+    )
+    tenant = conn.execute(insert_tenant).fetchone()
     assert tenant
-    traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
     conn.execute(
         """
         INSERT INTO connector_tasks (id, tenant_id, capability, country, identifiers, idempotency_key,
                                      deadline_at, trace_context, created_at, updated_at)
-        VALUES (%s, %s, 'system.echo', 'ar', %s, %s, now() + interval '1 minute', %s, now(), now())
+        VALUES (%s, %s, %s, 'ar', %s, %s, now() + %s::interval, %s, clock_timestamp(), now())
         """,
         (
             uuid.uuid4(),
             tenant[0],
-            json.dumps([["system.text", "hello"]]),
+            capability,
+            json.dumps(identifiers),
             str(uuid.uuid4()),
-            json.dumps({"traceparent": traceparent}),
+            deadline,
+            json.dumps({"traceparent": TRACEPARENT}),
         ),
     )
+
+
+def outcomes(conn: psycopg.Connection[Any]) -> list[tuple[Any, ...]]:
+    query = "SELECT capability, status, outcome, connector, attempts FROM connector_tasks ORDER BY created_at"
+    return conn.execute(query).fetchall()
+
+
+def test_claims_runs_and_completes_a_pending_task(conn: psycopg.Connection[Any]) -> None:
+    enqueue(conn, "system.echo", [["system.text", "hello"]])
 
     assert run_once(conn, Registry([SystemEcho()]))
     assert not run_once(conn, Registry([SystemEcho()]))
 
-    row = conn.execute("SELECT status, outcome, connector, result, attempts FROM connector_tasks").fetchone()
-    assert row is not None
-    status, outcome, connector, result, attempts = row
-    assert (status, outcome, connector, attempts) == ("done", "ok", "system_echo", 1)
-    assert result["facts"][0]["value"] == "hello"
-    conn.execute("DELETE FROM connector_tasks")
-    conn.execute("DELETE FROM tenants WHERE id = %s", (tenant[0],))
+    assert outcomes(conn) == [("system.echo", "done", "ok", "system_echo", 1)]
+    result = conn.execute("SELECT result FROM connector_tasks").fetchone()
+    assert result
+    assert result[0]["facts"][0]["value"] == "hello"
+
+
+def test_tasks_that_cannot_run_are_classified_and_do_not_block(conn: psycopg.Connection[Any]) -> None:
+    enqueue(conn, "unknown.capability", [["system.text", "x"]])
+    enqueue(conn, "system.echo", {"system.text": "not a list of pairs"})
+    enqueue(conn, "system.echo", [["system.text", "late"]], deadline="-1 second")
+    enqueue(conn, "system.echo", [["system.text", "hello"]])
+
+    while run_once(conn, Registry([SystemEcho()])):
+        pass
+
+    assert outcomes(conn) == [
+        ("unknown.capability", "done", "invalid_input", None, 1),
+        ("system.echo", "done", "invalid_input", None, 1),
+        ("system.echo", "done", "unavailable", None, 1),
+        ("system.echo", "done", "ok", "system_echo", 1),
+    ]

@@ -35,18 +35,25 @@ class WsaaClient:
         self._tickets[service] = ticket
         return ticket
 
+    def invalidate(self, service: str) -> None:
+        """Drop a cached ticket the service rejected, so the next call logs in again."""
+        self._tickets.pop(service, None)
+
     def _login(self, service: str) -> Ticket:
         body = f'<loginCms xmlns="http://wsaa.view.sua.dvadac.desein.afip.gov"><in0>{self._signed_tra(service)}</in0></loginCms>'
-        response = call(self._http, self._url, body)
-        returned = response.findtext(".//{*}loginCmsReturn") or response.findtext(".//loginCmsReturn")
+        root = call(self._http, self._url, body).root
+        returned = root.findtext(".//{*}loginCmsReturn") or root.findtext(".//loginCmsReturn")
         if not returned:
             raise SoapError("loginCms returned no ticket")
-        ticket = etree.fromstring(returned.encode())
-        return Ticket(
-            token=ticket.findtext("credentials/token") or "",
-            sign=ticket.findtext("credentials/sign") or "",
-            expires_at=datetime.fromisoformat(ticket.findtext("header/expirationTime") or ""),
-        )
+        try:
+            ticket = etree.fromstring(returned.encode())
+            expires_at = datetime.fromisoformat(ticket.findtext("header/expirationTime") or "")
+        except (etree.XMLSyntaxError, ValueError) as error:
+            raise SoapError("unreadable login ticket") from error
+        token, sign = ticket.findtext("credentials/token"), ticket.findtext("credentials/sign")
+        if not token or not sign or expires_at.tzinfo is None:
+            raise SoapError("incomplete login ticket")
+        return Ticket(token, sign, expires_at)
 
     def _signed_tra(self, service: str) -> str:
         now = datetime.now(UTC)

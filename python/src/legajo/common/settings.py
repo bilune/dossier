@@ -1,16 +1,29 @@
+import os
 from functools import cache
 from pathlib import Path
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="LEGAJO_", env_file=".env", extra="ignore")
+def _database_url_from_pg_env() -> str:
+    """The same PG* variables Docker Compose and Rails read, with the stack's defaults."""
+    env = os.environ.get
+    return (
+        f"postgresql://{env('PGUSER', 'legajo')}:{env('PGPASSWORD', 'legajo')}"
+        f"@{env('PGHOST', 'localhost')}:{env('PGPORT', '5433')}/legajo_development"
+    )
 
-    database_url: str = "postgresql://legajo:legajo@localhost:5433/legajo_development"
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="LEGAJO_", extra="ignore")
+
+    database_url: str = Field(default_factory=_database_url_from_pg_env)
     sim_url: str = "http://localhost:8090"
     llm_mode: str = "fake"
-    otel_endpoint: str | None = None
+    otel_endpoint: str | None = Field(
+        default=None, validation_alias=AliasChoices("LEGAJO_OTEL_ENDPOINT", "OTEL_EXPORTER_OTLP_ENDPOINT")
+    )
     arca_credentials_dir: Path = Path(".local/arca")
     arca_represented_cuit: str = "30799900013"
 
