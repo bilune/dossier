@@ -29,24 +29,40 @@ def problem(code: str, message: str, page: int | None = None) -> Problem:
     return Problem.model_validate({"code": code, "message": message, "page": page})
 
 
+def rejected(sha256: str, declared_type: str | None, rejection: Rejected) -> DocumentValidation:
+    return DocumentValidation.model_validate(
+        {
+            "sha256": sha256,
+            "declared_type": declared_type,
+            "status": "rejected",
+            "page_count": rejection.page_count,
+            "document_type": None,
+            "confidence": None,
+            "errors": rejection.problems,
+            "warnings": [],
+        }
+    )
+
+
+def oversized(sha256: str, declared_type: str | None) -> DocumentValidation:
+    """The answer for an upload the service stopped buffering at the size limit."""
+    return rejected(sha256, declared_type, too_large())
+
+
+def too_large() -> Rejected:
+    return Rejected(
+        problem("too_large", f"The file is over {MAX_BYTES // MEGABYTE} MB; upload a smaller PDF.")
+    )
+
+
 def validate(data: bytes, declared_type: str | None, provider: Provider) -> DocumentValidation:
     sha256 = hashlib.sha256(data).hexdigest()
     base = {"sha256": sha256, "declared_type": declared_type}
     try:
         document = readable(data)
     except Rejected as rejection:
-        return DocumentValidation.model_validate(
-            base
-            | {
-                "status": "rejected",
-                "page_count": rejection.page_count,
-                "document_type": None,
-                "confidence": None,
-                "errors": rejection.problems,
-                "warnings": [],
-            }
-        )
-    classification = classify(provider, document)
+        return rejected(sha256, declared_type, rejection)
+    classification = classify(provider, document, sha256)
     warnings: list[Problem] = []
     if classification.document_type == UNKNOWN:
         warnings.append(
@@ -81,18 +97,20 @@ def readable(data: bytes) -> pdf.Pdf:
     if not data.startswith(PDF_MAGIC):
         raise Rejected(problem("unsupported_type", "Upload the document as a PDF file."))
     if len(data) > MAX_BYTES:
-        raise Rejected(
-            problem(
-                "too_large",
-                f"The file is {len(data) / MEGABYTE:.1f} MB; "
-                f"upload a PDF of at most {MAX_BYTES // MEGABYTE} MB.",
-            )
-        )
+        raise too_large()
     try:
-        document = pdf.read(data)
+        document = pdf.read(data, MAX_PAGES)
     except pdf.EncryptedPdf as error:
         raise Rejected(
             problem("encrypted", "The PDF is password-protected; upload a copy without a password.")
+        ) from error
+    except pdf.TooManyPages as error:
+        raise Rejected(
+            problem(
+                "too_many_pages",
+                f"The PDF has {error.count} pages; upload only this document, at most {MAX_PAGES} pages.",
+            ),
+            page_count=error.count,
         ) from error
     except pdf.UnreadablePdf as error:
         raise Rejected(
@@ -101,14 +119,6 @@ def readable(data: bytes) -> pdf.Pdf:
     page_count = len(document.pages)
     if page_count == 0:
         raise Rejected(problem("empty", "The PDF has no pages; upload the complete document."))
-    if page_count > MAX_PAGES:
-        raise Rejected(
-            problem(
-                "too_many_pages",
-                f"The PDF has {page_count} pages; upload only this document, at most {MAX_PAGES} pages.",
-            ),
-            page_count=page_count,
-        )
     illegible = [p for page in document.pages if (p := legibility(page)) is not None]
     if illegible:
         raise Rejected(*illegible, page_count=page_count)

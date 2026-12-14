@@ -37,21 +37,29 @@ class Classification:
     confidence: float
 
 
-def prompt(pdf: Pdf) -> Prompt:
-    excerpt = pdf.text()[:EXCERPT_CHARS]
-    return Prompt(TASK, PROMPT_VERSION, {"excerpt": excerpt, "page_count": len(pdf.pages)}, OUTPUT_SCHEMA)
+def prompt(pdf: Pdf, document_sha256: str) -> Prompt:
+    """The digest keys the request to this exact document (ADR 0006), even when two uploads share
+    their first characters."""
+    return Prompt(
+        TASK,
+        PROMPT_VERSION,
+        {
+            "document_sha256": document_sha256,
+            "excerpt": pdf.text()[:EXCERPT_CHARS],
+            "page_count": len(pdf.pages),
+        },
+        OUTPUT_SCHEMA,
+    )
 
 
-def classify(provider: Provider, pdf: Pdf) -> Classification:
-    """The document's type, or `unknown` when the answer is outside the vocabulary or unsure."""
-    output = provider.complete(prompt(pdf)).output
+def classify(provider: Provider, pdf: Pdf, document_sha256: str) -> Classification:
+    """The document's type, or `unknown` with confidence 0 when the answer is malformed, outside the
+    vocabulary, or under the confidence floor."""
+    output = provider.complete(prompt(pdf, document_sha256)).output
     document_type = output.get("document_type")
     confidence = output.get("confidence")
-    if (
-        document_type not in DOCUMENT_TYPES
-        or not isinstance(confidence, int | float)
-        or not 0 <= confidence <= 1
-        or confidence < MIN_CONFIDENCE
-    ):
-        return Classification(UNKNOWN, float(confidence) if isinstance(confidence, int | float) else 0.0)
+    if isinstance(confidence, bool) or not isinstance(confidence, int | float) or not 0 <= confidence <= 1:
+        return Classification(UNKNOWN, 0.0)
+    if document_type not in DOCUMENT_TYPES or confidence < MIN_CONFIDENCE:
+        return Classification(UNKNOWN, float(confidence))
     return Classification(document_type, float(confidence))

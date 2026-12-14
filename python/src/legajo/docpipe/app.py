@@ -1,8 +1,10 @@
 """Document pipeline service: instant validation and classification of uploads."""
 
+import hashlib
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, Query, Request
+from starlette.concurrency import run_in_threadpool
 
 from legajo.common.settings import Settings, settings
 from legajo.contracts.document_validation import DocumentValidation
@@ -39,8 +41,17 @@ def create_app(provider: Provider) -> FastAPI:
     async def validate(  # pyright: ignore[reportUnusedFunction]
         request: Request, declared_type: Annotated[DeclaredType | None, Query()] = None
     ) -> DocumentValidation:
-        """Validates and classifies the PDF sent as the request body."""
-        return intake.validate(await request.body(), declared_type, provider)
+        """Validates and classifies the PDF sent as the request body. The body is buffered only up to the
+        size limit; past it the rest is hashed and dropped. Parsing runs off the event loop."""
+        digest = hashlib.sha256()
+        body = bytearray()
+        async for chunk in request.stream():
+            digest.update(chunk)
+            if len(body) <= intake.MAX_BYTES:
+                body.extend(chunk)
+        if len(body) > intake.MAX_BYTES:
+            return intake.oversized(digest.hexdigest(), declared_type)
+        return await run_in_threadpool(intake.validate, bytes(body), declared_type, provider)
 
     return app
 
