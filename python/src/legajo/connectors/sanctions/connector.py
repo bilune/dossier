@@ -4,7 +4,7 @@ from typing import Any
 
 import psycopg
 
-from legajo.common.names import HIT_THRESHOLD, keys, score
+from legajo.common.names import HIT_THRESHOLD, block_keys, score
 from legajo.connector_sdk.contract import (
     Authority,
     Fact,
@@ -41,14 +41,15 @@ class SanctionsList:
             capabilities=frozenset({CAPABILITY}),
             input_schemes=frozenset({"person.name", "entity.name"}),
             authority=Authority.AUTHORITATIVE,
-            result_scope=ResultScope.PUBLIC,
+            # The lists are public, but the screened name is the tenant's.
+            result_scope=ResultScope.TENANT,
         )
         self._mirror = Mirror(connect, source, MAX_AGE)
         self._golden = golden
 
     def fetch(self, req: Request, raw_sink: RawSink) -> Result:
         scheme, name = req.identifiers[0] if len(req.identifiers) == 1 else ("", "")
-        query_keys = keys(name) if scheme in self.manifest.input_schemes else []
+        query_keys = block_keys(name) if scheme in self.manifest.input_schemes else []
         if req.capability != CAPABILITY or not query_keys:
             return Result(Outcome.INVALID_INPUT, error_detail="identifier does not fit the capability")
         wanted = "individual" if scheme == "person.name" else "entity"

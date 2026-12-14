@@ -1,10 +1,15 @@
 import pytest
 
-from legajo.common.names import HIT_THRESHOLD, keys, phonetic, score, tokens
+from legajo.common.names import HIT_THRESHOLD, block_keys, keys, phonetic, score, tokens
 
 
 def test_tokens_drop_accents_punctuation_particles_and_legal_forms() -> None:
     assert tokens("José de la Peña, S.R.L.") == ["JOSE", "PENA"]
+    assert tokens("Omar\u2011Farid\u00a0Salem") == ["OMAR", "FARID", "SALEM"]
+
+
+def test_near_matches_share_a_block() -> None:
+    assert set(block_keys("Ramiros Quintanas")) & set(block_keys("RAMIRO QUINTANA"))
 
 
 @pytest.mark.parametrize(

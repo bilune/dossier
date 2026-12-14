@@ -75,10 +75,16 @@ def _un_xml() -> bytes:
     for d in UN:
         aliases = "".join(f"<ALIAS_NAME>{alias}</ALIAS_NAME>" for alias in d.names[1:])
         if d.kind == "individual":
-            first, second, *rest = d.names[0].split()
+            parts = "".join(
+                f"<{tag}>{word}</{tag}>"
+                for tag, word in zip(
+                    ("FIRST_NAME", "SECOND_NAME", "THIRD_NAME", "FOURTH_NAME"),
+                    d.names[0].split(),
+                    strict=False,
+                )
+            )
             individuals.append(
-                f"<INDIVIDUAL><DATAID>{d.id}</DATAID><FIRST_NAME>{first}</FIRST_NAME>"
-                f"<SECOND_NAME>{second}</SECOND_NAME><THIRD_NAME>{' '.join(rest)}</THIRD_NAME>"
+                f"<INDIVIDUAL><DATAID>{d.id}</DATAID>{parts}"
                 f"<REFERENCE_NUMBER>{d.program}</REFERENCE_NUMBER><LISTED_ON>{d.listed_on}</LISTED_ON>"
                 f"<INDIVIDUAL_ALIAS>{aliases}</INDIVIDUAL_ALIAS></INDIVIDUAL>"
             )
