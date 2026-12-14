@@ -54,6 +54,17 @@ RSpec.describe "/v1/persons" do
     expect(response.parsed_body["data"].map { it.dig("holder", "id") }).to eq([ "ar.dni:90000006" ])
   end
 
+  it "names a company from the person's IGJ lookup when IGJ also lists the appointment as an officer" do
+    officer = Fact.create!(subject: "ar.cuit:30799900021", field: "entity.officer", scope: "public", source: "ar_igj", confidence: 1,
+                           value: { "dni" => "90000001", "name" => "JUAN CARLOS PEREYRA", "role" => "DIRECTOR TITULAR" },
+                           observed_at: Time.current, recorded_at: Time.current)
+    EntityResolver.resolve!([ officer ])
+    igj_role("90000001", "30799900021", "RIO CLARO ALIMENTOS S.A.", [ "DIRECTOR TITULAR" ])
+    get "/v1/persons/ar.dni:90000001/roles", headers: headers
+
+    expect(response.parsed_body["data"].map { [ it.dig("company", "name"), it["role"] ] }).to eq([ [ "RIO CLARO ALIMENTOS S.A.", "DIRECTOR TITULAR" ] ])
+  end
+
   it "shows another tenant only the public roles", :aggregate_failures do
     tenant_document("30799900013-acta")
     igj_role("90000001", "30799900021", "RIO CLARO ALIMENTOS S.A.", [ "DIRECTOR TITULAR" ])
