@@ -10,13 +10,6 @@ module EntityResolver
     facts.each { resolve_fact!(it) }
   end
 
-  # The node an identifier names, without creating it; nil for schemes that name no node (names) or
-  # malformed values.
-  def self.find(scheme, value)
-    key = primary_key(scheme, value.to_s) or return
-    (key.start_with?("ar.cuit:") ? Entity : Person).find_by(primary_identifier: key)
-  end
-
   # Companies are keyed on the CUIT, people on the DNI, which a CUIL (or a person's CUIT) embeds in
   # digits 3 to 10.
   def self.primary_key(scheme, value)
@@ -24,7 +17,7 @@ module EntityResolver
     when "ar.dni" then "ar.dni:#{value.to_i}" if value.match?(DNI)
     when "ar.cuil", "ar.cuit"
       return unless Legajo::Cuit.error(value).nil?
-      return "ar.cuit:#{value}" unless PERSON_CUIT_PREFIXES.include?(value[0, 2])
+      return (scheme == "ar.cuit" ? "ar.cuit:#{value}" : nil) unless PERSON_CUIT_PREFIXES.include?(value[0, 2])
 
       embedded = value[2, 8].to_i.to_s
       "ar.dni:#{embedded}" if embedded.match?(DNI)

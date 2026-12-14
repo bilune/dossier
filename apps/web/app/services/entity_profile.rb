@@ -19,10 +19,9 @@ class EntityProfile
     @facts = Fact.visible_to(tenant_id).where(subject: subjects).order(:observed_at, :recorded_at, :id).to_a
   end
 
-  # Every identifier locates facts, whose own scope decides what is read. A person's CUIT names the
-  # same person as its CUIL.
+  # A person's CUIT names the same person as its CUIL.
   def subjects
-    node.identifiers.flat_map { [ it.subject_key, (Fact.subject_key("ar.cuit", it.value) if it.scheme == "ar.cuil") ] }.compact.uniq
+    identifiers.flat_map { [ it.subject_key, (Fact.subject_key("ar.cuit", it.value) if it.scheme == "ar.cuil") ] }.compact.uniq
   end
 
   def identifiers = node.identifiers.visible_to(@tenant_id).order(:scheme, :value).uniq { [ it.scheme, it.value ] }
