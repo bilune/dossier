@@ -36,7 +36,7 @@ module Legajo
       if inputs.fetch("kind") == "documents"
         evaluate_documents(inputs.fetch("documents"))
       else
-        evaluate_connector(check_code, inputs.fetch("inputs"))
+        evaluate_connector(check_code, inputs.fetch("inputs"), inputs.fetch("signals", {}))
       end
     end
 
@@ -59,28 +59,30 @@ module Legajo
     def rfi_item(check_code, reason_code)
       entry = @rfi.fetch("items")[reason_code] or return
 
-      document_type = check_code.delete_prefix(DOCUMENT_PREFIX) if check_code.start_with?(DOCUMENT_PREFIX)
+      document_type = entry["document_type"] || (check_code.delete_prefix(DOCUMENT_PREFIX) if check_code.start_with?(DOCUMENT_PREFIX))
       message = format(entry.fetch("message"), document: @rfi.fetch("documents").fetch(document_type, document_type.to_s))
       { "code" => entry.fetch("code"), "check" => check_code, "document_type" => document_type, "message" => message }
     end
 
     private
 
-    # A source that did not answer leaves the check unverified whatever the rules say (ADR 0008).
-    def evaluate_connector(code, inputs)
+    # A source that did not answer leaves the check unverified whatever the rules say (ADR 0008). A
+    # derived check's rules may also match its signals.
+    def evaluate_connector(code, inputs, signals)
       failed = inputs.values.find { !ANSWERED.include?(it.fetch("outcome")) }
       return Evaluation.new("unverified", SOURCE_UNAVAILABLE.include?(failed["outcome"]) ? "source_unavailable" : "source_error") if failed
 
       rules = @checks.fetch(code).fetch("rules")
       validate_numbers!(rules, inputs)
-      rule = rules.find { connector_match?(it["when"], inputs) }
+      rule = rules.find { connector_match?(it["when"], inputs, signals) }
       evaluation(rule.fetch("then"))
     rescue InvalidValue
       Evaluation.new("unverified", "source_error")
     end
 
-    def connector_match?(condition, inputs)
+    def connector_match?(condition, inputs, signals)
       return true if condition.nil?
+      return signal_match?(condition, signals) if condition.key?("signal")
 
       input = inputs.fetch(condition.fetch("input"))
       return false if condition.key?("outcome") && !Array(condition["outcome"]).include?(input.fetch("outcome"))
@@ -91,6 +93,14 @@ module Legajo
       elsif condition.key?("above") then values.any? { it > condition["above"] }
       else values.any?
       end
+    end
+
+    # `is` compares the signal with a value; alone, the signal must be present and not empty or false.
+    def signal_match?(condition, signals)
+      value = signals[condition.fetch("signal")]
+      return value == condition["is"] if condition.key?("is")
+
+      ![ nil, false, [], {}, "" ].include?(value)
     end
 
     # Every value a numeric comparison reads must be an integer, whichever rule ends up deciding, so a

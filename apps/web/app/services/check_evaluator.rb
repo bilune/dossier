@@ -4,23 +4,44 @@
 module CheckEvaluator
   Result = Data.define(:evaluation, :inputs, :evidence_refs)
 
+  WORST_FIRST = %w[invalid_result parse_error invalid_input rate_limited unavailable ok not_found].freeze
+
   # nil while an input is still pending.
-  def self.call(check_run, rule_pack)
-    inputs = check_run.document_type ? document_inputs(check_run) : connector_inputs(check_run)
+  def self.call(check_run, rule_pack, pack)
+    check = pack.checks[check_run.check_code]
+    inputs = if check_run.document_type then document_inputs(check_run)
+    elsif check&.derived? then derived_inputs(check_run, check, pack)
+    else connector_inputs(check_run)
+    end
     return unless inputs
 
     Result.new(rule_pack.evaluate(check_run.check_code, inputs), inputs, evidence(inputs))
   end
 
-  def self.connector_inputs(check_run)
+  # Tasks of one capability asked about several subjects merge into one input: the facts of all, and
+  # the worst outcome, so a single subject a source could not answer leaves the input unanswered.
+  def self.connector_inputs(check_run, allow_none: false)
     tasks = check_run.current_tasks.to_a
-    return if tasks.empty? || tasks.any? { it.collected_at.nil? }
+    return if (tasks.empty? && !allow_none) || tasks.any? { it.collected_at.nil? }
 
-    by_capability = tasks.sort_by(&:capability).to_h do |task|
-      [ task.capability, { "outcome" => task.trusted_result ? task.outcome : "invalid_result",
-                           "facts" => facts_about_subject(task).map { fact_json(it) } } ]
+    by_capability = tasks.group_by(&:capability).sort.to_h do |capability, capability_tasks|
+      outcomes = capability_tasks.map { it.trusted_result ? it.outcome : "invalid_result" }
+      [ capability, { "outcome" => outcomes.min_by { WORST_FIRST.index(it) || 0 },
+                      "facts" => capability_tasks.flat_map { |task| facts_about_subject(task).map { fact_json(it) } } } ]
     end
     { "kind" => "connector", "inputs" => by_capability }
+  end
+
+  # The derivation reads the current documents of the check's types and its connector inputs; its
+  # signals are captured with them, so a replay never runs it again.
+  def self.derived_inputs(check_run, check, pack)
+    connector = connector_inputs(check_run, allow_none: true) or return
+    documents = check.documents.index_with { Document.current(check_run.submission, it) }
+    context = Derivations::Context.new(submission: check_run.submission, documents:, inputs: connector["inputs"],
+                                       params: check.params, policy: pack.policy(check_run.submission.policy_id))
+    signals = Derivations.const_get(check.derivation.camelize).call(context)
+    { "kind" => "derived", "documents" => documents.values.flatten.map { document_json(it) },
+      "inputs" => connector["inputs"], "signals" => JSON.parse(signals.to_json) }
   end
 
   def self.document_inputs(check_run)
@@ -52,11 +73,10 @@ module CheckEvaluator
   end
 
   def self.evidence(inputs)
-    if inputs["kind"] == "documents"
-      inputs["documents"].map { it.slice("document_id", "sha256") }
-    else
-      inputs["inputs"].values.flat_map { it["facts"] }.map { it.slice("fact_id", "snapshot_sha256") }
-    end
+    documents = inputs.fetch("documents", []).map { it.slice("document_id", "sha256") }
+    facts = inputs.fetch("inputs", {}).values.flat_map { it["facts"] }.map { it.slice("fact_id", "snapshot_sha256") }
+    documents + facts
   end
-  private_class_method :connector_inputs, :document_inputs, :facts_about_subject, :fact_json, :document_json, :evidence
+  private_class_method :connector_inputs, :derived_inputs, :document_inputs, :facts_about_subject, :fact_json, :document_json,
+                       :evidence
 end

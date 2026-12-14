@@ -30,19 +30,21 @@ module SubmissionRun
     end
   end
 
-  # Evaluates every running check whose inputs are settled, then decides once all are completed.
+  # Starts the derived checks whose documents settled, evaluates every running check whose inputs are
+  # settled, then decides once all are completed.
   # Idempotent: calling it again with nothing new changes nothing. A case pinned to a pack version
   # that is no longer deployed is left untouched and reported, so its results still commit and other
   # cases keep moving; the invariant checker keeps reporting it until someone intervenes.
   def self.advance!(submission)
     submission.with_lock do
-      rule_pack = begin
-        submission.pinned_pack.rule_pack
+      pack = begin
+        submission.pinned_pack
       rescue Legajo::CountryPack::VersionMismatch => error
         next Rails.logger.error("pack_version_mismatch submission=#{submission.public_id} #{error.message}")
       end
+      submission.check_runs.waiting.order(:check_code).each { CheckPlanner.start_when_ready!(it, pack) }
       submission.check_runs.running.order(:check_code).each do |check_run|
-        result = CheckEvaluator.call(check_run, rule_pack) or next
+        result = CheckEvaluator.call(check_run, pack.rule_pack, pack) or next
         check_run.complete!(outcome: result.evaluation.outcome, reason_code: result.evaluation.reason_code,
                             evidence_refs: result.evidence_refs, evaluated_inputs: result.inputs,
                             next_run_at: Recheck.next_run_at(check_run.attempt, result.evaluation))
@@ -62,7 +64,7 @@ module SubmissionRun
     end
   end
 
-  # Answers the case's open RFI with documents uploaded since it opened: only the checks of their
+  # Answers the case's open RFI with documents uploaded since it opened: only the checks reading their
   # types run again, then the case is back in processing (argentina.md "The pending_rfi loop").
   # Returns false, having expired the RFI, when the answer arrives past its deadline.
   def self.answer_rfi!(submission, document_ids)
@@ -74,8 +76,7 @@ module SubmissionRun
       documents = response_documents(submission, rfi, document_ids)
       rfi.answer!(documents)
       supersede_failed_uploads!(submission, rfi, documents)
-      types = documents.map(&:document_type).uniq
-      submission.check_runs.where(check_code: types.map { CheckRun.document_code(it) }).find_each(&:restart!)
+      replan_checks!(submission, documents.map(&:document_type).uniq)
       submission.transition_to!("processing")
       advance!(submission)
       true
@@ -98,7 +99,7 @@ module SubmissionRun
     check_runs = submission.check_runs.to_a
     return false if check_runs.any?(&:next_run_at)
 
-    check_runs.select { it.state == "running" }.none? { waiting?(submission, it) }
+    check_runs.reject { it.state == "completed" }.none? { waiting?(submission, it) }
   end
 
   def self.repair!(submission)
@@ -125,11 +126,26 @@ module SubmissionRun
   end
 
   def self.waiting?(submission, check_run)
-    if check_run.document_type
+    if check_run.state == "pending"
+      submission.documents.pending.exists?(document_type: submission.pinned_pack.checks.fetch(check_run.check_code).documents)
+    elsif check_run.document_type
       submission.documents.pending.exists?(document_type: check_run.document_type)
     else
       check_run.current_tasks.exists?(collected_at: nil)
     end
+  end
+
+  # The document checks of the answered types run again (an optional type answered for the first time
+  # gets one), and every derived check reading one of them waits to be started from the new documents.
+  def self.replan_checks!(submission, types)
+    pack = submission.pinned_pack
+    existing = submission.check_runs.where(check_code: types.map { CheckRun.document_code(it) }).to_a
+    existing.each(&:restart!)
+    (types - existing.map(&:document_type)).each do |type|
+      CheckRun.create!(tenant_id: submission.tenant_id, submission:, check_code: CheckRun.document_code(type), state: "running")
+    end
+    derived = pack.checks.select { |_, check| check.derived? && check.documents.intersect?(types) }.keys
+    submission.check_runs.where(check_code: derived, state: "completed").find_each(&:replan!)
   end
 
   def self.response_documents(submission, rfi, document_ids)
@@ -171,5 +187,5 @@ module SubmissionRun
     { "legajo.submission_id" => submission.public_id, "legajo.tenant_id" => submission.tenant_id,
       "legajo.country" => submission.country_code }
   end
-  private_class_method :decide!, :waiting?, :response_documents, :supersede_failed_uploads!, :span_attributes
+  private_class_method :decide!, :waiting?, :replan_checks!, :response_documents, :supersede_failed_uploads!, :span_attributes
 end
