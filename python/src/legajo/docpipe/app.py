@@ -7,6 +7,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, Query, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from legajo.common.settings import Settings, settings
@@ -43,6 +44,15 @@ REJECTED: dict[str, Any] = {
         }
     },
 }
+
+
+class PageText(BaseModel):
+    number: int
+    text: str
+
+
+class PageTexts(BaseModel):
+    pages: list[PageText]
 
 
 def refused(rejection: DocumentValidation) -> JSONResponse:
@@ -114,6 +124,19 @@ def create_app(provider: Provider) -> FastAPI:
         return await run_in_threadpool(
             extraction.extract, document, upload.data, upload.sha256, document_type, provider, reference
         )
+
+    @app.post("/documents/pages", response_model=PageTexts, responses={422: REJECTED})
+    async def pages(request: Request) -> PageTexts | JSONResponse:  # pyright: ignore[reportUnusedFunction]
+        """The text of each page of the PDF, as extraction reads it: field spans are offsets into
+        these strings."""
+        upload = await bounded_body(request)
+        if upload.oversized:
+            return refused(intake.oversized(upload.sha256, upload.data, None))
+        try:
+            document = await run_in_threadpool(intake.readable, upload.data)
+        except intake.Rejected as rejection:
+            return refused(intake.rejected(upload.sha256, None, rejection))
+        return PageTexts(pages=[PageText(number=page.number, text=page.text) for page in document.pages])
 
     return app
 

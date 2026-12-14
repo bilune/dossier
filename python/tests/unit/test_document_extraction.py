@@ -205,6 +205,18 @@ def test_the_service_extracts_and_refuses_what_intake_rejects() -> None:
     assert refused.json()["errors"][0]["code"] == "illegible"
 
 
+def test_page_texts_are_what_spans_point_into() -> None:
+    client = TestClient(create_app(FAKE))
+    document = (SYNTHETIC / "documents" / "30799900021-estatuto.pdf").read_bytes()
+    pages = httpx.Client.post(client, "/documents/pages", content=document).json()["pages"]
+    field = run(document, "estatuto").fields["legal_name"]
+    assert field.page is not None and field.start is not None and field.end is not None
+    text = next(p["text"] for p in pages if p["number"] == field.page)
+    assert fold(str(field.value)) in fold(text[field.start : field.end])
+    refused = httpx.Client.post(client, "/documents/pages", content=b"not a pdf")
+    assert refused.status_code == 422
+
+
 def rewritten(data: bytes, change: Callable[[PageObject], None]) -> bytes:
     writer = PdfWriter(clone_from=PdfReader(io.BytesIO(data)))
     change(writer.pages[0])
