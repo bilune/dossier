@@ -2,7 +2,8 @@
 # field each grounded value asserts. Company documents fall back to the submission's CUIT when their
 # subject field is not grounded. A list item becomes one fact whose value holds the item's grounded
 # fields, plus `merge_fields` (scalars of the document) and `merge_lists` (a list flattened to the
-# values of one of its fields).
+# values of one of its fields). Addresses read from documents are text, while registries give them
+# structured, so they get their own fields. Every extracted field is mapped (spec/lib/legajo).
 documents:
   constancia_inscripcion_arca:
     subject: { scheme: ar.cuit, field: cuit, fallback: submission }
@@ -10,25 +11,29 @@ documents:
       legal_name: entity.legal_name
       legal_form: entity.legal_form
       tax_status: entity.tax_status_text
-      fiscal_address: entity.fiscal_address
+      fiscal_address: entity.fiscal_address_text
       main_activity: entity.main_activity
+      issued_on: entity.constancia_issued_on
   estatuto:
     subject: { scheme: ar.cuit, fallback: submission }
     fields:
       legal_name: entity.legal_name
       legal_form: entity.legal_form
-      legal_address: entity.legal_address
+      legal_address: entity.legal_address_text
       jurisdiction: entity.jurisdiction
       registry: entity.registry
       registration_number: entity.registration_number
       registered_on: entity.registered_on
       capital_amount: entity.capital_amount
       share_count: entity.share_count
+      par_value: entity.par_value
+      mandate_years: entity.mandate_years
       representation: entity.representation
   acta_designacion_autoridades:
     subject: { scheme: ar.cuit, fallback: submission }
     fields:
       legal_name: entity.legal_name
+      meeting_on: entity.authorities_appointed_on
     lists:
       officers: { field: entity.officer }
   registro_acciones:
@@ -45,12 +50,16 @@ documents:
     lists:
       attorneys:
         field: entity.attorney
-        merge_fields: [granted_on, valid_until, signed_by, acting]
+        merge_fields: [granted_on, valid_until, signed_by, acting, notary, notary_registry]
         merge_lists: { powers: power }
   dni:
     subject: { scheme: ar.dni, field: document_number }
     fields:
       last_name: person.last_name
       first_name: person.first_name
+      sex: person.sex
       birth_date: person.birth_date
+      copy: person.dni_copy
+      issued_on: person.dni_issued_on
       expires_on: person.dni_expires_on
+      procedure_number: person.dni_procedure_number

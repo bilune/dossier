@@ -19,13 +19,16 @@ page and character span), confidence 0.9 (grounded by the verifier, read by a mo
 ## Nodes and identifiers
 
 `entities` and `persons` hold only a country and a primary identifier (`ar.cuit:<cuit>`,
-`ar.dni:<dni>`); `identifiers` maps every known identifier to its node, unique per scheme and value.
-A CUIT with a person prefix (20, 23, 24, 27) and every CUIL resolve to the person of the embedded DNI.
-Names never create or merge a node.
+`ar.dni:<dni>`). `identifiers` maps every known identifier to its node and is scoped like the fact it
+was learned from, so a CUIL read from one tenant's document is never shown to another. A CUIT with a
+person prefix (20, 23, 24, 27) and every CUIL resolve to the person of the embedded DNI; a person's
+CUIT is stored as `ar.cuil`. Names never create or merge a node. IGJ document numbers count only when
+their document type is DNI. Relationship facts of an unexpected shape are skipped.
 
 Nodes carry no names or tenant data, so they are readable by the API role; everything descriptive
-about them is a fact or a relationship, both under row-level security. The API answers 404 for a node
-the caller sees nothing about (#25).
+about them is a fact, an identifier or a relationship, all under row-level security. The API answers
+404 for a node the caller sees nothing about (#25). Inserts skip conflicts (`ON CONFLICT DO NOTHING`)
+with named binds, so neither the database log nor the SQL log ever carries an identifier.
 
 ## Relationships
 
@@ -56,5 +59,6 @@ contained) and the fact. Proposals are scoped like the fact.
 `EntityProfile.for(node, tenant_id:)` reads public facts and the tenant's own, filtered in SQL and
 again by row-level security when called inside a tenant scope. Per field it keeps the latest fact of
 each source; names compare normalized, other values exactly. More than one distinct value is a
-conflict: the profile lists every value with its facts, and both facts stay. The field's value is the
+conflict: the profile lists every value with its facts, and both facts stay. Document addresses are
+text and registry addresses structured, so documents assert `*_address_text` fields. The field's value is the
 latest observation. Relationship fields are left to the relationships.

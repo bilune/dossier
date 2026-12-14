@@ -252,7 +252,10 @@ CREATE TABLE public.identifiers (
     subject_id uuid NOT NULL,
     scheme character varying NOT NULL,
     value character varying NOT NULL,
+    scope character varying NOT NULL,
+    tenant_id uuid,
     created_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT identifiers_scope CHECK (((((scope)::text = 'public'::text) AND (tenant_id IS NULL)) OR (((scope)::text = 'tenant'::text) AND (tenant_id IS NOT NULL)))),
     CONSTRAINT identifiers_subject_type CHECK (((subject_type)::text = ANY ((ARRAY['entity'::character varying, 'person'::character varying])::text[])))
 );
 
@@ -1527,10 +1530,10 @@ CREATE UNIQUE INDEX index_idempotency_keys_on_tenant_id_and_key ON public.idempo
 
 
 --
--- Name: index_identifiers_on_scheme_and_value; Type: INDEX; Schema: public; Owner: -
+-- Name: index_identifiers_on_scheme_and_value_and_scope_and_tenant_id; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX index_identifiers_on_scheme_and_value ON public.identifiers USING btree (scheme, value);
+CREATE UNIQUE INDEX index_identifiers_on_scheme_and_value_and_scope_and_tenant_id ON public.identifiers USING btree (scheme, value, scope, tenant_id) NULLS NOT DISTINCT;
 
 
 --
@@ -1959,6 +1962,14 @@ ALTER TABLE ONLY public.facts
 
 
 --
+-- Name: identifiers fk_rails_262a3b55d6; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.identifiers
+    ADD CONSTRAINT fk_rails_262a3b55d6 FOREIGN KEY (tenant_id) REFERENCES public.tenants(id);
+
+
+--
 -- Name: solid_queue_recurring_executions fk_rails_318a5533ed; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -2265,6 +2276,12 @@ ALTER TABLE public.facts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.idempotency_keys ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: identifiers; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.identifiers ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: outbox_events; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
@@ -2275,6 +2292,13 @@ ALTER TABLE public.outbox_events ENABLE ROW LEVEL SECURITY;
 --
 
 CREATE POLICY public_or_own_tenant ON public.facts FOR SELECT TO legajo_api USING ((((scope)::text = 'public'::text) OR ((tenant_id)::text = current_setting('app.tenant_id'::text, true))));
+
+
+--
+-- Name: identifiers public_or_own_tenant; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY public_or_own_tenant ON public.identifiers FOR SELECT TO legajo_api USING ((((scope)::text = 'public'::text) OR ((tenant_id)::text = current_setting('app.tenant_id'::text, true))));
 
 
 --

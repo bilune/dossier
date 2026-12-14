@@ -11,7 +11,7 @@ class AddEntityResolution < ActiveRecord::Migration[8.1]
     add_foreign_key :facts, :documents, column: %i[tenant_id document_id], primary_key: %i[tenant_id id]
     add_check_constraint :facts, "document_id IS NULL OR scope = 'tenant'", name: "facts_documents_are_tenant"
 
-    # Nodes and identifiers are keys only: everything descriptive is a fact or a relationship.
+    # Nodes are keys only: everything descriptive is a fact, an identifier or a relationship.
     %i[entities persons].each do |nodes|
       create_table nodes, id: :uuid do |t|
         t.string :country, null: false
@@ -20,16 +20,23 @@ class AddEntityResolution < ActiveRecord::Migration[8.1]
       end
     end
 
+    # An identifier is scoped like the fact it was learned from: a CUIL read from one tenant's document
+    # is not shown to another.
     create_table :identifiers, id: :uuid do |t|
       t.string :subject_type, null: false
       t.uuid :subject_id, null: false
       t.string :scheme, null: false
       t.string :value, null: false
+      t.string :scope, null: false
+      t.uuid :tenant_id
       t.datetime :created_at, null: false
     end
-    add_index :identifiers, %i[scheme value], unique: true
+    add_index :identifiers, %i[scheme value scope tenant_id], unique: true, nulls_not_distinct: true
     add_index :identifiers, %i[subject_type subject_id]
+    add_foreign_key :identifiers, :tenants
     add_check_constraint :identifiers, "subject_type IN ('entity', 'person')", name: "identifiers_subject_type"
+    add_check_constraint :identifiers, "(scope = 'public' AND tenant_id IS NULL) OR (scope = 'tenant' AND tenant_id IS NOT NULL)",
+                         name: "identifiers_scope"
 
     create_table :relationships, id: :uuid do |t|
       t.string :kind, null: false
@@ -76,6 +83,9 @@ class AddEntityResolution < ActiveRecord::Migration[8.1]
     reversible do |direction|
       direction.up do
         execute <<~SQL
+          ALTER TABLE identifiers ENABLE ROW LEVEL SECURITY;
+          CREATE POLICY public_or_own_tenant ON identifiers FOR SELECT TO legajo_api
+            USING (scope = 'public' OR tenant_id::text = current_setting('app.tenant_id', true));
           ALTER TABLE relationships ENABLE ROW LEVEL SECURITY;
           CREATE POLICY public_or_own_tenant ON relationships FOR SELECT TO legajo_api
             USING (scope = 'public' OR tenant_id::text = current_setting('app.tenant_id', true));
@@ -88,6 +98,7 @@ class AddEntityResolution < ActiveRecord::Migration[8.1]
         execute <<~SQL
           DROP POLICY public_or_own_tenant ON resolution_proposals;
           DROP POLICY public_or_own_tenant ON relationships;
+          DROP POLICY public_or_own_tenant ON identifiers;
         SQL
       end
     end
