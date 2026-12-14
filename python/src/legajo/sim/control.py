@@ -6,6 +6,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import StrEnum
 
+from fastapi import Response
+
+from legajo.sim import soap as soap_xml
+
 
 class Failure(StrEnum):
     UNAVAILABLE = "unavailable"
@@ -48,3 +52,21 @@ class Control:
         if injection.remaining is not None:
             injection.remaining -= 1
         return injection.failure
+
+    def response(self, service: str, soap: bool = False) -> Response | None:
+        """The injected failure's HTTP answer for the next call to `service`, if one is due."""
+        failure = self.take(service)
+        if failure is Failure.UNAVAILABLE:
+            return Response(status_code=503)
+        if failure is Failure.RATE_LIMITED:
+            return Response(status_code=429)
+        if failure is Failure.SOAP_FAULT and soap:
+            fault = soap_xml.fault("soap:Server", "Internal error")
+            return Response(fault, status_code=500, media_type=soap_xml.XML)
+        if failure is Failure.SOAP_FAULT:
+            return Response(status_code=500)
+        if failure is Failure.MALFORMED:
+            return Response(
+                "<not-xml" if soap else "{not json", media_type=soap_xml.XML if soap else "application/json"
+            )
+        return None
