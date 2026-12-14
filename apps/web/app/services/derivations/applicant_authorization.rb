@@ -36,18 +36,23 @@ module Derivations
       %w[in_force expired not_started dates_unknown].find { states.include?(it) } || "none"
     end
 
+    # An end before the date is conclusive on its own; being in force needs both ends.
     def self.mandate_state(officer, date)
       start = Derivations.parse_date(officer["mandate_start"])
       finish = Derivations.parse_date(officer["mandate_end"])
-      return "dates_unknown" unless start && finish && date
-      return "not_started" if start > date
+      return "dates_unknown" unless date
+      return "expired" if finish && finish < date
+      return "dates_unknown" unless start && finish
 
-      finish < date ? "expired" : "in_force"
+      start > date ? "not_started" : "in_force"
     end
 
-    # The acta counts only when its grounded company name is the company's.
+    # The acta counts only when its grounded company name is the company's, as the constancia binds it
+    # to the CUIT; without that name nothing can be compared.
     def self.acta_state(context)
       acta = context.extracted("acta_designacion_autoridades") or return "missing"
+      return "company_unknown" unless CasePeople.company_name(context)
+
       company_name?(context, Derivations.value(acta, "legal_name")) ? "matches" : "mismatch"
     end
 
@@ -120,9 +125,11 @@ module Derivations
       representatives(context).any? { mandate_state(it, granted_on) == "in_force" && Legajo::Names.score(it["name"].to_s, signer) >= 0.9 }
     end
 
+    # The same name, not one contained in the other: PAMPA SUR is another company than PAMPA SUR
+    # LOGISTICA.
     def self.company_name?(context, name)
-      company = CasePeople.entity_name(context)
-      company && name.is_a?(String) && Legajo::Names.score(company, name) >= 0.9
+      company = CasePeople.company_name(context)
+      company && name.is_a?(String) && Legajo::Names.score(company, name) == Legajo::Names::EQUAL
     end
     private_class_method :applicant_dni, :officer_state, :mandate_state, :acta_state, :representatives, :registry,
                          :corroborated?, :attorney_state, :validity, :granted_by_company?, :company_name?

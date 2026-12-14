@@ -200,11 +200,18 @@ types SHALL return it to `pending` with a new attempt.
 
 ### Requirement: Person subjects
 
-The planner SHALL resolve the subjects `applicant.dni`, `case.entity_name`, `case.people` and
-`case.people_with_dni`, asking one task per identifier set, and SHALL merge the tasks of one
-capability into one input whose outcome is the worst of theirs.
+The planner SHALL resolve the subjects `applicant.igj_officer` (the applicant's DNI, only when IGJ
+must corroborate them as an officer in force), `case.entity_name`, `case.people` and
+`case.people_with_dni` from the documents the case accepted, asking each distinct identifier set
+once, and SHALL merge the tasks of one capability into one input whose outcome is the worst of
+theirs.
 
 #### Scenario: Screening every person
 
 - **WHEN** `watchlists` starts on a case with three people
 - **THEN** it dispatches one PEP task per person and one sanctions task per person plus the company name
+
+#### Scenario: IGJ only when it must corroborate
+
+- **WHEN** the applicant is an attorney, or a manager in force of a company registered in CABA
+- **THEN** IGJ is not asked about the attorney, and is asked about the manager

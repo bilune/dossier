@@ -32,6 +32,8 @@ RSpec.describe SubmissionRun do
     complete_task(registration, outcome: "ok", facts: { "entity.legal_name" => "PAMPA SUR LOGISTICA S.R.L.", "entity.type" => "SOCIEDAD DE RESPONSABILIDAD LIMITADA" })
     yield if block_given?
     complete_other_tasks
+    # The clock is frozen: status events are ordered by time, so time must pass between them.
+    travel 1.second
     ConnectorResultsJob.perform_now
   end
 
@@ -68,9 +70,14 @@ RSpec.describe SubmissionRun do
       .to contain_exactly([ "entity.name", "PAMPA SUR LOGISTICA S.R.L." ], *people.map { [ "person.name", it.first ] })
   end
 
-  it "does not ask IGJ about an applicant who acts as attorney" do
+  it "asks IGJ only about an applicant who must be corroborated as an officer", :aggregate_failures do
     run(auto_approve: false)
     expect(ConnectorTask.where(capability: "person.roles")).to be_empty
+
+    other = create(:submission, tenant: submission.tenant, tax_id: company, applicant: { "dni" => "90000001", "name" => "JUAN CARLOS PEREYRA" })
+    submission.documents.each { create(:document, :extracted, submission: other, document_type: it.document_type, extraction: it.extraction) }
+    described_class.start!(other)
+    expect(ConnectorTask.where(capability: "person.roles").map(&:identifiers)).to eq([ [ [ "ar.dni", "90000001" ] ] ] * 2)
   end
 
   it "screens a person under every name the case gives, and asks each question once", :aggregate_failures do
@@ -83,6 +90,40 @@ RSpec.describe SubmissionRun do
     names = screening_tasks("screening.sanctions").map { it.identifiers.sole.last }
     expect(names.tally).to include("PABLO ROLDAN" => 1, "PABLO MARTIN ROLDAN" => 1, "JUAN CARLOS PEREYRA" => 1)
     expect(screening_tasks("screening.pep").count).to eq(5)
+  end
+
+  # Without the poder the case asks for it, while the company's sanctions screening is down.
+  def run_without_poder_during_screening_outage
+    poder = submission.documents.find_by!(document_type: "poder")
+    extraction = poder.extraction
+    poder.destroy!
+    run(auto_approve: false) do
+      entity = screening_tasks("screening.sanctions").find { it.identifiers.sole.first == "entity.name" }
+      complete_task(entity, outcome: "unavailable")
+    end
+    extraction
+  end
+
+  def fire_watchlists_recheck
+    travel_to(check("watchlists").next_run_at + 1.second)
+    TimersJob.perform_now
+    check("watchlists").current_tasks.to_a
+  end
+
+  it "screens from the answered documents when an RFI answer arrives during a re-check", :aggregate_failures do
+    poder = run_without_poder_during_screening_outage
+    expect(submission.reload.status).to eq("pending_rfi")
+    stale = fire_watchlists_recheck
+    expect(stale.map(&:capability)).to include("screening.pep")
+
+    answer = create(:document, :extracted, submission:, document_type: "poder", extraction: poder)
+    described_class.answer_rfi!(submission, [ answer.public_id ])
+    expect(check("watchlists")).to have_attributes(state: "running", attempt: 3)
+
+    stale.select { it.capability == "screening.pep" }.each { complete_task(it, outcome: "ok", facts: { "screening.pep_hits" => 1 }) }
+    complete_other_tasks
+    ConnectorResultsJob.perform_now
+    expect(check("watchlists")).to have_attributes(state: "completed", attempt: 3, outcome: "pass")
   end
 
   it "warns and sends the case to review when an officer is a PEP", :aggregate_failures do
