@@ -15,6 +15,8 @@ from legajo.connector_sdk.mirror import Feed, refresh
 from legajo.connectors.ar_arca.credentials import Credentials
 from legajo.connectors.ar_arca.wsaa import WsaaClient
 from legajo.connectors.ar_arca_apoc.feed import ApocFeed
+from legajo.connectors.ar_igj.feed import IgjFeed
+from legajo.connectors.ar_rns.feed import RnsFeed
 
 log = structlog.get_logger()
 
@@ -22,7 +24,12 @@ log = structlog.get_logger()
 def build_feeds(http: httpx.Client) -> list[Feed]:
     config = settings()
     wsaa = WsaaClient(http, f"{config.sim_url}/arca/wsaa", Credentials.load(config.arca_credentials_dir))
-    return [ApocFeed(http, f"{config.sim_url}/arca/apoc", wsaa, config.arca_represented_cuit)]
+    portal = f"{config.sim_url}/datos"
+    return [
+        ApocFeed(http, f"{config.sim_url}/arca/apoc", wsaa, config.arca_represented_cuit),
+        RnsFeed(http, portal),
+        IgjFeed(http, portal),
+    ]
 
 
 def main(argv: Sequence[str] = sys.argv[1:]) -> int:
