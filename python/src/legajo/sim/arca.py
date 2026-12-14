@@ -9,7 +9,7 @@ from lxml import etree
 
 from legajo.sim import soap
 from legajo.sim.control import Control
-from legajo.sim.dataset import PEOPLE, TAXPAYERS, Person
+from legajo.sim.dataset import APOCRIFOS, PEOPLE, TAXPAYERS, Person
 from legajo.sim.wsaa import TICKET_LIFETIME, WsaaError, login_ticket, ticket_response
 
 XML = soap.XML
@@ -17,6 +17,8 @@ CONSTANCIA_NS = "http://a5.soap.ws.server.puc.sr/"
 CONSTANCIA_SERVICE = "ws_sr_constancia_inscripcion"
 A13_NS = "http://a13.soap.ws.server.puc.sr/"
 A13_SERVICE = "ws_sr_padron_a13"
+APOC_NS = "http://ar.gob.afip.wsapoc/"
+APOC_SERVICE = "wsapoc"
 DUMMY_OK = "<appserver>OK</appserver><authserver>OK</authserver><dbserver>OK</dbserver>"
 
 
@@ -111,6 +113,28 @@ def router(control: Control, trusted_certificates: set[bytes], clock: Callable[[
         else:
             return Response(soap.fault("soap:Client", f"Unknown operation {operation}"), 500, media_type=XML)
         response = f'<ns2:{operation}Response xmlns:ns2="{A13_NS}">{body}</ns2:{operation}Response>'
+        return Response(soap.envelope(response), media_type=XML)
+
+    @api.post("/arca/apoc")
+    async def apoc(request: Request) -> Response:
+        if failure := control.response("apoc"):
+            return failure
+        call = soap.body_element(await request.body())
+        operation = soap.local_name(call.tag)
+        if operation == "dummy":
+            return dummy(APOC_NS)
+        if not authorized(call, APOC_SERVICE):
+            return Response(soap.fault("soap:Server", "Token invalido"), status_code=500, media_type=XML)
+        if operation != "GetAll":
+            return Response(soap.fault("soap:Client", f"Unknown operation {operation}"), 500, media_type=XML)
+        listed = "".join(
+            f"<apocrifo><cuit>{a.cuit}</cuit><denominacion>{a.name}</denominacion>"
+            f"<fechaCondicionApocrifo>{a.flagged_on}</fechaCondicionApocrifo>"
+            f"<fechaPublicacion>{a.published_on}</fechaPublicacion></apocrifo>"
+            for a in APOCRIFOS
+        )
+        result = f"<GetAllResult>{listed}</GetAllResult>"
+        response = f'<ns2:GetAllResponse xmlns:ns2="{APOC_NS}">{result}</ns2:GetAllResponse>'
         return Response(soap.envelope(response), media_type=XML)
 
     return api
