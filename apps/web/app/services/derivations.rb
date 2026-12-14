@@ -13,6 +13,11 @@ module Derivations
     end
   end
 
+  def self.value(document, name)
+    field = document&.extraction&.dig("fields", name)
+    field["value"] if field && grounded?(field)
+  end
+
   def self.grounded?(field) = field["status"] == "grounded" && !field["value"].nil?
 
   # Officers whose mandate covers the date; a mandate without both ends is not known to be in force.

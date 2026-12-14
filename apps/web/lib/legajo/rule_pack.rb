@@ -84,7 +84,8 @@ module Legajo
       return true if condition.nil?
       return signal_match?(condition, signals) if condition.key?("signal")
 
-      input = inputs.fetch(condition.fetch("input"))
+      # A capability the check asked nobody about (no subject known) matches nothing.
+      input = inputs[condition.fetch("input")] or return false
       return false if condition.key?("outcome") && !Array(condition["outcome"]).include?(input.fetch("outcome"))
       return true unless condition.key?("field")
 
@@ -110,7 +111,7 @@ module Legajo
         condition = rule["when"]
         next unless condition&.key?("above")
 
-        input = inputs.fetch(condition.fetch("input"))
+        input = inputs[condition.fetch("input")] or next
         raise InvalidValue unless field_values(input, condition).all?(Integer)
       end
     end
