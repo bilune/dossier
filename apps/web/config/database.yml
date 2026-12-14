@@ -1,0 +1,16 @@
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  host: <%= ENV.fetch("PGHOST", "localhost") %>
+  port: <%= ENV.fetch("PGPORT", 5433) %>
+  username: <%= ENV.fetch("PGUSER", "legajo") %>
+  password: <%= ENV.fetch("PGPASSWORD", "legajo") %>
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS", 5) %>
+
+development:
+  <<: *default
+  database: legajo_development
+
+test:
+  <<: *default
+  database: legajo_test

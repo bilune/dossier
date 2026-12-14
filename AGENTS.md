@@ -11,6 +11,10 @@ country packs. Every external integration runs against local simulators; nothing
 
 | Path | Contents |
 |---|---|
+| `apps/web/` | Rails control plane; see `apps/web/AGENTS.md` |
+| `contracts/` | OpenAPI document of the public API |
+| `infra/` | Postgres init scripts, evidence bucket setup, OpenTelemetry collector config |
+| `compose.yaml` | Local stack: Postgres 18, S3-compatible evidence store, collector, Grafana LGTM |
 | `docs/` | Architecture, ADRs, glossary, roadmap, runbooks; start at `docs/README.md` |
 | `openspec/` | Behaviour specs (`specs/`) and changes in flight or archived (`changes/`) |
 | `.claude/` | Claude Code skills (OpenSpec workflow) |
@@ -22,8 +26,12 @@ country packs. Every external integration runs against local simulators; nothing
 
 ```sh
 brew bundle        # mise and libpq
-make bootstrap     # pinned tools from mise.toml, git hooks from lefthook.yml
+make bootstrap     # pinned tools, git hooks, Ruby gems
+make up            # local stack; Grafana on http://localhost:3001
 ```
+
+Postgres listens on 5433 to avoid clashing with a local server; copy `.env.example` to `.env` to
+change ports.
 
 ## Commands
 
@@ -33,6 +41,9 @@ make bootstrap     # pinned tools from mise.toml, git hooks from lefthook.yml
 | `make check-fast` | Fast checks; run after every change |
 | `make check` | Full local gate; run before opening a PR |
 | `make ci` | `make check` plus history-wide scans on a clean tree; records the commit it passed on |
+| `make up` / `make down` | Start or stop the local stack |
+| `make test-ruby` | Rails specs (needs `make up`) |
+| `make lint-ruby` | RuboCop, Brakeman, bundler-audit |
 | `make docs-check` | Markdown lint, relative links, ADR records and index, AGENTS.md commands and layout |
 | `make spec-check` | `openspec validate --all --strict` |
 | `make spec-archive NAME=...` | Archives a finished OpenSpec change and syncs its issue |

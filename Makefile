@@ -4,7 +4,8 @@ SHELL := bash
 MAKEFLAGS += --no-builtin-rules --no-print-directory
 
 # Tools pinned in mise.toml take precedence over anything else on PATH.
-export PATH := $(shell mise bin-paths 2>/dev/null | paste -sd: -):$(PATH)
+# libpq is keg-only; Rails needs its pg_dump for db/structure.sql.
+export PATH := $(shell mise bin-paths 2>/dev/null | paste -sd: -):$(shell brew --prefix libpq 2>/dev/null)/bin:$(PATH)
 
 # TITLE and BODY are free text. They never reach the environment or nested makes (git hooks run
 # make), where Make would expand them; recipes read them raw through `arg`, single-quoted for the shell.
@@ -15,9 +16,10 @@ arg = '$(subst ','\'',$(value $(1)))'
 ##@ Setup
 
 .PHONY: bootstrap
-bootstrap: ## Install pinned tools and git hooks (idempotent)
+bootstrap: ## Install pinned tools, git hooks and Ruby gems (idempotent)
 	mise install
 	lefthook install
+	cd apps/web && bundle install --quiet
 
 ##@ Quality
 
@@ -25,7 +27,7 @@ bootstrap: ## Install pinned tools and git hooks (idempotent)
 check-fast: lint-scripts test-scripts forbidden-terms docs-check spec-check ## Fast checks to run after every change (target: under 60 s)
 
 .PHONY: check
-check: check-fast ## Full local gate to run before opening a PR
+check: check-fast lint-ruby test-ruby ## Full local gate to run before opening a PR (needs make up)
 
 .PHONY: ci
 ci: ## Full gate on a clean tree; records the commit it passed on for make pr and make merge
@@ -60,6 +62,39 @@ docs-check: ## Lint Markdown, check links, ADR records and index, and what AGENT
 .PHONY: spec-check
 spec-check: ## Validate every OpenSpec spec and change in strict mode
 	openspec validate --all --strict --no-interactive
+
+##@ Local stack
+
+.PHONY: up
+up: ## Start Postgres, the evidence store, the collector and Grafana (localhost:3001)
+	docker compose up -d --wait db s3 otel-collector lgtm
+	docker compose run --rm s3-setup
+
+.PHONY: down
+down: ## Stop the local stack (data volumes are kept)
+	docker compose down
+
+.PHONY: psql
+psql: ## Open psql on the development database
+	docker compose exec db psql -U legajo -d legajo_development
+
+.PHONY: logs
+logs: ## Follow the local stack logs
+	docker compose logs -f
+
+.PHONY: db-roles
+db-roles: ## Re-apply the cluster-wide roles on an existing database volume
+	docker compose exec -T db psql -U legajo -d postgres -f /docker-entrypoint-initdb.d/02-roles.sql
+
+##@ Rails
+
+.PHONY: test-ruby
+test-ruby: ## Run the Rails specs (needs make up)
+	cd apps/web && bin/rails db:prepare && bundle exec rspec
+
+.PHONY: lint-ruby
+lint-ruby: ## RuboCop, Brakeman and bundler-audit for apps/web
+	cd apps/web && bundle exec rubocop && bundle exec brakeman -q --no-pager && bundle exec bundler-audit check
 
 ##@ Decisions
 
