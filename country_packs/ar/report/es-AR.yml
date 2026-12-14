@@ -1,0 +1,80 @@
+# Verification report template texts (argentina.md §2.9), in Spanish (Argentina). Its sections follow
+# the identification data a regulated customer keeps for a legal person. A field, check or source
+# missing here is shown by its code.
+title: Informe de verificación de persona jurídica
+statuses:
+  pending: Pendiente
+  processing: En proceso
+  needs_review: En revisión
+  pending_rfi: Información solicitada
+  approved: Aprobado
+  rejected: Rechazado
+outcomes:
+  pass: Verificado
+  fail: No superado
+  warn: Con observaciones
+  unverified: No verificado
+checks:
+  business_existence: Existencia y estado fiscal en ARCA
+  apocryphal_invoicer: Base de facturas apócrifas
+  registry_existence: Inscripción registral
+  credit_signal: Situación crediticia (BCRA)
+  ownership: Titularidad y beneficiarios finales
+  applicant_authorization: Facultades del solicitante
+  control_proof: Prueba de control de la cuenta
+  watchlists: Listas de sanciones, PEP y medios
+  document_constancia_inscripcion_arca: Constancia de inscripción en ARCA
+  document_estatuto: Estatuto o contrato social
+  document_acta_designacion_autoridades: Acta de designación de autoridades
+  document_registro_acciones: Registro de acciones o nómina de socios
+  document_poder: Poder
+  document_dni: Documentos de identidad
+fields:
+  entity.legal_name: Denominación
+  entity.legal_form: Tipo societario
+  entity.type: Tipo de persona jurídica
+  entity.status: Estado en ARCA
+  entity.tax_status_text: Estado según constancia
+  entity.main_activity: Actividad principal
+  entity.fiscal_address_text: Domicilio fiscal
+  entity.legal_address_text: Domicilio legal
+  entity.jurisdiction: Jurisdicción
+  entity.registry: Registro
+  entity.registration_number: Número de inscripción
+  entity.registered_on: Fecha de inscripción
+  entity.incorporated_on: Fecha de constitución
+  entity.capital_amount: Capital social
+  entity.share_count: Cantidad de cuotas o acciones
+  entity.par_value: Valor nominal
+  entity.mandate_years: Duración del mandato (años)
+  entity.representation: Representación
+  entity.authorities_appointed_on: Designación de autoridades
+  entity.constancia_issued_on: Emisión de la constancia
+  tax.apocryphal: Incluida en la base de apócrifos
+  credit.status: Situación crediticia
+  credit.total_debt_ars: Deuda total informada (ARS)
+  credit.max_days_late: Máximo de días de atraso
+  credit.rejected_checks_count: Cheques rechazados
+  credit.rejected_checks_unpaid: Cheques rechazados impagos
+relationships:
+  officer: Autoridades
+  owner: Socios y accionistas
+  attorney: Apoderados
+sources:
+  ar_arca_ci: ARCA, constancia de inscripción
+  ar_arca_a13: ARCA, padrón A13
+  ar_arca_apoc: ARCA, base de apócrifos
+  ar_rns: Registro Nacional de Sociedades
+  ar_igj: Inspección General de Justicia
+  ar_bcra_cdeu: BCRA, Central de Deudores
+  un_sc_list: Lista consolidada del Consejo de Seguridad de la ONU
+  us_ofac_sdn: Lista SDN de OFAC
+  ar_repet: RePET
+  vnd_screening: Proveedor de screening PEP y medios
+documents:
+  constancia_inscripcion_arca: constancia de inscripción
+  estatuto: estatuto
+  acta_designacion_autoridades: acta de designación
+  registro_acciones: registro de acciones
+  poder: poder
+  dni: DNI
