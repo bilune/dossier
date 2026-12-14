@@ -46,6 +46,29 @@ RSpec.describe "/v1/submissions" do
       expect(response).to have_http_status(:created)
     end
 
+    it "stores the applicant and the customer's evidence" do
+      evidence = { "applicant" => { "dni" => "90000007", "name" => "PABLO MARTIN ROLDAN" },
+                   "identity_verification" => { "result" => "match", "dni" => "90000007", "vendor" => "idv-sim", "reference" => "r-1",
+                                                "verified_at" => "2026-12-01T10:00:00Z" },
+                   "bank_account" => { "titular_cuit" => "30799900013", "result" => "match", "reference" => nil } }
+      create_submission(country_code: "ar", tax_id: "30799900013", **evidence)
+      get "/v1/submissions/#{response.parsed_body['id']}", headers: headers
+
+      assert_response_schema_confirm(200)
+      expect(response.parsed_body).to include(evidence)
+    end
+
+    it "rejects evidence whose identifiers are not whole digits" do
+      [ { applicant: { "dni" => "9000000\n", "name" => "X" } }, { identity_verification: { "result" => "match", "dni" => "\n9000000" } },
+        { bank_account: { "titular_cuit" => "3079990001\n", "result" => "match" } }, { applicant: { "dni" => "90000007", "name" => "X\u0000" } } ]
+        .each do |evidence|
+          create_submission(country_code: "ar", tax_id: "30799900013", **evidence)
+
+          expect(response).to have_http_status(:unprocessable_content)
+          expect(response.parsed_body.dig("error", "fields", 0, "field")).to eq(evidence.keys.first.to_s)
+        end
+    end
+
     it "rejects a bad check digit with a field error" do
       expect { create_submission(country_code: "ar", tax_id: "30799900014") }.not_to change(Submission, :count)
 

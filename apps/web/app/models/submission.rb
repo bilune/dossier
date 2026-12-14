@@ -12,6 +12,10 @@ class Submission < ApplicationRecord
   }.freeze
   TERMINAL = %w[approved rejected].freeze
   COUNTRY_CODES = %w[ar].freeze
+  INTAKE_FIELDS = %w[country_code tax_id external_id declared_beneficial_owners applicant identity_verification bank_account].freeze
+  # Whole-value patterns: the contract's patterns anchor lines, not values.
+  DNI = /\A\d{7,8}\z/
+  CUIT = /\A\d{11}\z/
 
   self.public_id_prefix = "sub"
 
@@ -26,6 +30,7 @@ class Submission < ApplicationRecord
   validates :status, inclusion: { in: STATUSES }
   validates :external_id, length: { maximum: 255 }, format: { without: /\u0000/ }
   validate :declared_owners_well_formed
+  validate :applicant_evidence_well_formed
   validate :country_code_supported
   validate :tax_id_valid
 
@@ -68,9 +73,20 @@ class Submission < ApplicationRecord
   # in jsonb, so both are checked on the decoded values.
   def declared_owners_well_formed
     owners = Array(declared_beneficial_owners)
-    return if owners.all? { it.is_a?(Hash) && it["dni"].to_s.match?(/\A\d{7,8}\z/) && it["name"].to_s.exclude?("\u0000") }
+    return if owners.all? { it.is_a?(Hash) && it["dni"].to_s.match?(DNI) && it["name"].to_s.exclude?("\u0000") }
 
     errors.add(:declared_beneficial_owners, :invalid_owner)
+  end
+
+  def applicant_evidence_well_formed
+    { applicant: "dni", identity_verification: "dni", bank_account: "titular_cuit" }.each do |attribute, key|
+      value = public_send(attribute)
+      next if value.nil?
+
+      pattern = key == "dni" ? DNI : CUIT
+      valid = value.is_a?(Hash) && value[key].to_s.match?(pattern) && value.values.grep(String).none? { it.include?("\u0000") }
+      errors.add(attribute, :invalid_evidence) unless valid
+    end
   end
 
   # Only `ar` is supported, so every tax ID is a CUIT.

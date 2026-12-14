@@ -434,6 +434,71 @@ components:
           description: The client's own reference for the submission.
         declared_beneficial_owners:
           $ref: "#/components/schemas/DeclaredBeneficialOwners"
+        applicant:
+          $ref: "#/components/schemas/Applicant"
+        identity_verification:
+          $ref: "#/components/schemas/IdentityVerification"
+        bank_account:
+          $ref: "#/components/schemas/BankAccount"
+    Applicant:
+      type: [object, "null"]
+      additionalProperties: false
+      required: [dni, name]
+      description: The person submitting the case on behalf of the business.
+      properties:
+        dni:
+          type: string
+          minLength: 7
+          maxLength: 8
+          pattern: "^[0-9]{7,8}$"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+    IdentityVerification:
+      type: [object, "null"]
+      additionalProperties: false
+      required: [result, dni]
+      description: >-
+        The result of the customer's own identity check of the applicant (a RENAPER data or face
+        match), used as a control proof signal.
+      properties:
+        result:
+          type: string
+          enum: [match, no_match]
+        dni:
+          type: string
+          minLength: 7
+          maxLength: 8
+          pattern: "^[0-9]{7,8}$"
+        vendor:
+          type: [string, "null"]
+          maxLength: 255
+        reference:
+          type: [string, "null"]
+          maxLength: 255
+        verified_at:
+          type: [string, "null"]
+          format: date-time
+    BankAccount:
+      type: [object, "null"]
+      additionalProperties: false
+      required: [titular_cuit, result]
+      description: >-
+        A titularity check of a bank account (CBU or CVU) run by the customer, used as a control
+        proof signal.
+      properties:
+        titular_cuit:
+          type: string
+          minLength: 11
+          maxLength: 11
+          pattern: "^[0-9]{11}$"
+        result:
+          type: string
+          enum: [match, no_match]
+        reference:
+          type: [string, "null"]
+          maxLength: 255
     DeclaredBeneficialOwners:
       type: [array, "null"]
       maxItems: 20
@@ -473,6 +538,12 @@ components:
           type: [string, "null"]
         declared_beneficial_owners:
           $ref: "#/components/schemas/DeclaredBeneficialOwners"
+        applicant:
+          $ref: "#/components/schemas/Applicant"
+        identity_verification:
+          $ref: "#/components/schemas/IdentityVerification"
+        bank_account:
+          $ref: "#/components/schemas/BankAccount"
         rfi:
           description: >-
             The open request for information in pending_rfi, null otherwise. Absent from payloads
