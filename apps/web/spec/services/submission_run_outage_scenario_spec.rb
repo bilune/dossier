@@ -51,4 +51,29 @@ RSpec.describe SubmissionRun do
     expect(submission.reload.status).to eq("needs_review")
     expect(statuses).to eq(%w[processing needs_review])
   end
+
+  # Auto-approve also needs the registry's entity type, and checks not built yet (#23, #24), stubbed
+  # passed here.
+  def run_approvable_case_during_outage
+    policy = Legajo::CountryPack.for("ar").policy.with(auto_approve: true)
+    allow(Legajo::CountryPack.for("ar")).to receive(:policy).and_return(policy)
+    described_class.start!(submission)
+    %w[applicant_authorization control_proof ownership watchlists].each do |code|
+      CheckRun.create!(tenant_id: submission.tenant_id, submission:, check_code: code, state: "completed", outcome: "pass")
+    end
+    complete_task(tax_status_task(submission), outcome: "unavailable")
+    registration = ConnectorTask.find_by!(capability: "entity.registration", status: "pending")
+    complete_task(registration, outcome: "ok", facts: { "entity.legal_name" => "PAMPA SUR S.A.", "entity.type" => "SOCIEDAD ANONIMA" })
+    complete_other_tasks
+    ConnectorResultsJob.perform_now
+  end
+
+  it "auto-approves after the re-check when the policy allows it in scenario arca_outage_recovers", :aggregate_failures do
+    run_approvable_case_during_outage
+    recheck_after_recovery
+
+    expect(submission.reload.status).to eq("approved")
+    expect(statuses).to eq(%w[processing needs_review approved])
+    expect(Decision.where(submission:).order(:created_at).pluck(:outcome)).to eq(%w[needs_review approved])
+  end
 end

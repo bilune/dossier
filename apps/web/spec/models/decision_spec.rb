@@ -1,0 +1,48 @@
+require "rails_helper"
+
+RSpec.describe Decision do
+  let(:submission) { create(:submission) }
+
+  def decide_case(active: true)
+    SubmissionRun.start!(submission)
+    complete_task(tax_status_task(submission), outcome: "ok", status: active ? "active" : "inactive")
+    complete_other_tasks
+    ConnectorResultsJob.perform_now
+    described_class.where(submission:).sole
+  end
+
+  it "records the rule pack, policy, evaluation time and every check's inputs" do
+    decision = decide_case
+
+    expect(decision).to have_attributes(outcome: "needs_review", rule_pack: "ar/rules@0.1", policy_id: "pol_ar_default",
+                                        policy_version: 1, auto_approve: false, pack_version: "0.1.0")
+    expect(decision.checks.keys).to match_array(submission.check_runs.pluck(:check_code))
+    expect(decision.checks.dig("business_existence", "inputs", "inputs", "entity.tax_status", "facts", 0, "value")).to eq("active")
+  end
+
+  it "replays to the same outcome after the facts table changed" do
+    decision = decide_case(active: false)
+    Fact.update_all(value: "active")
+
+    replay = decision.replay
+    expect(replay.outcome).to eq("rejected")
+    expect(replay).to be_matches(decision)
+  end
+
+  it "refuses to replay with another rule pack version or altered inputs" do
+    decision = decide_case
+    other = instance_double(Legajo::RulePack, version: "ar/rules@0.2")
+
+    expect { decision.replay(other) }.to raise_error(Decision::ReplayRefused, /ar\/rules@0.2/)
+    decision.checks["business_existence"]["inputs"]["inputs"]["entity.tax_status"]["outcome"] = "not_found"
+    expect { decision.replay }.to raise_error(Decision::ReplayRefused, /inputs changed/)
+  end
+
+  it "cannot be changed once recorded" do
+    expect { decide_case.update!(outcome: "approved") }.to raise_error(ActiveRecord::ReadOnlyRecord)
+  end
+
+  it "carries RFI items for the case's gaps" do
+    expect(decide_case.rfi_items.pluck("code")).to include("rfi.document_missing")
+  end
+end

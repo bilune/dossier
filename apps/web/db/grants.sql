@@ -11,6 +11,8 @@ GRANT SELECT, INSERT ON check_runs, connector_tasks TO legajo_api;
 -- updates its check runs; documents are uploaded in the tenant scope and extracted by an owner job.
 GRANT UPDATE ON check_runs TO legajo_api;
 GRANT SELECT, INSERT ON documents TO legajo_api;
+-- A run decided in the request records its decision there; decisions are append-only.
+GRANT SELECT, INSERT ON decisions TO legajo_api;
 -- Facts are written by owner-run jobs only; the API reads public facts and its own tenant's.
 GRANT SELECT ON facts TO legajo_api;
 -- Webhooks: requests register endpoints and write outbox events and replay deliveries; the owner-run
