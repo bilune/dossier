@@ -14,7 +14,7 @@ RSpec.describe Decision do
   it "records the rule pack, policy, evaluation time and every check's inputs" do
     decision = decide_case
 
-    expect(decision).to have_attributes(outcome: "needs_review", rule_pack: "ar/rules@0.1", policy_id: "pol_ar_default",
+    expect(decision).to have_attributes(outcome: "pending_rfi", rule_pack: "ar/rules@0.1", policy_id: "pol_ar_default",
                                         policy_version: 1, auto_approve: false, pack_version: "0.1.0")
     expect(decision.checks.keys).to match_array(submission.check_runs.pluck(:check_code))
     expect(decision.checks.dig("business_existence", "inputs", "inputs", "entity.tax_status", "facts", 0, "value")).to eq("active")

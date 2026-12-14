@@ -18,6 +18,7 @@ class Submission < ApplicationRecord
   belongs_to :tenant
   has_many :check_runs, dependent: :restrict_with_exception
   has_many :documents, dependent: :restrict_with_exception
+  has_many :rfis, dependent: :restrict_with_exception
   has_many :decisions, dependent: :restrict_with_exception
 
   class IllegalTransition < StandardError; end

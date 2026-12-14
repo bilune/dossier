@@ -122,6 +122,23 @@ RSpec.describe Legajo::RulePack do
     end
   end
 
+  describe "#decide with RFIs" do
+    let(:gaps) do
+      { "business_existence" => { "outcome" => "pass" }, "document_poder" => { "outcome" => "fail", "reason_code" => "poder_expired" } }
+    end
+
+    def decide(checks, rfi_allowed:) = pack.decide(checks:, auto_approve: false, evaluated_at: now, rfi_allowed:)
+
+    it "asks the applicant while RFIs are allowed, and leaves the case to review otherwise" do
+      expect([ true, false ].map { decide(gaps, rfi_allowed: it).outcome }).to eq(%w[pending_rfi needs_review])
+    end
+
+    it "still rejects on a hard fact" do
+      rejected = gaps.merge("business_existence" => { "outcome" => "fail", "reason_code" => "entity_inactive" })
+      expect(decide(rejected, rfi_allowed: true).outcome).to eq("rejected")
+    end
+  end
+
   it "refuses a rule list without a final unconditional rule" do
     rules = YAML.safe_load_file(Legajo::CountryPack::DIRECTORY + "/ar/rules.yaml")
     rules["checks"]["business_existence"]["rules"].pop

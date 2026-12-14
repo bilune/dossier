@@ -1,0 +1,87 @@
+require "rails_helper"
+
+# The pending_rfi loop: a run without documents asks for them, the client uploads and answers.
+RSpec.describe "POST /v1/submissions/{id}/rfi_responses" do
+  let(:tenant) { create(:tenant) }
+  let(:submission) { create(:submission, tenant:) }
+  let(:required) { %w[acta_designacion_autoridades constancia_inscripcion_arca dni estatuto] }
+
+  def answer(document_ids, headers: {})
+    post "/v1/submissions/#{submission.public_id}/rfi_responses", params: { document_ids: }.to_json,
+                                                                  headers: api_headers(tenant, "Content-Type" => "application/json").merge(headers)
+  end
+
+  def status_events
+    OutboxEvent.where(subject_id: submission.id, event_type: "submission.status_updated").order(:created_at)
+               .map { it.payload.dig("data", "submission") }
+  end
+
+  def run_without_documents
+    SubmissionRun.start!(submission)
+    complete_task(tax_status_task(submission), outcome: "ok", status: "active")
+    complete_other_tasks
+    ConnectorResultsJob.perform_now
+  end
+
+  def attempts = CheckRun.where(submission:).order(:check_code).pluck(:check_code, :attempt).to_h
+
+  it "opens an RFI for the missing documents and announces it in the status webhook", :aggregate_failures do
+    run_without_documents
+
+    expect(submission.reload.status).to eq("pending_rfi")
+    event = status_events.last
+    expect(event["status"]).to eq("pending_rfi")
+    expect(event.dig("rfi", "items")).to all(include("code" => "rfi.document_missing"))
+    expect(event.dig("rfi", "items").pluck("document_type")).to eq(required)
+    expect(Rfi.sole).to have_attributes(status: "open", opened_by: "rule", decision: Decision.sole)
+  end
+
+  it "re-runs only the checks of the answered types and asks again for what is still missing", :aggregate_failures do
+    run_without_documents
+    estatuto = create(:document, :extracted, submission:, document_type: "estatuto")
+    answer([ estatuto.public_id ])
+
+    expect(response).to have_http_status(:accepted)
+    assert_response_schema_confirm(202)
+    expect(attempts.select { |_, attempt| attempt > 1 }.keys).to eq([ "document_estatuto" ])
+    expect(CheckRun.find_by!(check_code: "document_estatuto")).to have_attributes(outcome: "pass")
+    expect(status_events.pluck("status")).to eq(%w[processing pending_rfi processing pending_rfi])
+    expect(Rfi.order(:created_at).pluck(:status)).to eq(%w[answered open])
+    expect(Rfi.order(:created_at).first.document_ids).to eq([ estatuto.public_id ])
+  end
+
+  it "routes the case to review once the policy's RFI rounds are used" do
+    run_without_documents
+    %w[estatuto dni].each do |document_type|
+      answer([ create(:document, :extracted, submission:, document_type:).public_id ])
+    end
+
+    expect(status_events.pluck("status")).to eq(%w[processing pending_rfi processing pending_rfi processing needs_review])
+  end
+
+  it "refuses an answer outside pending_rfi" do
+    answer([ create(:document, submission:).public_id ])
+
+    expect(response).to have_http_status(:conflict)
+  end
+
+  it "refuses documents uploaded before the RFI, of a type it did not request, or unknown", :aggregate_failures do
+    older = create(:document, :extracted, submission:, document_type: "estatuto")
+    run_without_documents
+    poder = create(:document, submission:, document_type: "poder")
+
+    [ [ older.public_id ], [ poder.public_id ], [ "doc_#{'0' * 32}" ], [] ].each do |ids|
+      answer(ids)
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+    expect(Rfi.sole.status).to eq("open")
+  end
+
+  it "accepts uploads while the case waits on the RFI" do
+    run_without_documents
+    post "/v1/submissions/#{submission.public_id}/documents?document_type=estatuto",
+         params: "%PDF-1.7 synthetic", headers: api_headers(tenant, "Content-Type" => "application/pdf")
+
+    expect(response).to have_http_status(:created)
+  end
+end

@@ -18,7 +18,7 @@ RSpec.describe InvariantCheckJob do
 
     described_class.perform_now
 
-    expect(submission.reload).to have_attributes(status: "needs_review", repaired_at: be_present)
+    expect(submission.reload).to have_attributes(status: "pending_rfi", repaired_at: be_present)
   end
 
   it "dispatches tasks for a running check that has none" do
@@ -39,5 +39,12 @@ RSpec.describe InvariantCheckJob do
     described_class.perform_now
 
     expect(Rails.logger).to have_received(:error).with(/stuck_case_recurring/)
+  end
+
+  it "routes a case waiting on no open RFI to review" do
+    submission = create(:submission, status: "pending_rfi", policy_id: "pol_ar_default", pack_version: "0.1.0")
+    described_class.perform_now
+
+    expect(submission.reload).to have_attributes(status: "needs_review", repaired_at: be_present)
   end
 end

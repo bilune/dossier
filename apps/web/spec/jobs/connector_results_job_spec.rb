@@ -72,13 +72,13 @@ RSpec.describe ConnectorResultsJob do
     expect(submission.reload.status).to eq("rejected")
   end
 
-  it "leaves the check unverified when the source is down, and the case to a human" do
+  it "leaves the check unverified when the source is down, and asks for the missing documents" do
     complete_task(task, outcome: "unavailable", result: { scope: "public", facts: [], snapshots: [], error_detail: "deadline_exceeded", cached: false })
     complete_other_tasks(except: task)
     collect
 
     expect(check_run).to have_attributes(outcome: "unverified", reason_code: "source_unavailable")
-    expect(submission.reload.status).to eq("needs_review")
+    expect(submission.reload.status).to eq("pending_rfi")
   end
 
   it "does not trust a result that breaks its contract" do
@@ -96,7 +96,7 @@ RSpec.describe ConnectorResultsJob do
     collect
 
     expect(Fact.count).to eq(0)
-    expect(submission.reload.status).to eq("needs_review")
+    expect(submission.reload.status).to eq("pending_rfi")
   end
 
   it "does not trust facts without a snapshot of the same result" do

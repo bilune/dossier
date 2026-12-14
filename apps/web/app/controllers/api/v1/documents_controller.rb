@@ -3,6 +3,8 @@ module Api
     class DocumentsController < BaseController
       idempotent :create
 
+      ACCEPTING = %w[pending pending_rfi].freeze
+
       # Errors are rendered here rather than raised, so an idempotent retry replays them too. The
       # submission's row lock orders an upload against a concurrent run.
       def create
@@ -12,7 +14,9 @@ module Api
         content = request.raw_post.b
         error = upload_error(content)
         return render_error(:unprocessable_content, "invalid_request", error[:message], fields: [ error ]) if error
-        return render_error(:conflict, "invalid_status", "documents can be added only to a pending submission") unless submission.status == "pending"
+        unless ACCEPTING.include?(submission.status)
+          return render_error(:conflict, "invalid_status", "documents can be added only to a pending submission or one in pending_rfi")
+        end
 
         document = submission.documents.create!(tenant_id: submission.tenant_id, document_type: params[:document_type],
                                                 sha256: Digest::SHA256.hexdigest(content), byte_size: content.bytesize, content:)

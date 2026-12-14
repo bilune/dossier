@@ -1,9 +1,9 @@
-# Runs every five minutes as the database owner (config/recurring.yml): a case in processing with
-# nothing to wait on is a bug (ADR 0005). It is repaired; one found stuck again after a repair is
+# Runs every five minutes as the database owner (config/recurring.yml): a case in processing or
+# pending_rfi with nothing to wait on is a bug (ADR 0005). It is repaired; one found stuck again after a repair is
 # reported at error level, the alert for a fault the repair does not fix.
 class InvariantCheckJob < ApplicationJob
   def perform
-    Submission.where(status: "processing").ids.each { check(it) }
+    Submission.where(status: %w[processing pending_rfi]).ids.each { check(it) }
   end
 
   private

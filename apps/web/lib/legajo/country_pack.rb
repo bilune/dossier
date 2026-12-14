@@ -8,7 +8,8 @@ module Legajo
     DIRECTORY = File.expand_path("../../../../country_packs", __dir__)
 
     Input = Data.define(:capability, :subject)
-    Policy = Data.define(:id, :version, :checks, :required_documents, :optional_documents, :auto_approve) do
+    Policy = Data.define(:id, :version, :checks, :required_documents, :optional_documents, :auto_approve,
+                         :rfi_max_rounds, :rfi_expires_in_days) do
       def document_types = required_documents + optional_documents
     end
 
@@ -57,7 +58,9 @@ module Legajo
       data = read("policies/#{id}.yaml")
       policy = Policy.new(id: data.fetch("id"), version: data.fetch("version"), checks: data.fetch("checks"),
                           required_documents: data.dig("documents", "required"),
-                          optional_documents: data.dig("documents", "optional"), auto_approve: data.fetch("auto_approve"))
+                          optional_documents: data.dig("documents", "optional"), auto_approve: data.fetch("auto_approve"),
+                          rfi_max_rounds: data.fetch("rfi").fetch("max_rounds"),
+                          rfi_expires_in_days: data.fetch("rfi").fetch("expires_in_days"))
       unknown = policy.checks - checks.keys
       raise ArgumentError, "policy #{id} names unknown checks: #{unknown.join(', ')}" if unknown.any?
 

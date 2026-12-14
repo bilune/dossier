@@ -61,7 +61,7 @@ RSpec.describe "POST /v1/submissions/{id}/run" do
 
     expect(CheckRun.find_by!(check_code: "business_existence")).to have_attributes(state: "completed", outcome: "pass")
     expect(CheckRun.all).to all(have_attributes(state: "completed"))
-    expect(status_events).to eq(%w[processing needs_review])
+    expect(status_events).to eq(%w[processing pending_rfi])
   end
 
   it "refuses to run a submission that is not pending" do

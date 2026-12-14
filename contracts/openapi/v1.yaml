@@ -72,9 +72,11 @@ paths:
       summary: Start verification of a pending submission
       description: >-
         Moves the submission to processing and plans the checks of its policy. When every check is
-        evaluated the submission moves to needs_review, or to rejected when a check fails on a hard
-        fact; each change emits submission.status_updated. A check left unverified by a source
-        outage is re-checked later and may change the status again.
+        evaluated the rule pack decides: rejected when a check fails on a hard fact, approved only
+        when the policy enables auto-approve and every condition holds, pending_rfi when the
+        applicant can fill the gaps (see rfi), needs_review otherwise. Each change emits
+        submission.status_updated. A check left unverified by a source outage is re-checked later
+        and may change the status again.
       parameters:
         - $ref: "#/components/parameters/SubmissionId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -100,7 +102,7 @@ paths:
   /v1/submissions/{id}/documents:
     post:
       operationId: uploadDocument
-      summary: Upload a PDF document to a pending submission
+      summary: Upload a PDF document to a pending submission or one in pending_rfi
       description: >-
         Stores the PDF sent as the body; once the submission runs, the document pipeline classifies
         and extracts it in the background.
@@ -132,7 +134,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
-          description: The submission is not pending
+          description: The submission is neither pending nor in pending_rfi
           content:
             application/json:
               schema:
@@ -143,6 +145,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+  /v1/submissions/{id}/rfi_responses:
+    post:
+      operationId: answerRfi
+      summary: Answer the open request for information
+      description: >-
+        Answers the submission's open RFI with documents uploaded since it opened, of the types it
+        requested. Only the checks of those document types run again; the submission moves to
+        processing and emits submission.status_updated.
+      parameters:
+        - $ref: "#/components/parameters/SubmissionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RfiResponseCreate"
+      responses:
+        "202":
+          description: The RFI is answered; the submission is processing
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Submission"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The submission is not in pending_rfi
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "415":
+          $ref: "#/components/responses/UnsupportedMediaType"
         "422":
           $ref: "#/components/responses/Unprocessable"
   /v1/submissions/{id}/checks:
@@ -394,7 +434,7 @@ components:
     Submission:
       type: object
       additionalProperties: false
-      required: [id, status, country_code, tax_id, external_id, created_at, updated_at]
+      required: [id, status, country_code, tax_id, external_id, rfi, created_at, updated_at]
       properties:
         id:
           type: string
@@ -408,12 +448,63 @@ components:
           description: Normalized tax ID, digits only.
         external_id:
           type: [string, "null"]
+        rfi:
+          description: The open request for information, present only in pending_rfi.
+          oneOf:
+            - $ref: "#/components/schemas/Rfi"
+            - type: "null"
         created_at:
           type: string
           format: date-time
         updated_at:
           type: string
           format: date-time
+    Rfi:
+      type: object
+      additionalProperties: false
+      required: [id, items, expires_at]
+      properties:
+        id:
+          type: string
+          pattern: "^rfi_[0-9a-f]{32}$"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RfiItem"
+        expires_at:
+          type: string
+          format: date-time
+          description: Without an answer by then, the submission moves to needs_review.
+    RfiItem:
+      type: object
+      additionalProperties: false
+      required: [code, check, document_type, message]
+      properties:
+        code:
+          type: string
+          description: Machine-readable gap, e.g. rfi.poder_expired.
+        check:
+          type: string
+        document_type:
+          oneOf:
+            - $ref: "#/components/schemas/DocumentType"
+            - type: "null"
+        message:
+          type: string
+          description: Message for the applicant, in Spanish (Argentina).
+    RfiResponseCreate:
+      type: object
+      additionalProperties: false
+      required: [document_ids]
+      properties:
+        document_ids:
+          type: array
+          minItems: 1
+          maxItems: 20
+          uniqueItems: true
+          items:
+            type: string
+            pattern: "^doc_[0-9a-f]{32}$"
     SubmissionStatus:
       type: string
       enum: [pending, processing, needs_review, pending_rfi, approved, rejected]
