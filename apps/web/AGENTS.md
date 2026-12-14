@@ -8,6 +8,8 @@ later, the review console. Root conventions in [../../AGENTS.md](../../AGENTS.md
 | Path | Contents |
 |---|---|
 | `app/controllers/api/v1/` | Public API; every controller inherits `Api::V1::BaseController` (API key and tenant scope) |
+| `app/jobs/` | Owner-run jobs; recurring ones are scheduled in `config/recurring.yml` |
+| `app/services/` | Plain objects for work that is neither a model nor a job (webhook sender) |
 | `app/serializers/` | JSON representations of API resources, matching `contracts/openapi/v1.yaml` |
 | `lib/legajo/` | Framework-free code: redactor, JSON log formatter, tenant scope, CUIT, public IDs |
 | `db/migrate/` | The only writer of the schema; `db/structure.sql` is the dump |
@@ -22,4 +24,6 @@ From the repository root, with `make up` running: `make test-ruby`, `make lint-r
 
 - Tenant-owned tables get a row-level security policy for `legajo_api` and a line in `db/grants.sql`.
 - POST endpoints that create or change resources declare `idempotent :action` (`Idempotency-Key`).
+- Requests never enqueue Solid Queue jobs: they write a tenant-owned row (outbox event, connector
+  task) that an owner-run job picks up (ADR 0020).
 - Never log identifiers; `Legajo::Redactor` masks CUIT, CUIL and DNI, and the collector masks again.
