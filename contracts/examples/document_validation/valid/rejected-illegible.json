@@ -1,0 +1,2 @@
+{"sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "status": "rejected", "page_count": 1, "document_type": null, "confidence": null,
+ "declared_type": "estatuto", "errors": [{"code": "illegible", "message": "Page 1 has no text layer and its scan is 22 dpi; upload the original PDF or a scan of at least 150 dpi.", "page": 1}], "warnings": []}
