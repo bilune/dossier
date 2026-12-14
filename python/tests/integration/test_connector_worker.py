@@ -153,6 +153,28 @@ def test_tasks_are_counted_and_timed_per_connector_and_outcome(
     assert points(data, "legajo.connector.duration") == {key(echo): 1, key(unknown): 1}
 
 
+def test_counters_start_at_zero_for_every_connector() -> None:
+    reader = InMemoryMetricReader()
+    meter = MeterProvider(metric_readers=[reader]).get_meter("test")
+
+    with patch.object(connector_worker, "task_count", meter.create_counter("legajo.connector.tasks")):
+        connector_worker.count_from_zero(Registry([SystemEcho()]))
+
+    tasks = points(reader.get_metrics_data(), "legajo.connector.tasks")
+    assert set(tasks.values()) == {0}
+    assert (
+        key(
+            {
+                "capability": "system.echo",
+                "connector": "system_echo",
+                "outcome": "unavailable",
+                "cached": False,
+            }
+        )
+        in tasks
+    )
+
+
 def test_health_gauges_read_breakers_and_queue_depth(conn: psycopg.Connection[Any], guard: Guard) -> None:
     reader = InMemoryMetricReader()
     enqueue(conn, "system.echo", [["system.text", "a"]])

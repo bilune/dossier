@@ -4,7 +4,7 @@ a metric (c4.md §7.1, ADR 0009)."""
 import json
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 from unittest.mock import patch
 
 import httpx
@@ -16,11 +16,14 @@ from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.trace import ReadableSpan, TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from opentelemetry.trace import StatusCode
 
+from legajo.common.span_redaction import RedactingSpanExporter
 from legajo.docpipe import app as docpipe
 from legajo.docpipe.fake_models import RESPONDERS
 from legajo.llm import traced
 from legajo.llm.fake import FakeProvider
+from legajo.llm.provider import Prompt
 from legajo.llm.traced import TracedProvider
 
 ACTA = Path(__file__).parents[3] / "fixtures" / "synthetic" / "documents" / "30799900013-acta.pdf"
@@ -33,7 +36,7 @@ IDENTIFYING = ["30799900013", "90000001", "90000002", "PEREYRA", "GOMEZ"]
 def recorded() -> Iterator[tuple[TestClient, InMemorySpanExporter, InMemoryMetricReader]]:
     exporter, reader = InMemorySpanExporter(), InMemoryMetricReader()
     tracers = TracerProvider()
-    tracers.add_span_processor(SimpleSpanProcessor(exporter))
+    tracers.add_span_processor(SimpleSpanProcessor(RedactingSpanExporter(exporter)))
     telemetry: TelemetryConfig = {
         "tracer_provider": tracers,
         "meter_provider": MeterProvider(metric_readers=[reader]),
@@ -46,7 +49,21 @@ def recorded() -> Iterator[tuple[TestClient, InMemorySpanExporter, InMemoryMetri
 def exported(spans: tuple[ReadableSpan, ...], reader: InMemoryMetricReader) -> str:
     data = reader.get_metrics_data()
     metrics = data.to_json() if data else ""
-    return json.dumps([[span.name, dict(span.attributes or {})] for span in spans]) + metrics
+    return (
+        json.dumps(
+            [
+                [
+                    span.name,
+                    dict(span.attributes or {}),
+                    span.status.description,
+                    [dict(e.attributes or {}) for e in span.events],
+                ]
+                for span in spans
+            ],
+            default=str,
+        )
+        + metrics
+    )
 
 
 def test_the_pipeline_joins_the_callers_trace_without_identifying_data(
@@ -72,3 +89,46 @@ def test_the_pipeline_joins_the_callers_trace_without_identifying_data(
     text = exported(spans, reader)
     assert "http.server.request.duration" in text
     assert not [value for value in IDENTIFYING if value in text]
+
+
+def test_rejected_and_unmatched_requests_export_no_caller_input(
+    recorded: tuple[TestClient, InMemorySpanExporter, InMemoryMetricReader],
+) -> None:
+    client, exporter, reader = recorded
+
+    rejected = httpx.Client.post(
+        client, "/documents/extract", params={"document_type": "PEREYRA"}, content=b"%PDF"
+    )
+    unmatched = httpx.Client.get(client, "/persons/90000001")
+
+    assert (rejected.status_code, unmatched.status_code) == (422, 404)
+    text = exported(exporter.get_finished_spans(), reader)
+    assert "PEREYRA" not in text
+    assert "90000001" not in text
+
+
+class Failing:
+    def complete(self, prompt: Prompt) -> NoReturn:
+        raise RuntimeError(f"could not read {prompt.input['text']}")
+
+
+def test_a_failing_provider_exports_no_document_text() -> None:
+    exporter, tracers = InMemorySpanExporter(), TracerProvider()
+    tracers.add_span_processor(SimpleSpanProcessor(RedactingSpanExporter(exporter)))
+    prompt = Prompt(
+        task="extract", prompt_version="v1", input={"text": "JUAN CARLOS PEREYRA"}, output_schema={}
+    )
+    with patch.object(traced, "tracer", tracers.get_tracer("llm")), pytest.raises(RuntimeError):
+        TracedProvider(Failing()).complete(prompt)
+
+    (span,) = exporter.get_finished_spans()
+    assert span.status.status_code is StatusCode.ERROR
+    text = json.dumps(
+        [
+            dict(span.attributes or {}),
+            span.status.description,
+            [dict(e.attributes or {}) for e in span.events],
+        ]
+    )
+    assert "PEREYRA" not in text
+    assert "RuntimeError" in text
