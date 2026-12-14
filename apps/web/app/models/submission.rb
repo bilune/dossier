@@ -7,6 +7,7 @@ class Submission < ApplicationRecord
   self.public_id_prefix = "sub"
 
   belongs_to :tenant
+  has_many :check_runs, dependent: :restrict_with_exception
 
   validates :status, inclusion: { in: STATUSES }
   validates :external_id, length: { maximum: 255 }, format: { without: /\u0000/ }

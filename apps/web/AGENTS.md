@@ -8,6 +8,7 @@ later, the review console. Root conventions in [../../AGENTS.md](../../AGENTS.md
 | Path | Contents |
 |---|---|
 | `app/controllers/api/v1/` | Public API; every controller inherits `Api::V1::BaseController` (API key and tenant scope) |
+| `app/checks/` | Check evaluators: task outcome and facts in, outcome and `reason_code` out |
 | `app/jobs/` | Owner-run jobs; recurring ones are scheduled in `config/recurring.yml` |
 | `app/services/` | Plain objects for work that is neither a model nor a job (webhook sender) |
 | `app/serializers/` | JSON representations of API resources, matching `contracts/openapi/v1.yaml` |

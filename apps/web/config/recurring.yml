@@ -2,6 +2,9 @@ development:
   webhook_dispatch:
     class: WebhookDispatchJob
     schedule: every second
+  connector_results:
+    class: ConnectorResultsJob
+    schedule: every second
   clear_finished_jobs:
     command: "SolidQueue::Job.clear_finished_in_batches(sleep_between_batches: 0.3)"
     schedule: every hour at minute 12

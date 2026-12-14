@@ -56,6 +56,29 @@ CREATE TABLE public.ar_internal_metadata (
 
 
 --
+-- Name: check_runs; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.check_runs (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    tenant_id uuid NOT NULL,
+    submission_id uuid NOT NULL,
+    check_code character varying NOT NULL,
+    state character varying DEFAULT 'pending'::character varying NOT NULL,
+    outcome character varying,
+    reason_code character varying,
+    evidence_refs jsonb DEFAULT '[]'::jsonb NOT NULL,
+    attempt integer DEFAULT 1 NOT NULL,
+    next_run_at timestamp(6) without time zone,
+    completed_at timestamp(6) without time zone,
+    created_at timestamp(6) without time zone NOT NULL,
+    updated_at timestamp(6) without time zone NOT NULL,
+    CONSTRAINT check_runs_outcome CHECK (((outcome)::text = ANY ((ARRAY['pass'::character varying, 'fail'::character varying, 'warn'::character varying, 'unverified'::character varying])::text[]))),
+    CONSTRAINT check_runs_state CHECK (((state)::text = ANY ((ARRAY['pending'::character varying, 'running'::character varying, 'completed'::character varying])::text[])))
+);
+
+
+--
 -- Name: connector_tasks; Type: TABLE; Schema: public; Owner: -
 --
 
@@ -77,7 +100,32 @@ CREATE TABLE public.connector_tasks (
     result jsonb,
     created_at timestamp(6) without time zone NOT NULL,
     updated_at timestamp(6) without time zone NOT NULL,
+    check_run_id uuid,
+    collected_at timestamp(6) without time zone,
     CONSTRAINT connector_tasks_status CHECK (((status)::text = ANY ((ARRAY['pending'::character varying, 'running'::character varying, 'done'::character varying])::text[])))
+);
+
+
+--
+-- Name: facts; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public.facts (
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
+    subject character varying NOT NULL,
+    field character varying NOT NULL,
+    value jsonb,
+    country_ext jsonb DEFAULT '{}'::jsonb NOT NULL,
+    scope character varying NOT NULL,
+    tenant_id uuid,
+    source character varying NOT NULL,
+    snapshot_sha256 character varying,
+    confidence numeric(4,3) NOT NULL,
+    observed_at timestamp(6) without time zone NOT NULL,
+    recorded_at timestamp(6) without time zone NOT NULL,
+    connector_task_id uuid,
+    superseded_by_id uuid,
+    CONSTRAINT facts_scope CHECK (((((scope)::text = 'public'::text) AND (tenant_id IS NULL)) OR (((scope)::text = 'tenant'::text) AND (tenant_id IS NOT NULL))))
 );
 
 
@@ -738,11 +786,27 @@ ALTER TABLE ONLY public.ar_internal_metadata
 
 
 --
+-- Name: check_runs check_runs_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.check_runs
+    ADD CONSTRAINT check_runs_pkey PRIMARY KEY (id);
+
+
+--
 -- Name: connector_tasks connector_tasks_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
 ALTER TABLE ONLY public.connector_tasks
     ADD CONSTRAINT connector_tasks_pkey PRIMARY KEY (id);
+
+
+--
+-- Name: facts facts_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.facts
+    ADD CONSTRAINT facts_pkey PRIMARY KEY (id);
 
 
 --
@@ -920,6 +984,20 @@ CREATE UNIQUE INDEX index_api_keys_on_token_digest ON public.api_keys USING btre
 
 
 --
+-- Name: index_check_runs_on_submission_id_and_check_code; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_check_runs_on_submission_id_and_check_code ON public.check_runs USING btree (submission_id, check_code);
+
+
+--
+-- Name: index_check_runs_on_tenant_id_and_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_check_runs_on_tenant_id_and_id ON public.check_runs USING btree (tenant_id, id);
+
+
+--
 -- Name: index_connector_tasks_on_idempotency_key; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -938,6 +1016,27 @@ CREATE INDEX index_connector_tasks_on_tenant_id ON public.connector_tasks USING 
 --
 
 CREATE INDEX index_connector_tasks_pending ON public.connector_tasks USING btree (created_at) WHERE ((status)::text = 'pending'::text);
+
+
+--
+-- Name: index_connector_tasks_uncollected; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_connector_tasks_uncollected ON public.connector_tasks USING btree (completed_at) WHERE (((status)::text = 'done'::text) AND (collected_at IS NULL) AND (check_run_id IS NOT NULL));
+
+
+--
+-- Name: index_facts_on_connector_task_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_facts_on_connector_task_id ON public.facts USING btree (connector_task_id);
+
+
+--
+-- Name: index_facts_on_subject_and_field_and_observed_at; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX index_facts_on_subject_and_field_and_observed_at ON public.facts USING btree (subject, field, observed_at);
 
 
 --
@@ -1200,6 +1299,13 @@ CREATE INDEX index_submissions_on_tenant_id ON public.submissions USING btree (t
 
 
 --
+-- Name: index_submissions_on_tenant_id_and_id; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX index_submissions_on_tenant_id_and_id ON public.submissions USING btree (tenant_id, id);
+
+
+--
 -- Name: index_webhook_deliveries_due; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1240,6 +1346,14 @@ CREATE UNIQUE INDEX index_webhook_endpoints_on_tenant_id_and_id ON public.webhoo
 
 ALTER TABLE ONLY public.outbox_events
     ADD CONSTRAINT fk_rails_00e6bcedbf FOREIGN KEY (tenant_id) REFERENCES public.tenants(id);
+
+
+--
+-- Name: facts fk_rails_1d88e50804; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.facts
+    ADD CONSTRAINT fk_rails_1d88e50804 FOREIGN KEY (connector_task_id) REFERENCES public.connector_tasks(id);
 
 
 --
@@ -1299,6 +1413,14 @@ ALTER TABLE ONLY public.webhook_deliveries
 
 
 --
+-- Name: facts fk_rails_7af18899f1; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.facts
+    ADD CONSTRAINT fk_rails_7af18899f1 FOREIGN KEY (tenant_id) REFERENCES public.tenants(id);
+
+
+--
 -- Name: webhook_deliveries fk_rails_7c0bbfdb0c; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1320,6 +1442,14 @@ ALTER TABLE ONLY public.solid_queue_batch_executions
 
 ALTER TABLE ONLY public.solid_queue_ready_executions
     ADD CONSTRAINT fk_rails_81fcbd66af FOREIGN KEY (job_id) REFERENCES public.solid_queue_jobs(id) ON DELETE CASCADE;
+
+
+--
+-- Name: facts fk_rails_8bf52eccdc; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.facts
+    ADD CONSTRAINT fk_rails_8bf52eccdc FOREIGN KEY (superseded_by_id) REFERENCES public.facts(id);
 
 
 --
@@ -1347,6 +1477,14 @@ ALTER TABLE ONLY public.webhook_deliveries
 
 
 --
+-- Name: connector_tasks fk_rails_b41e7b92d4; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.connector_tasks
+    ADD CONSTRAINT fk_rails_b41e7b92d4 FOREIGN KEY (tenant_id, check_run_id) REFERENCES public.check_runs(tenant_id, id);
+
+
+--
 -- Name: idempotency_keys fk_rails_ba07281dde; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1371,10 +1509,30 @@ ALTER TABLE ONLY public.solid_queue_scheduled_executions
 
 
 --
+-- Name: check_runs fk_rails_ea8cff2bcb; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public.check_runs
+    ADD CONSTRAINT fk_rails_ea8cff2bcb FOREIGN KEY (tenant_id, submission_id) REFERENCES public.submissions(tenant_id, id);
+
+
+--
+-- Name: check_runs; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.check_runs ENABLE ROW LEVEL SECURITY;
+
+--
 -- Name: connector_tasks; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
 ALTER TABLE public.connector_tasks ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: facts; Type: ROW SECURITY; Schema: public; Owner: -
+--
+
+ALTER TABLE public.facts ENABLE ROW LEVEL SECURITY;
 
 --
 -- Name: idempotency_keys; Type: ROW SECURITY; Schema: public; Owner: -
@@ -1389,10 +1547,24 @@ ALTER TABLE public.idempotency_keys ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.outbox_events ENABLE ROW LEVEL SECURITY;
 
 --
+-- Name: facts public_or_own_tenant; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY public_or_own_tenant ON public.facts FOR SELECT TO legajo_api USING ((((scope)::text = 'public'::text) OR ((tenant_id)::text = current_setting('app.tenant_id'::text, true))));
+
+
+--
 -- Name: submissions; Type: ROW SECURITY; Schema: public; Owner: -
 --
 
 ALTER TABLE public.submissions ENABLE ROW LEVEL SECURITY;
+
+--
+-- Name: check_runs tenant_isolation; Type: POLICY; Schema: public; Owner: -
+--
+
+CREATE POLICY tenant_isolation ON public.check_runs TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+
 
 --
 -- Name: connector_tasks tenant_isolation; Type: POLICY; Schema: public; Owner: -
@@ -1455,6 +1627,7 @@ ALTER TABLE public.webhook_endpoints ENABLE ROW LEVEL SECURITY;
 SET search_path TO "$user", public;
 
 INSERT INTO "schema_migrations" (version) VALUES
+('20261214000007'),
 ('20261214000006'),
 ('20261214000005'),
 ('20261214000004'),

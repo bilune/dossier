@@ -3,7 +3,9 @@ Rails.application.routes.draw do
 
   namespace :v1, module: "api/v1", defaults: { format: :json } do
     get "_ping", to: "ping#show"
-    resources :submissions, only: %i[create show]
+    resources :submissions, only: %i[create show] do
+      post :run, on: :member
+    end
     resources :webhook_endpoints, only: :create
     post "events/:id/replay", to: "events#replay", as: :event_replay
   end
