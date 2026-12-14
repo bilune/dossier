@@ -13,7 +13,7 @@ country packs. Every external integration runs against local simulators; nothing
 |---|---|
 | `apps/web/` | Rails control plane; see `apps/web/AGENTS.md` |
 | `python/` | Data plane: connectors, source simulator, worker, LLM gateway; see `python/AGENTS.md` |
-| `contracts/` | OpenAPI document of the public API, JSON Schemas of internal payloads, shared examples |
+| `contracts/` | OpenAPI document of the public API, JSON Schemas of internal payloads, shared examples, capability catalog (`capabilities.json`) |
 | `infra/` | Postgres init scripts, evidence bucket setup, OpenTelemetry collector config |
 | `compose.yaml` | Local stack: Postgres 18, S3-compatible evidence store, collector, Grafana LGTM |
 | `docs/` | Architecture, ADRs, glossary, roadmap, runbooks; start at `docs/README.md` |

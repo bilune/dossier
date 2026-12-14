@@ -3,11 +3,16 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel, ValidationError
 
+from legajo.contracts.capability_catalog import CapabilityCatalog
 from legajo.contracts.connector_result import ConnectorResult
 from legajo.contracts.connector_task import ConnectorTask
 
 CONTRACTS = Path(__file__).parents[3] / "contracts"
-MODELS: dict[str, type[BaseModel]] = {"connector_result": ConnectorResult, "connector_task": ConnectorTask}
+MODELS: dict[str, type[BaseModel]] = {
+    "capability_catalog": CapabilityCatalog,
+    "connector_result": ConnectorResult,
+    "connector_task": ConnectorTask,
+}
 CASES = sorted((CONTRACTS / "examples").glob("*/*/*.json"))
 
 

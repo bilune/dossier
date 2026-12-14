@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://legajo.test/schemas/capability_catalog.json",
+  "title": "CapabilityCatalog",
+  "description": "What each capability answers and how to ask for it: the task shapes the planner builds.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["capabilities"],
+  "properties": {
+    "capabilities": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z_]+\\.[a-z_]+$" },
+      "additionalProperties": { "$ref": "#/$defs/Capability" }
+    }
+  },
+  "$defs": {
+    "Capability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["description", "subject_schemes", "extra_schemes", "fields", "routing"],
+      "properties": {
+        "description": { "type": "string", "minLength": 1 },
+        "subject_schemes": {
+          "description": "Schemes the first identifier may use; the facts are about it.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "extra_schemes": {
+          "description": "Schemes of optional further identifiers that refine the query.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "fields": {
+          "description": "Fact fields an ok result may carry.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string" }
+        },
+        "routing": {
+          "description": "first: the first connector that answers; all: every connector must answer.",
+          "enum": ["first", "all"]
+        }
+      }
+    }
+  }
+}
