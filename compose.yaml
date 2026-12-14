@@ -1,0 +1,63 @@
+name: legajo
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: legajo
+      POSTGRES_PASSWORD: legajo
+      POSTGRES_DB: legajo
+    ports:
+      - "${PGPORT:-5433}:5432"
+    volumes:
+      - db-data:/var/lib/postgresql
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "legajo"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  s3:
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_ACCESS_KEY: legajo
+      RUSTFS_SECRET_KEY: legajo-dev-only
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - s3-data:/data
+
+  s3-setup:
+    image: amazon/aws-cli:2.43.7
+    depends_on:
+      - s3
+    environment:
+      AWS_ACCESS_KEY_ID: legajo
+      AWS_SECRET_ACCESS_KEY: legajo-dev-only
+      AWS_DEFAULT_REGION: us-east-1
+    volumes:
+      - ./infra/s3/setup.sh:/setup.sh:ro
+    entrypoint: ["/bin/sh", "/setup.sh"]
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./infra/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    depends_on:
+      - lgtm
+
+  lgtm:
+    image: grafana/otel-lgtm:0.43.0
+    ports:
+      - "3001:3000"
+
+volumes:
+  db-data:
+  s3-data:
