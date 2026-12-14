@@ -11,7 +11,8 @@ One command that shows the system working end to end against the simulator, on i
 `make demo` SHALL start the services it needs on a fresh demo database and run four cases through
 the public API against the source simulator: an ARCA constancia outage that recovers, a complete case
 under an auto-approve policy, a case routed to review and decided by an analyst, and a case whose
-RFI the applicant answers.
+RFI the applicant answers. Runs SHALL pin the synthetic dataset's date as their reference date, so
+the cases end the same way on any day.
 
 #### Scenario: Fresh stack
 

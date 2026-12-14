@@ -109,8 +109,9 @@ store them and return them on the submission.
 ### Requirement: Request a policy
 
 A submission MAY name a policy of its country's pack in `policy_id` when it is created; running it
-SHALL pin that policy instead of the country's default. A policy the deployed pack does not have
-SHALL answer `422` naming the `policy_id` field.
+SHALL pin that policy instead of the country's default. A policy the deployed pack does not have,
+or one that auto-approves when the tenant is not enabled for auto-approve, SHALL answer `422` naming
+the `policy_id` field; so SHALL a run whose policy left the pack after intake, planning nothing.
 
 #### Scenario: Auto-approve policy requested
 
@@ -121,3 +122,8 @@ SHALL answer `422` naming the `policy_id` field.
 
 - **WHEN** a client creates a submission with `policy_id` `pol_ar_missing`
 - **THEN** the API answers `422` with the field `policy_id`
+
+#### Scenario: Auto-approve not enabled for the tenant
+
+- **WHEN** a tenant not enabled for auto-approve requests `pol_ar_auto_approve`
+- **THEN** the API answers `422` with the field `policy_id` and code `auto_approve_not_enabled`
