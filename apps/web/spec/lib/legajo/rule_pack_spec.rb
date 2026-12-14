@@ -39,14 +39,22 @@ RSpec.describe Legajo::RulePack do
       expect(evaluate("registry_existence", connector("entity.registration" => [ "not_found" ]))).to eq(%w[warn registry_record_missing])
     end
 
-    it "warns on a bad credit situation or unpaid rejected checks, and refuses untyped values" do
+    it "warns on a bad credit situation or unpaid rejected checks" do
       bad = [ fact("credit.status", "x", country_ext: { "ar.situacion" => 3 }) ]
       unpaid = [ fact("credit.rejected_checks_unpaid", 2) ]
       expect(evaluate("credit_signal", connector("credit.debts" => [ "ok", bad ], "credit.rejected_checks" => [ "not_found" ])))
         .to eq(%w[warn credit_situation])
       expect(evaluate("credit_signal", connector("credit.debts" => [ "not_found" ], "credit.rejected_checks" => [ "ok", unpaid ])))
         .to eq(%w[warn rejected_checks_unpaid])
-      expect(evaluate("credit_signal", connector("credit.debts" => [ "not_found" ], "credit.rejected_checks" => [ "ok", [ fact("credit.rejected_checks_unpaid", nil) ] ])))
+    end
+
+    it "refuses untyped credit values even when an earlier rule would warn", :aggregate_failures do
+      bad = [ fact("credit.status", "x", country_ext: { "ar.situacion" => 3 }) ]
+      untyped = [ "ok", [ fact("credit.rejected_checks_unpaid", nil) ] ]
+      expect(evaluate("credit_signal", connector("credit.debts" => [ "not_found" ], "credit.rejected_checks" => untyped))).to eq(%w[unverified source_error])
+      expect(evaluate("credit_signal", connector("credit.debts" => [ "ok", bad ], "credit.rejected_checks" => untyped))).to eq(%w[unverified source_error])
+      expect(evaluate("credit_signal", connector("credit.debts" => [ "ok", [ fact("credit.status", "x", country_ext: { "ar.situacion" => nil }) ] ],
+                                                 "credit.rejected_checks" => [ "not_found" ])))
         .to eq(%w[unverified source_error])
     end
 
@@ -83,7 +91,11 @@ RSpec.describe Legajo::RulePack do
       expect(decide(approvable, auto_approve: false)).to have_attributes(outcome: "needs_review", blockers: [ "auto_approve_disabled" ])
     end
 
-    it "names each missing condition" do
+    it "names each missing condition", :aggregate_failures do
+      future = approvable.deep_merge("business_existence" => { "inputs" => connector("entity.tax_status" => [ "ok", [ fact("entity.status", "active", observed_at: now + 3600) ] ]) })
+      typeless = approvable.deep_merge("registry_existence" => { "inputs" => connector("entity.registration" => [ "ok", [ fact("entity.type", "SOCIEDAD ANONIMA"), fact("entity.type", nil) ] ]) })
+      expect([ future, typeless ].map { decide(it).blockers }).to eq([ [ "authoritative_evidence_missing" ], [ "entity_type_not_supported" ] ])
+
       stale = approvable.deep_merge("business_existence" => { "inputs" => connector("entity.tax_status" => [ "ok", [ fact("entity.status", "active", observed_at: now - (25 * 3600)) ] ]) })
       mirror = approvable.deep_merge("business_existence" => { "inputs" => connector("entity.tax_status" => [ "ok", [ fact("entity.status", "active", source: "ar_rns") ] ]) })
       cooperative = approvable.deep_merge("registry_existence" => { "inputs" => connector("entity.registration" => [ "ok", [ fact("entity.type", "COOPERATIVA") ] ]) })

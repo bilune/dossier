@@ -17,7 +17,8 @@ class Submission < ApplicationRecord
 
   belongs_to :tenant
   has_many :check_runs, dependent: :restrict_with_exception
-  has_many :documents, dependent: :restrict_with_exception
+  has_many :documents
+  has_many :decisions, dependent: :restrict_with_exception
 
   class IllegalTransition < StandardError; end
 
@@ -48,6 +49,9 @@ class Submission < ApplicationRecord
   end
 
   def terminal? = TERMINAL.include?(status)
+
+  # The pack version the run pinned when it started.
+  def pinned_pack = Legajo::CountryPack.for(country_code, version: pack_version)
 
   private
 

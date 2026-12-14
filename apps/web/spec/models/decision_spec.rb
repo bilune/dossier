@@ -38,6 +38,21 @@ RSpec.describe Decision do
     expect { decision.replay }.to raise_error(Decision::ReplayRefused, /inputs changed/)
   end
 
+  it "refuses to replay a record with a check recorded without inputs" do
+    decision = decide_case
+    checks = decision.checks.deep_dup.tap { it["credit_signal"]["inputs"] = nil }
+    incomplete = decision.dup.tap { it.assign_attributes(checks:, inputs_sha256: described_class.inputs_sha256(checks)) }
+
+    expect { incomplete.replay }.to raise_error(Decision::ReplayRefused, /credit_signal/)
+  end
+
+  it "records nothing new when the checks settle to the inputs already decided" do
+    decision = decide_case
+    SubmissionRun.advance!(submission)
+
+    expect(described_class.where(submission:).pluck(:id)).to eq([ decision.id ])
+  end
+
   it "cannot be changed once recorded" do
     expect { decide_case.update!(outcome: "approved") }.to raise_error(ActiveRecord::ReadOnlyRecord)
   end

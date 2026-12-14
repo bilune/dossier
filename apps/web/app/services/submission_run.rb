@@ -25,7 +25,7 @@ module SubmissionRun
   # Idempotent: calling it again with nothing new changes nothing.
   def self.advance!(submission)
     submission.with_lock do
-      rule_pack = Legajo::CountryPack.for(submission.country_code).rule_pack
+      rule_pack = submission.pinned_pack.rule_pack
       submission.check_runs.running.order(:check_code).each do |check_run|
         result = CheckEvaluator.call(check_run, rule_pack) or next
         check_run.complete!(outcome: result.evaluation.outcome, reason_code: result.evaluation.reason_code,
