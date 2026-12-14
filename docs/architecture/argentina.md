@@ -81,12 +81,12 @@ Same submission shape as other markets (`country_code: "ar"`), with Argentine id
   "external_id": "merchant-8812",
   "policy_id": "pol_ar_default",
   "business": {
-    "tax_id": "30-71234567-9",
+    "tax_id": "30-71234567-1",
     "legal_name": "Ejemplo Pagos S.R.L.",
     "entity_type": "srl",
     "jurisdiction": "caba"
   },
-  "applicant": { "dni": "28123456", "cuit_cuil": "20-28123456-3", "name": "..." },
+  "applicant": { "dni": "28123456", "cuit_cuil": "20-28123456-1", "name": "..." },
   "documents": ["doc_...estatuto", "doc_...acta_designacion", "doc_...constancia_cuit", "doc_...dni_frente", "doc_...poder"]
 }
 ```
@@ -266,7 +266,7 @@ Argentina has firma digital (Ley 25.506) and Clave Fiscal, but **no third-party 
 - **Signal 3, money trail:** a bank account whose titular CUIT equals the company CUIT (CBU/CVU titularity lookup or a micro-deposit confirmed by the applicant). Most first customers are PSPs and lenders that already run this check, so they can pass the result in. The access route to CBU/CVU titularity for a non-bank operator has not been researched.
 - **Optional signal 4, ARCA delegation:** the company, with its own Clave Fiscal, associates the operator's CUIT as a representative for a read-only service in "Administrador de Relaciones". Only someone holding the company's Clave Fiscal can do it, which makes it the closest remote-control proof available. Whether ARCA allows a usable relation of this kind for KYB is unverified; it would add friction, so it fits high-risk cases only.
 
-`control_proof` = `pass` with two independent signals, `warn` with one. Policy decides whether `warn` blocks auto-approve.
+`control_proof` = `pass` with two independent signals, `warn` with one. Auto-approve requires `pass` (§2.8); `warn` sends the case to review.
 
 ### 2.8 Decision engine
 
