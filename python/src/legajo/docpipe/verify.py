@@ -7,7 +7,6 @@ from typing import Any, cast
 from legajo.contracts.document_extraction import ExtractedField
 from legajo.docpipe import values
 
-CLAUSE_MARKS = (";", ".", ":", "\n")
 ABSENT = ExtractedField(status="absent", value=None, page=None, start=None, end=None, reason=None)
 
 
@@ -47,19 +46,11 @@ def ground(kind: values.Kind, answer: Any, pages: list[str]) -> ExtractedField:
     stated = cast(str | int | float, value)
     if not values.supports(kind, stated, quote):
         return rejected("not_in_quote", page)
-    if kind == "power" and values.negated(clause(pages[page - 1], span)):
+    if kind == "power" and values.excluded(pages[page - 1], span[0], span[1], str(stated)):
         return rejected("not_in_quote", page)
     if kind == "cuit" and not values.valid_cuit(str(stated)):
         return rejected("invalid_check_digit", page)
     return ExtractedField(status="grounded", value=stated, page=page, start=span[0], end=span[1], reason=None)
-
-
-def clause(text: str, span: tuple[int, int]) -> str:
-    """The clause around a span: a quote clipped out of "se excluyen actos de disposición" must not
-    read as a grant."""
-    start = max(text.rfind(mark, 0, span[0]) for mark in CLAUSE_MARKS) + 1
-    ends = [i for mark in CLAUSE_MARKS if (i := text.find(mark, span[1])) != -1]
-    return text[start : min(ends, default=len(text))]
 
 
 def ground_group(kinds: dict[str, values.Kind], answers: Any, pages: list[str]) -> dict[str, ExtractedField]:
