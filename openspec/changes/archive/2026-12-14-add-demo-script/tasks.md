@@ -7,7 +7,7 @@
 
 ## 2. Demo
 
-- [x] 2.1 `legajo-demo`: fresh database, services in process groups, cleanup on exit
+- [x] 2.1 `dossier-demo`: fresh database, services in process groups, cleanup on exit
 - [x] 2.2 Four narrated cases with statuses, checks and expected results
 - [x] 2.3 Reports, console and trace links in the summary; `make demo` target
 

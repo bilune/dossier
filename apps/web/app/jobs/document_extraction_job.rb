@@ -20,8 +20,8 @@ class DocumentExtractionJob < ApplicationJob
   def extract_next
     claimed = claim or return false
     submission = claimed.submission
-    attributes = { "legajo.submission_id" => submission.public_id, "legajo.document_type" => claimed.document_type }
-    Legajo::Tracing.in_span_from(submission.trace_context, "document.extract", attributes) do
+    attributes = { "dossier.submission_id" => submission.public_id, "dossier.document_type" => claimed.document_type }
+    Dossier::Tracing.in_span_from(submission.trace_context, "document.extract", attributes) do
       answer = DocpipeClient.call(claimed, as_of: submission.reference_date) if claimed.attempts <= MAX_ATTEMPTS
       apply(claimed, answer)
     end

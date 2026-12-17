@@ -27,5 +27,5 @@ read.
 
 ## Impact
 
-`python/src/legajo/docpipe`, `contracts/schemas/document_extraction.json` (two finding codes) and
+`python/src/dossier/docpipe`, `contracts/schemas/document_extraction.json` (two finding codes) and
 its generated model.

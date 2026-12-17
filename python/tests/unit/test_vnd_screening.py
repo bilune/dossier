@@ -6,11 +6,11 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from legajo.connector_sdk import contract_suite
-from legajo.connector_sdk.contract import Fact, Outcome, Request, Result
-from legajo.connector_sdk.contract_suite import Inject
-from legajo.connector_sdk.memory_sink import MemorySink
-from legajo.connectors.vnd_screening.connector import ADVERSE_MEDIA, PEP, VendorScreening
+from dossier.connector_sdk import contract_suite
+from dossier.connector_sdk.contract import Fact, Outcome, Request, Result
+from dossier.connector_sdk.contract_suite import Inject
+from dossier.connector_sdk.memory_sink import MemorySink
+from dossier.connectors.vnd_screening.connector import ADVERSE_MEDIA, PEP, VendorScreening
 
 
 def ask(vendor: VendorScreening, capability: str, *identifiers: tuple[str, str]) -> Result:
@@ -58,7 +58,7 @@ def test_a_seeded_pep_matches_with_category_and_score(vendor: VendorScreening) -
 def test_a_near_miss_under_the_threshold_is_no_hit(vendor: VendorScreening, sim: TestClient) -> None:
     body = {"name": "Carla Ferreyra", "datasets": ["pep"]}
     response = httpx.Client.post(
-        sim, "/vendor/v2/search", json=body, headers={"X-Api-Key": "legajo-dev-only"}
+        sim, "/vendor/v2/search", json=body, headers={"X-Api-Key": "dossier-dev-only"}
     )
     scores = [float(c["score"]) for c in cast("list[dict[str, float]]", response.json()["candidates"])]
     assert scores

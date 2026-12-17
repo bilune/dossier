@@ -11,7 +11,7 @@ a node.
 
 ## Isolation
 
-Every action already runs in `Legajo::TenantScope.within` as `legajo_api`, where row-level security
+Every action already runs in `Dossier::TenantScope.within` as `dossier_api`, where row-level security
 returns public rows and the tenant's own. The endpoints also filter with `visible_to(tenant_id)`, so
 the same code is right outside the scope. Nodes are keys only and readable by the role; what is known
 about them is in scoped tables. No projection tables: profiles and graphs are composed at read time

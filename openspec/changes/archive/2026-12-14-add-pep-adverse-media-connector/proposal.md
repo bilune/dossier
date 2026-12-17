@@ -32,5 +32,5 @@ People are not screened for PEP status or adverse media.
 
 ## Impact
 
-`python/src/legajo/connectors/vnd_screening`, `python/src/legajo/sim/vendor.py`, settings,
+`python/src/dossier/connectors/vnd_screening`, `python/src/dossier/sim/vendor.py`, settings,
 `contracts/capabilities.json`, the worker registry.

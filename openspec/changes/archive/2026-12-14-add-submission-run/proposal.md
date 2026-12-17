@@ -17,7 +17,7 @@ A submission never leaves pending: nothing dispatches connector work or evaluate
 - One trace per run: the request's span context travels in `connector_tasks.trace_context` to the
   Python worker and to the collector.
 - `contracts/schemas/connector_task.json` and `connector_result.json` (ADR 0012) with generated
-  Pydantic models in `python/src/legajo/contracts/`, `make contracts` and a `make contracts-check`
+  Pydantic models in `python/src/dossier/contracts/`, `make contracts` and a `make contracts-check`
   gate in `make check-fast`, and shared valid and invalid examples tested on both sides. Rails
   validates task payloads before writing and results before trusting them; the worker parses tasks
   and writes results through the generated models. Settles the schema item carried over to #6.
@@ -40,6 +40,6 @@ a checks endpoint.
 
 ## Impact
 
-`apps/web` (migration, models, run endpoint, collector job), `python/src/legajo/workers`,
-`python/src/legajo/contracts`, `contracts/schemas`, `contracts/examples`, `contracts/openapi/v1.yaml`,
+`apps/web` (migration, models, run endpoint, collector job), `python/src/dossier/workers`,
+`python/src/dossier/contracts`, `contracts/schemas`, `contracts/examples`, `contracts/openapi/v1.yaml`,
 `Makefile`.

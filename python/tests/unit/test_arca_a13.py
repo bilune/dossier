@@ -5,11 +5,11 @@ import pytest
 from fastapi.testclient import TestClient
 from lxml import etree
 
-from legajo.connector_sdk import contract_suite
-from legajo.connector_sdk.contract import Outcome, Request
-from legajo.connector_sdk.contract_suite import Inject
-from legajo.connector_sdk.memory_sink import MemorySink
-from legajo.connectors.ar_arca_a13.connector import IDENTITY, TAX_IDS, ArcaPadronA13, _identity, _tax_ids
+from dossier.connector_sdk import contract_suite
+from dossier.connector_sdk.contract import Outcome, Request
+from dossier.connector_sdk.contract_suite import Inject
+from dossier.connector_sdk.memory_sink import MemorySink
+from dossier.connectors.ar_arca_a13.connector import IDENTITY, TAX_IDS, ArcaPadronA13, _identity, _tax_ids
 
 
 def ask(

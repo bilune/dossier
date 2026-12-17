@@ -16,7 +16,7 @@ module EntityResolver
     case scheme
     when "ar.dni" then "ar.dni:#{value.to_i}" if value.match?(DNI)
     when "ar.cuil", "ar.cuit"
-      return unless Legajo::Cuit.error(value).nil?
+      return unless Dossier::Cuit.error(value).nil?
       return (scheme == "ar.cuit" ? "ar.cuit:#{value}" : nil) unless PERSON_CUIT_PREFIXES.include?(value[0, 2])
 
       embedded = value[2, 8].to_i.to_s
@@ -68,8 +68,8 @@ module EntityResolver
   def self.propose!(fact, entity, kind)
     name = text(fact.value["name"]).presence or return
     related = Relationship.visible_to(fact.tenant_id).where(entity:, holder_type: "person").where.not(name: nil)
-    scores = related.group_by(&:holder_id).transform_values { |rows| rows.map { Legajo::Names.score(name, it.name) }.max }
-    scores.select { |_, score| score >= Legajo::Names::CONTAINED }.each do |person_id, score|
+    scores = related.group_by(&:holder_id).transform_values { |rows| rows.map { Dossier::Names.score(name, it.name) }.max }
+    scores.select { |_, score| score >= Dossier::Names::CONTAINED }.each do |person_id, score|
       ResolutionProposal.create!(kind:, entity:, person_id:, name:, score:, fact:, scope: fact.scope, tenant_id: fact.tenant_id)
     end
   end

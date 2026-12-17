@@ -1,6 +1,6 @@
 ## Decision
 
-`legajo.workers.mirrors.refresh_due` refreshes the sources whose current load is missing or older
+`dossier.workers.mirrors.refresh_due` refreshes the sources whose current load is missing or older
 than `REFRESH_EVERY[source]`, defined as a quarter of each connector's `MAX_AGE` (12 hours for
 apócrifos and the sanctions lists, 42 hours for RNS and IGJ), so three failed cycles still leave the
 mirror fresh. The worker runs it on its own thread and connection every five minutes, next to the

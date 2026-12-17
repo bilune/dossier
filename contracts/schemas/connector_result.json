@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://legajo.test/schemas/connector_result.json",
+  "$id": "https://dossier.test/schemas/connector_result.json",
   "title": "ConnectorResult",
   "description": "What a connector worker writes to connector_tasks.result; the outcome is its own column.",
   "type": "object",

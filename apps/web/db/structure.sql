@@ -2287,14 +2287,14 @@ ALTER TABLE ONLY public.documents
 -- Name: connector_tasks api_inserts_pending_only; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY api_inserts_pending_only ON public.connector_tasks AS RESTRICTIVE FOR INSERT TO legajo_api WITH CHECK ((((status)::text = 'pending'::text) AND (attempts = 0) AND (outcome IS NULL) AND (result IS NULL) AND (connector IS NULL) AND (claimed_at IS NULL) AND (completed_at IS NULL) AND (collected_at IS NULL)));
+CREATE POLICY api_inserts_pending_only ON public.connector_tasks AS RESTRICTIVE FOR INSERT TO dossier_api WITH CHECK ((((status)::text = 'pending'::text) AND (attempts = 0) AND (outcome IS NULL) AND (result IS NULL) AND (connector IS NULL) AND (claimed_at IS NULL) AND (completed_at IS NULL) AND (collected_at IS NULL)));
 
 
 --
 -- Name: documents api_inserts_pending_only; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY api_inserts_pending_only ON public.documents AS RESTRICTIVE FOR INSERT TO legajo_api WITH CHECK ((((status)::text = 'pending'::text) AND (attempts = 0) AND (next_attempt_at IS NULL) AND (validation IS NULL) AND (extraction IS NULL) AND (settled_at IS NULL)));
+CREATE POLICY api_inserts_pending_only ON public.documents AS RESTRICTIVE FOR INSERT TO dossier_api WITH CHECK ((((status)::text = 'pending'::text) AND (attempts = 0) AND (next_attempt_at IS NULL) AND (validation IS NULL) AND (extraction IS NULL) AND (settled_at IS NULL)));
 
 
 --
@@ -2349,28 +2349,28 @@ ALTER TABLE public.outbox_events ENABLE ROW LEVEL SECURITY;
 -- Name: facts public_or_own_tenant; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY public_or_own_tenant ON public.facts FOR SELECT TO legajo_api USING ((((scope)::text = 'public'::text) OR ((tenant_id)::text = current_setting('app.tenant_id'::text, true))));
+CREATE POLICY public_or_own_tenant ON public.facts FOR SELECT TO dossier_api USING ((((scope)::text = 'public'::text) OR ((tenant_id)::text = current_setting('app.tenant_id'::text, true))));
 
 
 --
 -- Name: identifiers public_or_own_tenant; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY public_or_own_tenant ON public.identifiers FOR SELECT TO legajo_api USING ((((scope)::text = 'public'::text) OR ((tenant_id)::text = current_setting('app.tenant_id'::text, true))));
+CREATE POLICY public_or_own_tenant ON public.identifiers FOR SELECT TO dossier_api USING ((((scope)::text = 'public'::text) OR ((tenant_id)::text = current_setting('app.tenant_id'::text, true))));
 
 
 --
 -- Name: relationships public_or_own_tenant; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY public_or_own_tenant ON public.relationships FOR SELECT TO legajo_api USING ((((scope)::text = 'public'::text) OR ((tenant_id)::text = current_setting('app.tenant_id'::text, true))));
+CREATE POLICY public_or_own_tenant ON public.relationships FOR SELECT TO dossier_api USING ((((scope)::text = 'public'::text) OR ((tenant_id)::text = current_setting('app.tenant_id'::text, true))));
 
 
 --
 -- Name: resolution_proposals public_or_own_tenant; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY public_or_own_tenant ON public.resolution_proposals FOR SELECT TO legajo_api USING ((((scope)::text = 'public'::text) OR ((tenant_id)::text = current_setting('app.tenant_id'::text, true))));
+CREATE POLICY public_or_own_tenant ON public.resolution_proposals FOR SELECT TO dossier_api USING ((((scope)::text = 'public'::text) OR ((tenant_id)::text = current_setting('app.tenant_id'::text, true))));
 
 
 --
@@ -2407,77 +2407,77 @@ ALTER TABLE public.submissions ENABLE ROW LEVEL SECURITY;
 -- Name: check_runs tenant_isolation; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY tenant_isolation ON public.check_runs TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+CREATE POLICY tenant_isolation ON public.check_runs TO dossier_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
 
 
 --
 -- Name: connector_tasks tenant_isolation; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY tenant_isolation ON public.connector_tasks TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+CREATE POLICY tenant_isolation ON public.connector_tasks TO dossier_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
 
 
 --
 -- Name: decisions tenant_isolation; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY tenant_isolation ON public.decisions TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+CREATE POLICY tenant_isolation ON public.decisions TO dossier_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
 
 
 --
 -- Name: documents tenant_isolation; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY tenant_isolation ON public.documents TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+CREATE POLICY tenant_isolation ON public.documents TO dossier_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
 
 
 --
 -- Name: idempotency_keys tenant_isolation; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY tenant_isolation ON public.idempotency_keys TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+CREATE POLICY tenant_isolation ON public.idempotency_keys TO dossier_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
 
 
 --
 -- Name: outbox_events tenant_isolation; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY tenant_isolation ON public.outbox_events TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+CREATE POLICY tenant_isolation ON public.outbox_events TO dossier_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
 
 
 --
 -- Name: reviews tenant_isolation; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY tenant_isolation ON public.reviews TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+CREATE POLICY tenant_isolation ON public.reviews TO dossier_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
 
 
 --
 -- Name: rfis tenant_isolation; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY tenant_isolation ON public.rfis TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+CREATE POLICY tenant_isolation ON public.rfis TO dossier_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
 
 
 --
 -- Name: submissions tenant_isolation; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY tenant_isolation ON public.submissions TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+CREATE POLICY tenant_isolation ON public.submissions TO dossier_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
 
 
 --
 -- Name: webhook_deliveries tenant_isolation; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY tenant_isolation ON public.webhook_deliveries TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+CREATE POLICY tenant_isolation ON public.webhook_deliveries TO dossier_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
 
 
 --
 -- Name: webhook_endpoints tenant_isolation; Type: POLICY; Schema: public; Owner: -
 --
 
-CREATE POLICY tenant_isolation ON public.webhook_endpoints TO legajo_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
+CREATE POLICY tenant_isolation ON public.webhook_endpoints TO dossier_api USING (((tenant_id)::text = current_setting('app.tenant_id'::text, true))) WITH CHECK (((tenant_id)::text = current_setting('app.tenant_id'::text, true)));
 
 
 --

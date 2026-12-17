@@ -9,7 +9,7 @@ against.
 
 ## What Changes
 
-- A `legajo.synth` package and `make synth`, writing `fixtures/synthetic/`: one PDF per document,
+- A `dossier.synth` package and `make synth`, writing `fixtures/synthetic/`: one PDF per document,
   one JSON label per document, and `manifest.json` with the SHA-256 of every file and the scenarios.
 - Documents: constancia de inscripción, estatuto, acta de designación de autoridades, registro de
   acciones, poder and DNI front (with a PDF417 barcode carrying the label values), plus one
@@ -31,5 +31,5 @@ against.
 
 ## Impact
 
-`python/src/legajo/synth`, `fixtures/synthetic`, `Makefile`, Python dependencies (fpdf2, pypdf,
+`python/src/dossier/synth`, `fixtures/synthetic`, `Makefile`, Python dependencies (fpdf2, pypdf,
 zxing-cpp, Pillow, PyYAML), import-linter contracts.

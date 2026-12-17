@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
   <head>
-    <title><%= [content_for(:title), "legajo review"].compact.join(" · ") %></title>
+    <title><%= [content_for(:title), "dossier review"].compact.join(" · ") %></title>
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <%= csrf_meta_tags %>
     <%= csp_meta_tag %>
@@ -10,7 +10,7 @@
   </head>
   <body class="console">
     <header class="topbar">
-      <%= link_to "legajo review", console_root_path, class: "brand" %>
+      <%= link_to "dossier review", console_root_path, class: "brand" %>
       <% if current_reviewer_signed_in? %>
         <nav class="topbar-nav">
           <span class="muted">Signed in as <strong><%= current_reviewer %></strong></span>

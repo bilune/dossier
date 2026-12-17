@@ -4,7 +4,7 @@
 
 `SubmissionRun.start!` stores the carrier of its `verification.run` span in
 `submissions.trace_context`. Work done later for the case runs in a span of that trace through
-`Legajo::Tracing.in_span_from`, which links the span that was current (a job's or a request's), so
+`Dossier::Tracing.in_span_from`, which links the span that was current (a job's or a request's), so
 the case's trace and the job's or request's own trace lead to each other:
 
 - `document.extract` wraps the pipeline call and what its answer starts;
@@ -17,8 +17,8 @@ LLM calls go through `TracedProvider`, whose span names the task, prompt version
 
 ## Metrics
 
-The worker reports `legajo.connector.tasks` (counter by connector, capability, outcome, cached) and
-`legajo.connector.duration` (histogram), the RED signals per connector. `HealthGauges` reads breaker
+The worker reports `dossier.connector.tasks` (counter by connector, capability, outcome, cached) and
+`dossier.connector.duration` (histogram), the RED signals per connector. `HealthGauges` reads breaker
 state and pending tasks from the database when the metric reader collects, on its own connection,
 so every worker reports the shared state. The pipeline's request duration comes from FastAPI.
 Tempo's span metrics give rates and latencies of the web app's spans without a Ruby metrics SDK.
@@ -33,6 +33,6 @@ step rates and latencies, pipeline latency, recent submission traces).
 ## Redaction
 
 The web app instruments everything (`use_all`), so specs record what production would export.
-Spans leave the process only through `Legajo::RedactingSpanExporter`, which masks identifiers with
-`Legajo::Redactor` and replaces query strings, which can carry names, with `****`. Python spans carry
+Spans leave the process only through `Dossier::RedactingSpanExporter`, which masks identifiers with
+`Dossier::Redactor` and replaces query strings, which can carry names, with `****`. Python spans carry
 no identifiers by construction. The collector masks identifiers again.

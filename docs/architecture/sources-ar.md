@@ -1,6 +1,6 @@
 # Argentina KYB data sources
 
-This is the reference source map for legajo's Argentine country pack. ADRs in `docs/adr/` and OpenSpec specs in `openspec/specs/` are authoritative where they differ from it. The prototype substitutions are recorded in ADR 0017 (`docs/adr/0017-prototype-infrastructure-substitutions.md`); in the prototype every source below is served by the local simulator.
+This is the reference source map for dossier's Argentine country pack. ADRs in `docs/adr/` and OpenSpec specs in `openspec/specs/` are authoritative where they differ from it. The prototype substitutions are recorded in ADR 0017 (`docs/adr/0017-prototype-infrastructure-substitutions.md`); in the prototype every source below is served by the local simulator.
 
 Research date: 2026-12-13. Scope: verifying a company (persona jurídica, plus persona humana with CUIT acting as a business), its legal representatives and its beneficial owners (beneficiarios finales), plus sanctions/PEP/AML screening. How these sources are used is in [argentina.md](argentina.md); terms are in the [glossary](../glossary.md).
 

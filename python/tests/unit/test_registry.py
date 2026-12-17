@@ -2,8 +2,8 @@ import dataclasses
 
 import pytest
 
-from legajo.connector_sdk.registry import Registry, RegistryError
-from legajo.connectors.system_echo import SystemEcho
+from dossier.connector_sdk.registry import Registry, RegistryError
+from dossier.connectors.system_echo import SystemEcho
 
 
 def test_finds_wildcard_country_connectors() -> None:

@@ -37,7 +37,7 @@ check: check-fast lint-ruby test-ruby test-py-integration evals ## Full local ga
 
 .PHONY: evals
 evals: ## Score extraction on the synthetic dataset against evals/thresholds.json; fails on a breach
-	$(PY) legajo-evals
+	$(PY) dossier-evals
 
 .PHONY: ci
 ci: ## Full gate on a clean tree; records the commit it passed on for make pr and make merge
@@ -86,7 +86,7 @@ down: ## Stop the local stack (data volumes are kept)
 
 .PHONY: psql
 psql: ## Open psql on the development database
-	docker compose exec db psql -U legajo -d legajo_development
+	docker compose exec db psql -U dossier -d dossier_development
 
 .PHONY: logs
 logs: ## Follow the local stack logs
@@ -94,7 +94,7 @@ logs: ## Follow the local stack logs
 
 .PHONY: db-roles
 db-roles: ## Re-apply the cluster-wide roles on an existing database volume
-	docker compose exec -T db psql -U legajo -d postgres -f /docker-entrypoint-initdb.d/02-roles.sql
+	docker compose exec -T db psql -U dossier -d postgres -f /docker-entrypoint-initdb.d/02-roles.sql
 
 ##@ Rails
 
@@ -123,9 +123,9 @@ CODEGEN = datamodel-codegen --input ../contracts/schemas --input-file-type jsons
 
 .PHONY: contracts
 contracts: ## Regenerate the Python models from contracts/schemas
-	$(PY) $(CODEGEN) --output src/legajo/contracts
-	$(PY) ruff format --quiet src/legajo/contracts
-	$(PY) ruff check --quiet --fix src/legajo/contracts
+	$(PY) $(CODEGEN) --output src/dossier/contracts
+	$(PY) ruff format --quiet src/dossier/contracts
+	$(PY) ruff check --quiet --fix src/dossier/contracts
 
 .PHONY: contracts-check
 contracts-check: ## Fail when the generated Python models differ from contracts/schemas
@@ -133,13 +133,13 @@ contracts-check: ## Fail when the generated Python models differ from contracts/
 	$(PY) $(CODEGEN) --output ../tmp/contracts
 	$(PY) ruff format --quiet --no-cache --config pyproject.toml ../tmp/contracts
 	$(PY) ruff check --quiet --no-cache --config pyproject.toml --fix ../tmp/contracts
-	diff -ru --exclude=__pycache__ python/src/legajo/contracts tmp/contracts || \
-	  { echo "python/src/legajo/contracts is stale: run make contracts and commit the result"; exit 1; }
+	diff -ru --exclude=__pycache__ python/src/dossier/contracts tmp/contracts || \
+	  { echo "python/src/dossier/contracts is stale: run make contracts and commit the result"; exit 1; }
 
 ##@ Python
 
 PY = cd python && uv run --quiet --locked
-ARCA_DEV = LEGAJO_ARCA_CREDENTIALS_DIR=$(CURDIR)/.local/arca
+ARCA_DEV = DOSSIER_ARCA_CREDENTIALS_DIR=$(CURDIR)/.local/arca
 
 .PHONY: lint-py
 lint-py: ## Ruff, pyright and import-linter for python/
@@ -158,28 +158,28 @@ test-py-integration: ## Python tests against the local stack (needs make up and 
 
 .PHONY: sim
 sim: ## Run the source simulator on :8090 (creates the development ARCA certificate)
-	$(PY) env $(ARCA_DEV) python -m legajo.connectors.ar_arca
-	$(PY) env $(ARCA_DEV) legajo-sim
+	$(PY) env $(ARCA_DEV) python -m dossier.connectors.ar_arca
+	$(PY) env $(ARCA_DEV) dossier-sim
 
 .PHONY: worker
 worker: ## Run the connector worker against the local stack and the simulator
-	$(DOTENV) $(PY) env $(ARCA_DEV) legajo-worker
+	$(DOTENV) $(PY) env $(ARCA_DEV) dossier-worker
 
 .PHONY: mirrors
 mirrors: ## Refresh the bulk-source mirrors from the simulator (SOURCES="..." for some of them)
-	$(DOTENV) $(PY) env $(ARCA_DEV) legajo-mirrors $(SOURCES)
+	$(DOTENV) $(PY) env $(ARCA_DEV) dossier-mirrors $(SOURCES)
 
 .PHONY: docpipe
 docpipe: ## Run the document pipeline service on :8091
-	$(PY) legajo-docpipe
+	$(PY) dossier-docpipe
 
 .PHONY: demo
 demo: ## Run four narrated cases end to end against the simulator (needs make up)
-	$(DOTENV) $(PY) legajo-demo
+	$(DOTENV) $(PY) dossier-demo
 
 .PHONY: synth
 synth: ## Regenerate the synthetic documents, labels and scenarios in fixtures/synthetic
-	$(PY) legajo-synth
+	$(PY) dossier-synth
 
 ##@ Decisions
 

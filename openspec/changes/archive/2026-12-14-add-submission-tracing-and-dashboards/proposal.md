@@ -32,5 +32,5 @@ dashboards for source health.
 
 ## Impact
 
-`apps/web` (migration, tracing, extraction job, review, initializer), `python/src/legajo` (telemetry,
+`apps/web` (migration, tracing, extraction job, review, initializer), `python/src/dossier` (telemetry,
 docpipe, worker, LLM tracing), `infra/grafana`, `compose.yaml`.

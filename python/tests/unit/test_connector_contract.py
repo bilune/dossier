@@ -3,10 +3,10 @@ from collections.abc import Callable
 import pytest
 from fastapi.testclient import TestClient
 
-from legajo.connector_sdk import contract_suite
-from legajo.connector_sdk.contract import Connector, Outcome
-from legajo.connectors.ar_arca_ci.connector import ArcaConstancia
-from legajo.connectors.system_echo import SystemEcho
+from dossier.connector_sdk import contract_suite
+from dossier.connector_sdk.contract import Connector, Outcome
+from dossier.connectors.ar_arca_ci.connector import ArcaConstancia
+from dossier.connectors.system_echo import SystemEcho
 
 
 def test_system_echo_passes_the_contract_suite() -> None:

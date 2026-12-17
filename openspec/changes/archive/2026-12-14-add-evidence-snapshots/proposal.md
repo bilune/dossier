@@ -30,6 +30,6 @@ bucket's default.
 
 ## Impact
 
-`python/src/legajo/connector_sdk`, `python/src/legajo/workers`, `python/src/legajo/common/settings.py`,
+`python/src/dossier/connector_sdk`, `python/src/dossier/workers`, `python/src/dossier/common/settings.py`,
 `contracts/schemas/connector_result.json`, `contracts/examples`, `apps/web` (migration, collector,
 `SourceSnapshot`).

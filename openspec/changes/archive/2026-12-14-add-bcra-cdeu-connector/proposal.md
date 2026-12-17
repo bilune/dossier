@@ -32,5 +32,5 @@ Credit situation is not available to checks.
 
 ## Impact
 
-`python/src/legajo/connectors/ar_bcra_cdeu`, the simulator, the worker registry,
+`python/src/dossier/connectors/ar_bcra_cdeu`, the simulator, the worker registry,
 `contracts/capabilities.json`.

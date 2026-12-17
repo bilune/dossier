@@ -3,9 +3,9 @@ import json
 import pytest
 import structlog
 
-from legajo.common import logging
-from legajo.common.cuit import is_valid
-from legajo.common.redaction import redact
+from dossier.common import logging
+from dossier.common.cuit import is_valid
+from dossier.common.redaction import redact
 
 
 @pytest.mark.parametrize(

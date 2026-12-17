@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from legajo.demo.__main__ import environment, group_alive, load_case, stop, trace_url
+from dossier.demo.__main__ import environment, group_alive, load_case, stop, trace_url
 
 
 def test_a_case_comes_from_the_manifest_and_the_document_labels() -> None:
@@ -34,15 +34,15 @@ def test_the_trace_link_opens_the_trace_in_grafana_explore() -> None:
 
 
 def test_the_demo_database_cannot_be_redirected(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PRIMARY_DATABASE_URL", "postgres://localhost/legajo_development")
-    monkeypatch.setenv("LEGAJO_LLM_MODE", "replay")
+    monkeypatch.setenv("PRIMARY_DATABASE_URL", "postgres://localhost/dossier_development")
+    monkeypatch.setenv("DOSSIER_LLM_MODE", "replay")
 
     env = environment()
 
     assert "PRIMARY_DATABASE_URL" not in env
-    assert env["DATABASE_URL"].endswith("/legajo_demo")
-    assert env["LEGAJO_LLM_MODE"] == "fake"
-    assert env["LEGAJO_REFERENCE_DATE"] == "2026-12-01"
+    assert env["DATABASE_URL"].endswith("/dossier_demo")
+    assert env["DOSSIER_LLM_MODE"] == "fake"
+    assert env["DOSSIER_REFERENCE_DATE"] == "2026-12-01"
 
 
 def test_stopping_a_service_stops_what_outlived_its_wrapper() -> None:

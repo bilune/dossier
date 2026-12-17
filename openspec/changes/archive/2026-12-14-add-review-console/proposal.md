@@ -35,4 +35,4 @@ what that person decided. The evidence behind each check is stored but cannot be
 ## Impact
 
 `apps/web` (console controllers and views, `reviews` table, API endpoint), `contracts/openapi/v1.yaml`,
-`python/src/legajo/docpipe` (page text endpoint).
+`python/src/dossier/docpipe` (page text endpoint).

@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from legajo.connector_sdk.contract import (
+from dossier.connector_sdk.contract import (
     Authority,
     EvidenceUnavailableError,
     Fact,
@@ -16,8 +16,8 @@ from legajo.connector_sdk.contract import (
     Result,
     ResultScope,
 )
-from legajo.connector_sdk.memory_sink import MemorySink
-from legajo.connector_sdk.resilience import (
+from dossier.connector_sdk.memory_sink import MemorySink
+from dossier.connector_sdk.resilience import (
     BREAKER_OPEN,
     BULKHEAD_FULL,
     LOCAL_RATE_LIMIT,
@@ -25,7 +25,7 @@ from legajo.connector_sdk.resilience import (
     Guard,
     MemoryState,
 )
-from legajo.workers.connector_worker import execute
+from dossier.workers.connector_worker import execute
 
 NOW = datetime(2026, 12, 14, 12, tzinfo=UTC)
 

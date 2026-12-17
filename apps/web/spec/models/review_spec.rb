@@ -44,7 +44,7 @@ RSpec.describe Review do
     check_run.update!(state: "running", outcome: nil, next_run_at: nil)
     record("approve")
     allow(CheckEvaluator).to receive(:call).and_return(
-      CheckEvaluator::Result.new(Legajo::RulePack::Evaluation.new("unverified", "source_unavailable"), {}, [])
+      CheckEvaluator::Result.new(Dossier::RulePack::Evaluation.new("unverified", "source_unavailable"), {}, [])
     )
     SubmissionRun.advance!(submission)
 

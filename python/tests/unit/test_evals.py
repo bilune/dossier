@@ -4,15 +4,15 @@ from typing import Any
 
 import pytest
 
-from legajo.common.settings import Settings
-from legajo.docpipe.fake_models import RESPONDERS
-from legajo.docpipe.fake_models import extract as read_fields
-from legajo.evals import run
-from legajo.evals.run import Breach, UnscoredDocument, breaches, evaluate, load_thresholds, table
-from legajo.evals.score import FieldScore, Scores, matches
-from legajo.llm.fake import FakeProvider
-from legajo.llm.provider import Prompt
-from legajo.llm.replay import RecordingProvider, ReplayProvider
+from dossier.common.settings import Settings
+from dossier.docpipe.fake_models import RESPONDERS
+from dossier.docpipe.fake_models import extract as read_fields
+from dossier.evals import run
+from dossier.evals.run import Breach, UnscoredDocument, breaches, evaluate, load_thresholds, table
+from dossier.evals.score import FieldScore, Scores, matches
+from dossier.llm.fake import FakeProvider
+from dossier.llm.provider import Prompt
+from dossier.llm.replay import RecordingProvider, ReplayProvider
 
 SYNTHETIC = Path(__file__).parents[3] / "fixtures" / "synthetic"
 THRESHOLDS = {"default": {"min_accuracy": 0.98, "max_omission_rate": 0.02}, "fields": {}}

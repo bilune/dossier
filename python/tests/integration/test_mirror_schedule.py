@@ -6,15 +6,15 @@ import httpx
 import psycopg
 import pytest
 
-from legajo.common.settings import database_url_from_pg_env
-from legajo.connector_sdk.contract import RawSink
-from legajo.connector_sdk.memory_sink import MemorySink
-from legajo.connector_sdk.mirror import Download, Feed, Record
-from legajo.connectors.ar_rns.feed import SOURCE as RNS
-from legajo.workers.mirrors import REFRESH_EVERY, build_feeds, refresh_due
+from dossier.common.settings import database_url_from_pg_env
+from dossier.connector_sdk.contract import RawSink
+from dossier.connector_sdk.memory_sink import MemorySink
+from dossier.connector_sdk.mirror import Download, Feed, Record
+from dossier.connectors.ar_rns.feed import SOURCE as RNS
+from dossier.workers.mirrors import REFRESH_EVERY, build_feeds, refresh_due
 
 pytestmark = pytest.mark.integration
-TEST_DATABASE = database_url_from_pg_env("legajo_test")
+TEST_DATABASE = database_url_from_pg_env("dossier_test")
 
 
 class CountingFeed:

@@ -32,7 +32,7 @@ class CreateDecisions < ActiveRecord::Migration[8.1]
         end
         execute <<~SQL
           ALTER TABLE decisions ENABLE ROW LEVEL SECURITY;
-          CREATE POLICY tenant_isolation ON decisions TO legajo_api
+          CREATE POLICY tenant_isolation ON decisions TO dossier_api
             USING (tenant_id::text = current_setting('app.tenant_id', true))
             WITH CHECK (tenant_id::text = current_setting('app.tenant_id', true));
         SQL

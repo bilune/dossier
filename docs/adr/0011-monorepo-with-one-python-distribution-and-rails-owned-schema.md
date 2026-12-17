@@ -23,7 +23,7 @@ one maintainer working with coding agents.
 ## Decision outcome
 
 Chosen option: monorepo with `apps/web` (Rails 8.1 on Ruby 4.0) and `python/` (one uv project, package
-`legajo`). Contracts and country packs sit at the root because both sides read them. One Python lockfile
+`dossier`). Contracts and country packs sit at the root because both sides read them. One Python lockfile
 and one test run keep agent loops short; package boundaries are enforced by import-linter contracts
 instead of packaging. Rails migrations are the only writer of the database schema, dumped to
 `db/structure.sql` (not `schema.rb`) so row-level security policies and extensions survive; the

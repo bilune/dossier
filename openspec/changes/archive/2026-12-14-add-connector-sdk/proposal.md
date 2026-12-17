@@ -7,7 +7,7 @@ contract, simulator or worker yet, so no connector can be built or tested.
 
 ## What Changes
 
-- A `legajo` Python package under `python/` (uv, ruff, pyright strict, import-linter, pytest).
+- A `dossier` Python package under `python/` (uv, ruff, pyright strict, import-linter, pytest).
 - The connector contract from the reference architecture (manifest, request, result, facts with
   snapshot provenance), a registry, and a contract suite every connector runs.
 - Two connectors: `system_echo` and `ar_arca_ci` (ARCA constancia de inscripción through WSAA, with a

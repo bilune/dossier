@@ -10,7 +10,7 @@ superseded-by: null
 
 ## Context and problem
 
-legajo stores cases, append-only facts, an ownership/officer graph, projections for queries, name
+dossier stores cases, append-only facts, an ownership/officer graph, projections for queries, name
 search, a job queue and source mirrors. Each could have a specialised store (graph DB, search
 cluster, event bus), at the cost of more systems to secure, sync and back up.
 

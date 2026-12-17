@@ -36,7 +36,7 @@ class Submission < ApplicationRecord
   validate :tax_id_valid
   validate :policy_known, on: :create
 
-  normalizes :tax_id, with: ->(value) { Legajo::Cuit.normalize(value) }
+  normalizes :tax_id, with: ->(value) { Dossier::Cuit.normalize(value) }
 
   after_create { OutboxEvent.record!(self, "submission.created") }
 
@@ -59,7 +59,7 @@ class Submission < ApplicationRecord
 
   def terminal? = TERMINAL.include?(status)
 
-  def pinned_pack = Legajo::CountryPack.for(country_code, version: pack_version)
+  def pinned_pack = Dossier::CountryPack.for(country_code, version: pack_version)
 
   private
 
@@ -69,9 +69,9 @@ class Submission < ApplicationRecord
   def policy_known
     return if policy_id.nil? || errors.include?(:country_code)
 
-    policy = Legajo::CountryPack.for(country_code).policy(policy_id)
+    policy = Dossier::CountryPack.for(country_code).policy(policy_id)
     errors.add(:policy_id, :auto_approve_not_enabled) if policy.auto_approve && !tenant&.auto_approve_enabled
-  rescue Legajo::CountryPack::UnknownPolicy
+  rescue Dossier::CountryPack::UnknownPolicy
     errors.add(:policy_id, :unknown_policy)
   end
 
@@ -107,7 +107,7 @@ class Submission < ApplicationRecord
   def tax_id_valid
     return errors.add(:tax_id, :required) if tax_id.blank?
 
-    error = Legajo::Cuit.error(tax_id)
+    error = Dossier::Cuit.error(tax_id)
     errors.add(:tax_id, error) if error
   end
 end

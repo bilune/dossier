@@ -8,16 +8,16 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from legajo.connector_sdk import contract_suite
-from legajo.connector_sdk.contract import Fact, Outcome, RawSink, Request, Result
-from legajo.connector_sdk.memory_sink import MemorySink
-from legajo.connectors.ar_arca.credentials import Credentials
-from legajo.connectors.ar_arca.soap import SoapError
-from legajo.connectors.ar_arca.wsaa import WsaaClient
-from legajo.connectors.ar_arca_ci.connector import ArcaConstancia
-from legajo.connectors.system_echo import SystemEcho
-from legajo.sim.app import create_app
-from legajo.sim.wsaa import fingerprint
+from dossier.connector_sdk import contract_suite
+from dossier.connector_sdk.contract import Fact, Outcome, RawSink, Request, Result
+from dossier.connector_sdk.memory_sink import MemorySink
+from dossier.connectors.ar_arca.credentials import Credentials
+from dossier.connectors.ar_arca.soap import SoapError
+from dossier.connectors.ar_arca.wsaa import WsaaClient
+from dossier.connectors.ar_arca_ci.connector import ArcaConstancia
+from dossier.connectors.system_echo import SystemEcho
+from dossier.sim.app import create_app
+from dossier.sim.wsaa import fingerprint
 
 TICKET = (
     "&lt;loginTicketResponse&gt;&lt;header&gt;&lt;expirationTime&gt;2099-01-01T00:00:00+00:00"

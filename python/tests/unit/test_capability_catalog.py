@@ -4,12 +4,12 @@ from pathlib import Path
 import httpx
 import pytest
 
-from legajo.common.catalog import CatalogError, require_catalogued
-from legajo.common.settings import settings
-from legajo.connector_sdk.contract import Connector
-from legajo.connectors.ar_arca.credentials import generate_development
-from legajo.contracts.capability_catalog import CapabilityCatalog
-from legajo.workers.__main__ import build_registry
+from dossier.common.catalog import CatalogError, require_catalogued
+from dossier.common.settings import settings
+from dossier.connector_sdk.contract import Connector
+from dossier.connectors.ar_arca.credentials import generate_development
+from dossier.contracts.capability_catalog import CapabilityCatalog
+from dossier.workers.__main__ import build_registry
 
 CATALOG = CapabilityCatalog.model_validate_json(
     (Path(__file__).parents[3] / "contracts" / "capabilities.json").read_text()

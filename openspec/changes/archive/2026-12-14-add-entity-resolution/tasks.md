@@ -7,7 +7,7 @@
 
 ## 2. Resolution
 
-- [x] 2.1 `Legajo::Names`; node resolution on identifiers; relationships from officer, owner, attorney and role facts
+- [x] 2.1 `Dossier::Names`; node resolution on identifiers; relationships from officer, owner, attorney and role facts
 - [x] 2.2 Proposals for name-only parties
 - [x] 2.3 `EntityProfile` with per-source values and conflicts
 

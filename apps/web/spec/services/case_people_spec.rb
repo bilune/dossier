@@ -1,7 +1,7 @@
 require "rails_helper"
 
 RSpec.describe CasePeople do
-  let(:pack) { Legajo::CountryPack.for("ar") }
+  let(:pack) { Dossier::CountryPack.for("ar") }
   let(:submission) { create(:submission, reference_date: Date.new(2026, 12, 1), policy_id: "pol_ar_default") }
 
   def context

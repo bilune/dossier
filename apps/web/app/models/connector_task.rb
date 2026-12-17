@@ -1,8 +1,8 @@
 # Work for the Python connector workers (ADR 0001). Rails writes the task and collects the result;
 # both payloads follow the JSON Schemas in contracts/schemas (ADR 0012).
 class ConnectorTask < ApplicationRecord
-  TASK_SCHEMA = Legajo::Contracts.schema("connector_task")
-  RESULT_SCHEMA = Legajo::Contracts.schema("connector_result")
+  TASK_SCHEMA = Dossier::Contracts.schema("connector_task")
+  RESULT_SCHEMA = Dossier::Contracts.schema("connector_result")
   DEADLINE = 2.minutes
   EXPIRED_RESULT = { scope: "public", facts: [], snapshots: [], error_detail: "deadline_exceeded", cached: false }.freeze
 
@@ -17,7 +17,7 @@ class ConnectorTask < ApplicationRecord
   # attempt reuses it, a re-check (a new attempt) gets a new one.
   # A check run's task feeds a decision, so it reuses only answers fresh enough for one.
   def self.dispatch!(check_run:, capability:, country:, identifiers:)
-    payload = { capability:, country:, identifiers:, use: "decision", trace_context: Legajo::Tracing.carrier }
+    payload = { capability:, country:, identifiers:, use: "decision", trace_context: Dossier::Tracing.carrier }
     errors = TASK_SCHEMA.validate(payload.deep_stringify_keys).map { it["error"] }
     raise ArgumentError, "connector task breaks its contract: #{errors.join('; ')}" if errors.any?
 

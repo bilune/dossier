@@ -35,7 +35,7 @@ module Console
 
       rule_pack = submission.pinned_pack.rule_pack
       @case.check_runs.select { it.state == "completed" && rule_pack.rfi_item(it.check_code, it.reason_code) }
-    rescue Legajo::CountryPack::VersionMismatch
+    rescue Dossier::CountryPack::VersionMismatch
       []
     end
   end

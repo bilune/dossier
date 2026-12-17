@@ -28,7 +28,7 @@ SHA-256 digests, and a revoked key SHALL be rejected like an unknown one.
 
 ### Requirement: Tenant isolation in the database
 
-Each authenticated request SHALL run in a transaction as the `legajo_api` role with `app.tenant_id`
+Each authenticated request SHALL run in a transaction as the `dossier_api` role with `app.tenant_id`
 set to the caller's tenant, and row-level security on tenant-owned tables SHALL limit reads and
 writes to that tenant. A request that has not set a tenant SHALL see no tenant-owned rows.
 

@@ -14,7 +14,7 @@ class OutboxEvent < ApplicationRecord
     id = SecureRandom.uuid
     created_at = Time.current
     payload = {
-      id: Legajo::PublicId.generate(public_id_prefix, id),
+      id: Dossier::PublicId.generate(public_id_prefix, id),
       type: event_type,
       created_at: created_at.iso8601(6),
       data: { submission: SubmissionSerializer.call(submission), **extra }

@@ -1,5 +1,5 @@
 # Work handed from the control plane to the Python connector workers (ADR 0015). Workers connect as the
-# owner and claim across tenants; the policy confines legajo_api like every tenant-owned table.
+# owner and claim across tenants; the policy confines dossier_api like every tenant-owned table.
 class CreateConnectorTasks < ActiveRecord::Migration[8.1]
   def change
     create_table :connector_tasks, id: :uuid do |t|
@@ -26,7 +26,7 @@ class CreateConnectorTasks < ActiveRecord::Migration[8.1]
       direction.up do
         execute <<~SQL
           ALTER TABLE connector_tasks ENABLE ROW LEVEL SECURITY;
-          CREATE POLICY tenant_isolation ON connector_tasks TO legajo_api
+          CREATE POLICY tenant_isolation ON connector_tasks TO dossier_api
             USING (tenant_id::text = current_setting('app.tenant_id', true))
             WITH CHECK (tenant_id::text = current_setting('app.tenant_id', true));
         SQL

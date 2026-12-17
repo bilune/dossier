@@ -1,7 +1,7 @@
 import psycopg.conninfo
 import pytest
 
-from legajo.common.settings import Settings
+from dossier.common.settings import Settings
 
 
 def test_database_url_keeps_reserved_characters(monkeypatch: pytest.MonkeyPatch) -> None:

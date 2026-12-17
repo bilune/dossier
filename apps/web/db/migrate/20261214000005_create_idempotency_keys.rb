@@ -16,7 +16,7 @@ class CreateIdempotencyKeys < ActiveRecord::Migration[8.1]
       direction.up do
         execute <<~SQL
           ALTER TABLE idempotency_keys ENABLE ROW LEVEL SECURITY;
-          CREATE POLICY tenant_isolation ON idempotency_keys TO legajo_api
+          CREATE POLICY tenant_isolation ON idempotency_keys TO dossier_api
             USING (tenant_id::text = current_setting('app.tenant_id', true))
             WITH CHECK (tenant_id::text = current_setting('app.tenant_id', true));
         SQL

@@ -1,7 +1,7 @@
 [project]
-name = "legajo"
+name = "dossier"
 version = "0.1.0"
-description = "Data plane of the legajo KYB prototype: connectors, source simulator, LLM gateway, workers"
+description = "Data plane of the dossier KYB prototype: connectors, source simulator, LLM gateway, workers"
 requires-python = ">=3.14"
 dependencies = [
   "boto3>=1.44.23",
@@ -24,13 +24,13 @@ dependencies = [
 ]
 
 [project.scripts]
-legajo-sim = "legajo.sim.__main__:main"
-legajo-worker = "legajo.workers.__main__:main"
-legajo-mirrors = "legajo.workers.mirrors:cli"
-legajo-docpipe = "legajo.docpipe.__main__:main"
-legajo-synth = "legajo.synth.generate:main"
-legajo-evals = "legajo.evals.run:main"
-legajo-demo = "legajo.demo.__main__:main"
+dossier-sim = "dossier.sim.__main__:main"
+dossier-worker = "dossier.workers.__main__:main"
+dossier-mirrors = "dossier.workers.mirrors:cli"
+dossier-docpipe = "dossier.docpipe.__main__:main"
+dossier-synth = "dossier.synth.generate:main"
+dossier-evals = "dossier.evals.run:main"
+dossier-demo = "dossier.demo.__main__:main"
 
 [dependency-groups]
 dev = [
@@ -80,29 +80,29 @@ filterwarnings = [
 ]
 
 [tool.importlinter]
-root_package = "legajo"
+root_package = "dossier"
 
 [[tool.importlinter.contracts]]
 name = "Connectors depend on the SDK, never the reverse"
 type = "forbidden"
-source_modules = ["legajo.connector_sdk"]
-forbidden_modules = ["legajo.connectors", "legajo.sim", "legajo.workers"]
+source_modules = ["dossier.connector_sdk"]
+forbidden_modules = ["dossier.connectors", "dossier.sim", "dossier.workers"]
 
 [[tool.importlinter.contracts]]
 name = "The simulator is independent of connectors and workers"
 type = "forbidden"
-source_modules = ["legajo.sim"]
-forbidden_modules = ["legajo.connectors", "legajo.connector_sdk", "legajo.workers", "legajo.llm", "legajo.synth"]
+source_modules = ["dossier.sim"]
+forbidden_modules = ["dossier.connectors", "dossier.connector_sdk", "dossier.workers", "dossier.llm", "dossier.synth"]
 
 [[tool.importlinter.contracts]]
 name = "Production code never imports the simulator"
 type = "forbidden"
 source_modules = [
-    "legajo.common",
-    "legajo.connectors",
-    "legajo.workers",
-    "legajo.llm",
-    "legajo.docpipe",
-    "legajo.evals",
+    "dossier.common",
+    "dossier.connectors",
+    "dossier.workers",
+    "dossier.llm",
+    "dossier.docpipe",
+    "dossier.evals",
 ]
-forbidden_modules = ["legajo.sim", "legajo.synth"]
+forbidden_modules = ["dossier.sim", "dossier.synth"]

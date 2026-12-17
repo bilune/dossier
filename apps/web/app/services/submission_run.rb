@@ -32,11 +32,11 @@ module SubmissionRun
     submission.with_lock do
       raise InvalidStatus, "only a pending submission can run" unless submission.status == "pending"
 
-      Legajo::Tracing.tracer.in_span("verification.run", attributes: span_attributes(submission)) do
-        pack = Legajo::CountryPack.for(submission.country_code)
+      Dossier::Tracing.tracer.in_span("verification.run", attributes: span_attributes(submission)) do
+        pack = Dossier::CountryPack.for(submission.country_code)
         policy = runnable_policy(submission, pack, auto_approve_enabled)
         submission.update!(policy_id: policy.id, pack_version: pack.version, reference_date: Rails.configuration.x.reference_date || Date.current,
-                           trace_context: Legajo::Tracing.carrier)
+                           trace_context: Dossier::Tracing.carrier)
         submission.transition_to!("processing")
         CheckPlanner.plan!(submission, pack:, policy:)
         advance!(submission)
@@ -51,7 +51,7 @@ module SubmissionRun
     end
 
     policy
-  rescue Legajo::CountryPack::UnknownPolicy
+  rescue Dossier::CountryPack::UnknownPolicy
     raise InvalidPolicy.new("policy #{submission.policy_id} is no longer in the #{submission.country_code} pack", code: "unknown_policy")
   end
 
@@ -64,7 +64,7 @@ module SubmissionRun
     submission.with_lock do
       pack = begin
         submission.pinned_pack
-      rescue Legajo::CountryPack::VersionMismatch => error
+      rescue Dossier::CountryPack::VersionMismatch => error
         next Rails.logger.error("pack_version_mismatch submission=#{submission.public_id} #{error.message}")
       end
       # Document checks first: a derived check starts from, and reads, the documents they accept.
@@ -110,7 +110,7 @@ module SubmissionRun
   end
 
   # Work done for a case after its run started joins the run's trace.
-  def self.in_trace(submission, name, &) = Legajo::Tracing.in_span_from(submission.trace_context, name, span_attributes(submission), &)
+  def self.in_trace(submission, name, &) = Dossier::Tracing.in_span_from(submission.trace_context, name, span_attributes(submission), &)
 
   def self.expire_rfi!(submission, rfi)
     submission.with_lock do
@@ -129,7 +129,7 @@ module SubmissionRun
     return false if check_runs.any?(&:next_run_at)
 
     check_runs.reject { it.state == "completed" }.none? { waiting?(submission, it) }
-  rescue Legajo::CountryPack::VersionMismatch => error
+  rescue Dossier::CountryPack::VersionMismatch => error
     # advance! leaves such a case alone; reporting it is enough.
     Rails.logger.error("pack_version_mismatch submission=#{submission.public_id} #{error.message}")
     false
@@ -193,7 +193,7 @@ module SubmissionRun
   end
 
   def self.response_documents(submission, rfi, document_ids)
-    ids = document_ids.map { Legajo::PublicId.parse(Document.public_id_prefix, it) || raise(InvalidResponse, "#{it} is not a document") }
+    ids = document_ids.map { Dossier::PublicId.parse(Document.public_id_prefix, it) || raise(InvalidResponse, "#{it} is not a document") }
     documents = submission.documents.without_content.where(id: ids).to_a
     raise InvalidResponse, "unknown documents" unless documents.size == ids.uniq.size
     raise InvalidResponse, "documents must be uploaded after the RFI opened" unless documents.all? { it.created_at >= rfi.created_at }
@@ -224,13 +224,13 @@ module SubmissionRun
 
   def self.pinned_pack!(submission)
     submission.pinned_pack
-  rescue Legajo::CountryPack::VersionMismatch => error
+  rescue Dossier::CountryPack::VersionMismatch => error
     raise InvalidStatus, error.message
   end
 
   def self.span_attributes(submission)
-    { "legajo.submission_id" => submission.public_id, "legajo.tenant_id" => submission.tenant_id,
-      "legajo.country" => submission.country_code }
+    { "dossier.submission_id" => submission.public_id, "dossier.tenant_id" => submission.tenant_id,
+      "dossier.country" => submission.country_code }
   end
   private_class_method :decide!, :waiting?, :evaluate!, :replan_checks!, :response_documents, :supersede_failed_uploads!, :pinned_pack!, :span_attributes
 end

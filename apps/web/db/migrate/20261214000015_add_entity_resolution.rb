@@ -84,13 +84,13 @@ class AddEntityResolution < ActiveRecord::Migration[8.1]
       direction.up do
         execute <<~SQL
           ALTER TABLE identifiers ENABLE ROW LEVEL SECURITY;
-          CREATE POLICY public_or_own_tenant ON identifiers FOR SELECT TO legajo_api
+          CREATE POLICY public_or_own_tenant ON identifiers FOR SELECT TO dossier_api
             USING (scope = 'public' OR tenant_id::text = current_setting('app.tenant_id', true));
           ALTER TABLE relationships ENABLE ROW LEVEL SECURITY;
-          CREATE POLICY public_or_own_tenant ON relationships FOR SELECT TO legajo_api
+          CREATE POLICY public_or_own_tenant ON relationships FOR SELECT TO dossier_api
             USING (scope = 'public' OR tenant_id::text = current_setting('app.tenant_id', true));
           ALTER TABLE resolution_proposals ENABLE ROW LEVEL SECURITY;
-          CREATE POLICY public_or_own_tenant ON resolution_proposals FOR SELECT TO legajo_api
+          CREATE POLICY public_or_own_tenant ON resolution_proposals FOR SELECT TO dossier_api
             USING (scope = 'public' OR tenant_id::text = current_setting('app.tenant_id', true));
         SQL
       end

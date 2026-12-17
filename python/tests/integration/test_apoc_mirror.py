@@ -7,12 +7,12 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from legajo.common.settings import database_url_from_pg_env
-from legajo.connector_sdk import contract_suite, mirror
-from legajo.connector_sdk.contract import Outcome, Request
-from legajo.connector_sdk.contract_suite import Inject
-from legajo.connector_sdk.memory_sink import MemorySink
-from legajo.connector_sdk.mirror import (
+from dossier.common.settings import database_url_from_pg_env
+from dossier.connector_sdk import contract_suite, mirror
+from dossier.connector_sdk.contract import Outcome, Request
+from dossier.connector_sdk.contract_suite import Inject
+from dossier.connector_sdk.memory_sink import MemorySink
+from dossier.connector_sdk.mirror import (
     DEADLINE_EXCEEDED,
     MIRROR_EMPTY,
     MIRROR_READ_FAILED,
@@ -22,14 +22,14 @@ from legajo.connector_sdk.mirror import (
     SuspiciousListError,
     refresh,
 )
-from legajo.connector_sdk.resilience import BREAKER_OPEN, BreakerState, Guard, MemoryState
-from legajo.connectors.ar_arca.credentials import Credentials
-from legajo.connectors.ar_arca.wsaa import WsaaClient
-from legajo.connectors.ar_arca_apoc.connector import CAPABILITY, ArcaApocrifos
-from legajo.connectors.ar_arca_apoc.feed import SOURCE, ApocFeed
+from dossier.connector_sdk.resilience import BREAKER_OPEN, BreakerState, Guard, MemoryState
+from dossier.connectors.ar_arca.credentials import Credentials
+from dossier.connectors.ar_arca.wsaa import WsaaClient
+from dossier.connectors.ar_arca_apoc.connector import CAPABILITY, ArcaApocrifos
+from dossier.connectors.ar_arca_apoc.feed import SOURCE, ApocFeed
 
 pytestmark = pytest.mark.integration
-TEST_DATABASE = database_url_from_pg_env("legajo_test")
+TEST_DATABASE = database_url_from_pg_env("dossier_test")
 LISTED = {"tax.apocryphal": True, "tax.apocryphal_since": "2026-06-10"}
 
 

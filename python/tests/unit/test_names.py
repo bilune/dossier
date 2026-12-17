@@ -1,6 +1,6 @@
 import pytest
 
-from legajo.common.names import HIT_THRESHOLD, block_keys, keys, matchable, phonetic, score, tokens
+from dossier.common.names import HIT_THRESHOLD, block_keys, keys, matchable, phonetic, score, tokens
 
 
 def test_tokens_drop_accents_punctuation_particles_and_legal_forms() -> None:

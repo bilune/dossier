@@ -33,7 +33,7 @@ class VerificationReport
   # the versions it was decided with are printed from its own records.
   def initialize(case_file, generated_at: Time.current)
     @case_file = case_file
-    @texts = Legajo::CountryPack.for(case_file.submission.country_code).report_texts
+    @texts = Dossier::CountryPack.for(case_file.submission.country_code).report_texts
     @generated_at = generated_at
   end
 
@@ -138,7 +138,7 @@ class VerificationReport
   end
 
   def conflict?(field, facts)
-    facts.map { EntityProfile::NAME_FIELDS.include?(field) ? Legajo::Names.normalize(it.value) : it.value }.uniq.size > 1
+    facts.map { EntityProfile::NAME_FIELDS.include?(field) ? Dossier::Names.normalize(it.value) : it.value }.uniq.size > 1
   end
 
   def superseded?(field) = DEBT_FIELDS.include?(field) && case_file.fields["credit.reported"]&.value == false

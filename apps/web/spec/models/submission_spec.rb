@@ -81,7 +81,7 @@ RSpec.describe Submission do
 
     it "writes the event under the API role's row-level security" do
       tenant = create(:tenant)
-      Legajo::TenantScope.within(tenant.id) { create(:submission, tenant:).transition_to!("processing") }
+      Dossier::TenantScope.within(tenant.id) { create(:submission, tenant:).transition_to!("processing") }
 
       expect(OutboxEvent.where(tenant:).pluck(:event_type)).to contain_exactly("submission.created", "submission.status_updated")
     end

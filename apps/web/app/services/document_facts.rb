@@ -10,7 +10,7 @@ module DocumentFacts
   def self.record!(document, submission)
     mapping = begin
       submission.pinned_pack.document_facts[document.document_type]
-    rescue Legajo::CountryPack::VersionMismatch => error
+    rescue Dossier::CountryPack::VersionMismatch => error
       Rails.logger.error("pack_version_mismatch submission=#{submission.public_id} #{error.message}")
       nil
     end

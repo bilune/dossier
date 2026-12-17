@@ -1,7 +1,7 @@
 require "rails_helper"
 
 RSpec.describe Derivations::Ownership do
-  let(:pack) { Legajo::CountryPack.for("ar") }
+  let(:pack) { Dossier::CountryPack.for("ar") }
   let(:tenant) { create(:tenant) }
   let(:submission) { create(:submission, tenant:, tax_id: "30799900013", reference_date: Date.new(2026, 12, 1), declared_beneficial_owners: declared) }
   let(:declared) { nil }

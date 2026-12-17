@@ -26,7 +26,7 @@ only in this response and its idempotent replay. Other URLs SHALL answer `422` w
 
 #### Scenario: Valid URL
 
-- **WHEN** a client posts `{"url": "https://hooks.example.test/legajo"}`
+- **WHEN** a client posts `{"url": "https://hooks.example.test/dossier"}`
 - **THEN** the API answers `201` with the endpoint ID, the URL and a secret starting with `whsec_`
 
 #### Scenario: Invalid URL
@@ -37,12 +37,12 @@ only in this response and its idempotent replay. Other URLs SHALL answer `422` w
 ### Requirement: Webhook destinations stay local
 
 Because every integration runs locally, an endpoint's host SHALL be `localhost`, a loopback address,
-a name under the reserved `.test` domain or a host listed in `LEGAJO_WEBHOOK_ALLOWED_HOSTS`, compared
+a name under the reserved `.test` domain or a host listed in `DOSSIER_WEBHOOK_ALLOWED_HOSTS`, compared
 case-insensitively. Deliveries SHALL re-check the host and SHALL NOT use a proxy from the environment.
 
 #### Scenario: Non-local host
 
-- **WHEN** a client posts `{"url": "https://hooks.example.com/legajo"}`
+- **WHEN** a client posts `{"url": "https://hooks.example.com/dossier"}`
 - **THEN** the API answers `422` with a field error on `url`
 
 #### Scenario: Local host in another spelling
@@ -53,7 +53,7 @@ case-insensitively. Deliveries SHALL re-check the host and SHALL NOT use a proxy
 ### Requirement: Signed webhook delivery
 
 Each event SHALL be delivered to every active endpoint of its tenant as a JSON `POST` with the
-headers `Legajo-Event-Id`, `Legajo-Timestamp` and `Legajo-Signature` (`v1=` followed by the hex
+headers `Dossier-Event-Id`, `Dossier-Timestamp` and `Dossier-Signature` (`v1=` followed by the hex
 HMAC-SHA256 of `<timestamp>.<body>` keyed with the endpoint's secret). Events SHALL never be sent to
 another tenant's endpoints.
 

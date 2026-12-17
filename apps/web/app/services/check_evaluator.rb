@@ -53,7 +53,7 @@ module CheckEvaluator
 
     types.index_with do |type|
       ids = checks[type]&.evaluated_inputs&.fetch("documents", [])&.pluck("document_id").to_a
-      ids.empty? ? [] : submission.documents.without_content.where(id: ids.map { Legajo::PublicId.parse(Document.public_id_prefix, it) }).order(:created_at, :id).to_a
+      ids.empty? ? [] : submission.documents.without_content.where(id: ids.map { Dossier::PublicId.parse(Document.public_id_prefix, it) }).order(:created_at, :id).to_a
     end
   end
 

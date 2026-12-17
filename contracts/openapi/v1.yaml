@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: legajo API
+  title: dossier API
   version: 1.0.0
 servers:
   - url: http://localhost:3000
@@ -504,7 +504,7 @@ webhooks:
 components:
   parameters:
     WebhookEventId:
-      name: Legajo-Event-Id
+      name: Dossier-Event-Id
       in: header
       required: true
       description: Event ID; repeated deliveries and replays carry the same ID, so consumers dedupe on it.
@@ -512,7 +512,7 @@ components:
         type: string
         pattern: "^evt_[0-9a-f]{32}$"
     WebhookTimestamp:
-      name: Legajo-Timestamp
+      name: Dossier-Timestamp
       in: header
       required: true
       description: Unix time in seconds when the request was signed.
@@ -520,10 +520,10 @@ components:
         type: string
         pattern: "^[0-9]+$"
     WebhookSignature:
-      name: Legajo-Signature
+      name: Dossier-Signature
       in: header
       required: true
-      description: "v1= followed by the hex HMAC-SHA256 of '<Legajo-Timestamp>.<raw body>' keyed with the endpoint's secret."
+      description: "v1= followed by the hex HMAC-SHA256 of '<Dossier-Timestamp>.<raw body>' keyed with the endpoint's secret."
       schema:
         type: string
         pattern: "^v1=[0-9a-f]{64}$"
@@ -891,7 +891,7 @@ components:
           type: string
           maxLength: 2048
           description: Absolute http or https URL.
-          example: https://hooks.example.test/legajo
+          example: https://hooks.example.test/dossier
     WebhookEndpointWithSecret:
       type: object
       additionalProperties: false

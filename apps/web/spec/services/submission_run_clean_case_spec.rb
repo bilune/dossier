@@ -24,8 +24,8 @@ RSpec.describe SubmissionRun do
   def screening_tasks(capability) = ConnectorTask.joins(:check_run).where(capability:, check_run: { submission_id: submission.id })
 
   def run(auto_approve:, except: [])
-    policy = Legajo::CountryPack.for("ar").policy.with(auto_approve:)
-    allow(Legajo::CountryPack.for("ar")).to receive(:policy).and_return(policy)
+    policy = Dossier::CountryPack.for("ar").policy.with(auto_approve:)
+    allow(Dossier::CountryPack.for("ar")).to receive(:policy).and_return(policy)
     described_class.start!(submission, auto_approve_enabled: true)
     complete_task(tax_status_task(submission), outcome: "ok", status: "active")
     registration = ConnectorTask.find_by!(capability: "entity.registration", status: "pending")

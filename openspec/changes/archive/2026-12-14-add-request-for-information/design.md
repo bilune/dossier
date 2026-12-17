@@ -59,4 +59,4 @@ case to `needs_review`.
 it is required only in `pending_rfi`, because stored payloads from before RFIs are replayed
 unchanged.
 `GET /v1/submissions/{id}` takes a share lock so the status and the RFI agree. Each item has `code`,
-`check`, `document_type` and `message`. `legajo_api` gains `SELECT, INSERT, UPDATE` on `rfis`.
+`check`, `document_type` and `message`. `dossier_api` gains `SELECT, INSERT, UPDATE` on `rfis`.

@@ -1,6 +1,6 @@
 import pytest
 
-from legajo.workers.__main__ import MIRROR_CHECK_SECONDS, next_period, refresh_mirrors_forever
+from dossier.workers.__main__ import MIRROR_CHECK_SECONDS, next_period, refresh_mirrors_forever
 
 PERIOD = MIRROR_CHECK_SECONDS
 

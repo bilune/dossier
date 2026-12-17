@@ -45,9 +45,9 @@ class Review < ApplicationRecord
         raise NotReviewable, "the case changed since you opened it; review it again"
       end
 
-      attributes = { "legajo.submission_id" => submission.public_id }
-      attributes["legajo.review_action"] = action if ACTIONS.include?(action)
-      Legajo::Tracing.in_span_from(submission.trace_context, "case.review", attributes) do
+      attributes = { "dossier.submission_id" => submission.public_id }
+      attributes["dossier.review_action"] = action if ACTIONS.include?(action)
+      Dossier::Tracing.in_span_from(submission.trace_context, "case.review", attributes) do
         review = new(tenant_id: submission.tenant_id, submission:, action:, reason: reason.to_s.strip,
                      reviewer: reviewer.to_s.strip, channel:, previous_status: submission.status, created_at: Time.current)
         raise Invalid, review.errors.full_messages.to_sentence unless review.valid?
@@ -67,7 +67,7 @@ class Review < ApplicationRecord
   def self.open_rfi!(submission, checks)
     Rfi.open_for_checks!(submission, checks: checks.compact_blank)
     submission.rfis.open.sole
-  rescue Rfi::InvalidRequest, Legajo::CountryPack::VersionMismatch => error
+  rescue Rfi::InvalidRequest, Dossier::CountryPack::VersionMismatch => error
     raise Invalid, error.message
   end
   private_class_method :open_rfi!

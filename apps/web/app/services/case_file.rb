@@ -62,7 +62,7 @@ class CaseFile
   # so references are resolved across the tenant scope, not only among this case's uploads.
   def cited_documents
     @cited_documents ||= begin
-      ids = check_runs.flat_map(&:evidence_refs).filter_map { Legajo::PublicId.parse(Document.public_id_prefix, it["document_id"].to_s) }
+      ids = check_runs.flat_map(&:evidence_refs).filter_map { Dossier::PublicId.parse(Document.public_id_prefix, it["document_id"].to_s) }
       Document.without_content.where(id: ids.uniq).index_by(&:public_id)
     end
   end

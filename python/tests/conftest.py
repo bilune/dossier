@@ -4,15 +4,15 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from legajo.connector_sdk.contract_suite import Inject
-from legajo.connectors.ar_arca.credentials import Credentials, generate_development
-from legajo.connectors.ar_arca.wsaa import WsaaClient
-from legajo.connectors.ar_arca_a13.connector import ArcaPadronA13
-from legajo.connectors.ar_arca_ci.connector import ArcaConstancia
-from legajo.connectors.ar_bcra_cdeu.connector import BcraCentralDeudores
-from legajo.connectors.vnd_screening.connector import VendorScreening
-from legajo.sim.app import create_app
-from legajo.sim.wsaa import fingerprint
+from dossier.connector_sdk.contract_suite import Inject
+from dossier.connectors.ar_arca.credentials import Credentials, generate_development
+from dossier.connectors.ar_arca.wsaa import WsaaClient
+from dossier.connectors.ar_arca_a13.connector import ArcaPadronA13
+from dossier.connectors.ar_arca_ci.connector import ArcaConstancia
+from dossier.connectors.ar_bcra_cdeu.connector import BcraCentralDeudores
+from dossier.connectors.vnd_screening.connector import VendorScreening
+from dossier.sim.app import create_app
+from dossier.sim.wsaa import fingerprint
 
 
 @pytest.fixture(scope="session")
@@ -61,4 +61,4 @@ def bcra(sim: TestClient) -> BcraCentralDeudores:
 
 @pytest.fixture
 def vendor(sim: TestClient) -> VendorScreening:
-    return VendorScreening(sim, "/vendor/v2", "legajo-dev-only")
+    return VendorScreening(sim, "/vendor/v2", "dossier-dev-only")

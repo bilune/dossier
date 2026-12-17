@@ -19,7 +19,7 @@ Apocryphal invoice issuers are not screened.
 - `ar_arca_apoc`: feed for ARCA wsapoc `GetAll` through WSAA, and the `tax.apocryphal` capability for
   a CUIT or CUIL: listed yields `tax.apocryphal` true and `tax.apocryphal_since` (publication date);
   absent from a current list yields `tax.apocryphal` false.
-- `legajo-mirrors` (`make mirrors`) refreshes every mirror or the named ones.
+- `dossier-mirrors` (`make mirrors`) refreshes every mirror or the named ones.
 - The simulator serves wsapoc (`/arca/apoc`, `dummy` and `GetAll`) with failure injection under
   service `apoc`.
 
@@ -33,5 +33,5 @@ Apocryphal invoice issuers are not screened.
 ## Impact
 
 New tables `mirror_loads`, `mirror_current`, `mirror_records` (Rails migration);
-`python/src/legajo/connector_sdk/mirror.py`, `connectors/ar_arca_apoc`, `workers/mirrors.py`, the
+`python/src/dossier/connector_sdk/mirror.py`, `connectors/ar_arca_apoc`, `workers/mirrors.py`, the
 simulator, `contracts/capabilities.json`, `Makefile`.

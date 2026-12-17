@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://legajo.test/schemas/document_validation.json",
+  "$id": "https://dossier.test/schemas/document_validation.json",
   "title": "DocumentValidation",
   "description": "The document pipeline's instant answer to an upload: accepted or rejected, the classified type, and problems with actionable messages.",
   "type": "object",

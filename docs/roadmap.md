@@ -1,7 +1,7 @@
 # Roadmap
 
 Milestones follow the build order in [architecture/c4.md](architecture/c4.md), scoped for the
-prototype. Each deliverable is an issue in the GitHub Project "legajo"
+prototype. Each deliverable is an issue in the GitHub Project "dossier"
 (<https://github.com/users/bilune/projects/2>, field Phase) and becomes one OpenSpec change when work
 starts. The issues hold the detail; this page only names the milestones.
 

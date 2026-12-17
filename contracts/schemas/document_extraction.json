@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://legajo.test/schemas/document_extraction.json",
+  "$id": "https://dossier.test/schemas/document_extraction.json",
   "title": "DocumentExtraction",
   "description": "Fields read from one document, each grounded in a quote on a page, plus validator findings.",
   "type": "object",

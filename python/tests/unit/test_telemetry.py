@@ -18,13 +18,13 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.trace import StatusCode
 
-from legajo.common.span_redaction import RedactingSpanExporter
-from legajo.docpipe import app as docpipe
-from legajo.docpipe.fake_models import RESPONDERS
-from legajo.llm import traced
-from legajo.llm.fake import FakeProvider
-from legajo.llm.provider import Prompt
-from legajo.llm.traced import TracedProvider
+from dossier.common.span_redaction import RedactingSpanExporter
+from dossier.docpipe import app as docpipe
+from dossier.docpipe.fake_models import RESPONDERS
+from dossier.llm import traced
+from dossier.llm.fake import FakeProvider
+from dossier.llm.provider import Prompt
+from dossier.llm.traced import TracedProvider
 
 ACTA = Path(__file__).parents[3] / "fixtures" / "synthetic" / "documents" / "30799900013-acta.pdf"
 TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
@@ -85,7 +85,7 @@ def test_the_pipeline_joins_the_callers_trace_without_identifying_data(
     by_name: dict[str, Any] = {span.name: span for span in spans}
     assert set(by_name) == {"POST /documents/extract", "llm.complete"}
     assert {f"{span.context.trace_id:032x}" for span in spans if span.context} == {TRACE_ID}
-    assert by_name["llm.complete"].attributes["legajo.llm.task"] == "extract"
+    assert by_name["llm.complete"].attributes["dossier.llm.task"] == "extract"
     text = exported(spans, reader)
     assert "http.server.request.duration" in text
     assert not [value for value in IDENTIFYING if value in text]
