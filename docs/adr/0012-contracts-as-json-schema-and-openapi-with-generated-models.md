@@ -23,7 +23,7 @@ Without one source of truth the two codebases drift silently.
 ## Decision outcome
 
 Chosen option: JSON Schema 2020-12 in `contracts/schemas/` and `contracts/openapi/v1.yaml`, written
-first. Pydantic models are generated into `python/src/legajo/contracts/` by datamodel-code-generator
+first. Pydantic models are generated into `python/src/dossier/contracts/` by datamodel-code-generator
 and committed; `make contracts-check` regenerates them and fails on any diff. Ruby validates payloads
 at runtime with `json_schemer`, and request specs validate responses against OpenAPI with `committee`.
 Shared examples in `contracts/examples/` (valid and invalid) are tested on both sides.

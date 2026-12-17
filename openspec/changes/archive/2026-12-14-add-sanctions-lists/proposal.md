@@ -14,7 +14,7 @@ Sanctions screening has no data.
   - `us_ofac_sdn`: the OFAC SDN list (`sdn.csv`, aliases from `a.k.a.` remarks).
   - `ar_repet`: RePET, which has no export, scraped from its HTML listing, dated by its
     "Actualizado al" line.
-- Fuzzy Spanish name matching (`legajo.common.names`): accents, case, punctuation and particles are
+- Fuzzy Spanish name matching (`dossier.common.names`): accents, case, punctuation and particles are
   ignored, Spanish spelling variants (z/s, v/b, ll/y, silent h, c/qu/k, g/j) share a phonetic key, and
   names score by best token pairs, tolerating a missing middle name. A score of 0.85 or more is a
   hit. Mirrors index entries by phonetic token so a lookup only scores candidates.
@@ -37,5 +37,5 @@ Sanctions screening has no data.
 
 ## Impact
 
-`python/src/legajo/common/{names.py,catalog.py}`, `connectors/{un_sc_list,us_ofac_sdn,ar_repet}`,
+`python/src/dossier/common/{names.py,catalog.py}`, `connectors/{un_sc_list,us_ofac_sdn,ar_repet}`,
 `workers/connector_worker.py`, the simulator, the mirror job, `contracts/capabilities.json`.

@@ -7,8 +7,8 @@ from typing import Any
 import psycopg
 import pytest
 
-from legajo.common.settings import database_url_from_pg_env
-from legajo.connector_sdk.contract import (
+from dossier.common.settings import database_url_from_pg_env
+from dossier.connector_sdk.contract import (
     Authority,
     Fact,
     Health,
@@ -19,12 +19,12 @@ from legajo.connector_sdk.contract import (
     Result,
     ResultScope,
 )
-from legajo.connector_sdk.registry import Registry
-from legajo.connector_sdk.resilience import Guard, MemoryState
-from legajo.workers.connector_worker import run_once
+from dossier.connector_sdk.registry import Registry
+from dossier.connector_sdk.resilience import Guard, MemoryState
+from dossier.workers.connector_worker import run_once
 
 pytestmark = pytest.mark.integration
-TEST_DATABASE = database_url_from_pg_env("legajo_test")
+TEST_DATABASE = database_url_from_pg_env("dossier_test")
 TENANTS = ("cache-test-a", "cache-test-b")
 
 

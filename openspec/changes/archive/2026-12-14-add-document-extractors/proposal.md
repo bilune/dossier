@@ -30,4 +30,4 @@ Document facts cannot be read.
 
 ## Impact
 
-`python/src/legajo/docpipe`, `contracts/schemas/document_extraction.json` and its generated model.
+`python/src/dossier/docpipe`, `contracts/schemas/document_extraction.json` and its generated model.

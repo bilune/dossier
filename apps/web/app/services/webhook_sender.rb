@@ -35,10 +35,10 @@ module WebhookSender
     timestamp = Time.current.to_i.to_s
     {
       "Content-Type" => "application/json",
-      "User-Agent" => "legajo-webhooks/1",
-      "Legajo-Event-Id" => event.public_id,
-      "Legajo-Timestamp" => timestamp,
-      "Legajo-Signature" => signature(endpoint.signing_secret, timestamp, body)
+      "User-Agent" => "dossier-webhooks/1",
+      "Dossier-Event-Id" => event.public_id,
+      "Dossier-Timestamp" => timestamp,
+      "Dossier-Signature" => signature(endpoint.signing_secret, timestamp, body)
     }
   end
 

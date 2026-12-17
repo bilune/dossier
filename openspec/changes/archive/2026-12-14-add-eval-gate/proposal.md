@@ -9,7 +9,7 @@ Extraction quality changes are not measured.
 ## What Changes
 
 - An eval runner (`make evals`) that extracts every legible synthetic document through the
-  configured LLM provider (fake by default, replay when `LEGAJO_LLM_MODE=replay`) and scores each
+  configured LLM provider (fake by default, replay when `DOSSIER_LLM_MODE=replay`) and scores each
   field against its label.
 - Per-field metrics for each document type, list fields included (`holders.percentage`): accuracy,
   omission (a labelled value not grounded) and fabrication (a grounded value that differs from the
@@ -27,4 +27,4 @@ Extraction quality changes are not measured.
 
 ## Impact
 
-New `python/src/legajo/evals`, `evals/thresholds.json`, `Makefile`, `AGENTS.md`.
+New `python/src/dossier/evals`, `evals/thresholds.json`, `Makefile`, `AGENTS.md`.

@@ -37,4 +37,4 @@ None.
 ## Impact
 
 `apps/web` (migration, models, resolver and profile services, extraction and collection jobs,
-`Legajo::Names`), `country_packs/ar` (document fact mapping).
+`Dossier::Names`), `country_packs/ar` (document fact mapping).

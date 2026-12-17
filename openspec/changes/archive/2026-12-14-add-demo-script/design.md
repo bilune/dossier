@@ -2,15 +2,15 @@
 
 ## Its own database
 
-The demo drops and loads `legajo_demo` on every run, so it never touches development data and every
+The demo drops and loads `dossier_demo` on every run, so it never touches development data and every
 run starts from the same state; the ARCA development certificate, mirrors and a new API key are
-created each time. Every process gets the database through `DATABASE_URL` and `LEGAJO_DATABASE_URL`.
+created each time. Every process gets the database through `DATABASE_URL` and `DOSSIER_DATABASE_URL`.
 
 ## Processes
 
 Each service runs in its own process group with its log in `tmp/demo/`; the run waits for the
 simulator, pipeline and web app to answer, and stops every group on the way out, after an error or
-Ctrl-C too. Re-checks are a few seconds apart (`LEGAJO_RECHECK_BASE_SECONDS`), and the processes
+Ctrl-C too. Re-checks are a few seconds apart (`DOSSIER_RECHECK_BASE_SECONDS`), and the processes
 export telemetry to the local collector.
 
 ## Cases

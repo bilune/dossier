@@ -45,4 +45,4 @@ repository.
 #### Scenario: Fresh stack
 
 - **WHEN** `make up` starts the stack
-- **THEN** Grafana lists the dashboards tagged `legajo` without manual import
+- **THEN** Grafana lists the dashboards tagged `dossier` without manual import

@@ -4,7 +4,7 @@ require "opentelemetry/sdk"
 # trace spans a run and that nothing identifying leaves the process.
 SPAN_EXPORTER = OpenTelemetry::SDK::Trace::Export::InMemorySpanExporter.new
 OpenTelemetry.tracer_provider.add_span_processor(
-  OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(Legajo::RedactingSpanExporter.new(SPAN_EXPORTER))
+  OpenTelemetry::SDK::Trace::Export::SimpleSpanProcessor.new(Dossier::RedactingSpanExporter.new(SPAN_EXPORTER))
 )
 
 RSpec.configure do |config|

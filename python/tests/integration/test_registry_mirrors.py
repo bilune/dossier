@@ -6,20 +6,20 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from legajo.common.settings import database_url_from_pg_env
-from legajo.connector_sdk import contract_suite
-from legajo.connector_sdk.contract import Outcome, Request, Result
-from legajo.connector_sdk.contract_suite import Inject
-from legajo.connector_sdk.memory_sink import MemorySink
-from legajo.connector_sdk.mirror import MIRROR_EMPTY, refresh
-from legajo.connector_sdk.resilience import BREAKER_OPEN, BreakerState, Guard, MemoryState
-from legajo.connectors.ar_igj.connector import OFFICERS, ROLES, InspeccionGeneralJusticia
-from legajo.connectors.ar_igj.feed import IgjFeed
-from legajo.connectors.ar_rns.connector import CAPABILITY, RegistroNacionalSociedades
-from legajo.connectors.ar_rns.feed import RnsFeed
+from dossier.common.settings import database_url_from_pg_env
+from dossier.connector_sdk import contract_suite
+from dossier.connector_sdk.contract import Outcome, Request, Result
+from dossier.connector_sdk.contract_suite import Inject
+from dossier.connector_sdk.memory_sink import MemorySink
+from dossier.connector_sdk.mirror import MIRROR_EMPTY, refresh
+from dossier.connector_sdk.resilience import BREAKER_OPEN, BreakerState, Guard, MemoryState
+from dossier.connectors.ar_igj.connector import OFFICERS, ROLES, InspeccionGeneralJusticia
+from dossier.connectors.ar_igj.feed import IgjFeed
+from dossier.connectors.ar_rns.connector import CAPABILITY, RegistroNacionalSociedades
+from dossier.connectors.ar_rns.feed import RnsFeed
 
 pytestmark = pytest.mark.integration
-TEST_DATABASE = database_url_from_pg_env("legajo_test")
+TEST_DATABASE = database_url_from_pg_env("dossier_test")
 
 
 def connect() -> psycopg.Connection[Any]:

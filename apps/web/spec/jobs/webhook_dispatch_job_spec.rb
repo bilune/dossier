@@ -9,11 +9,11 @@ RSpec.describe WebhookDispatchJob do
 
   # Recomputes the signature independently of WebhookSender.
   def signed_event?(request, event)
-    timestamp = request.headers["Legajo-Timestamp"]
+    timestamp = request.headers["Dossier-Timestamp"]
     expected = OpenSSL::HMAC.hexdigest(OpenSSL::Digest.new("SHA256"), endpoint.signing_secret, "#{timestamp}.#{request.body}")
     timestamp.match?(/\A\d{10}\z/) && (Time.current.to_i - timestamp.to_i).abs < 5 &&
-      request.headers["Legajo-Event-Id"] == event.public_id &&
-      request.headers["Legajo-Signature"] == "v1=#{expected}" &&
+      request.headers["Dossier-Event-Id"] == event.public_id &&
+      request.headers["Dossier-Signature"] == "v1=#{expected}" &&
       RequestContract::DOCUMENT.schema("WebhookEvent").valid?(JSON.parse(request.body))
   end
 

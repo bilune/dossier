@@ -17,7 +17,7 @@ class ConnectorResultsJob < ApplicationJob
   end
 
   def collect(task)
-    Legajo::Tracing.in_span_from(task.trace_context, "connector_task.collect", "legajo.capability" => task.capability) do
+    Dossier::Tracing.in_span_from(task.trace_context, "connector_task.collect", "dossier.capability" => task.capability) do
       submission = task.check_run.submission.lock!
       result = task.trusted_result
       EntityResolver.resolve!(record_facts(task, result)) if result

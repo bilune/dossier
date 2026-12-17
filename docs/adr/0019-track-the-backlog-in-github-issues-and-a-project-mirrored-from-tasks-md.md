@@ -21,7 +21,7 @@ how far it is, without a second source of truth next to the OpenSpec `tasks.md` 
 
 ## Decision outcome
 
-Chosen option: GitHub Issues in the user-level Project "legajo". One issue per future OpenSpec change
+Chosen option: GitHub Issues in the user-level Project "dossier". One issue per future OpenSpec change
 or deliverable, with problem, scope, acceptance criteria, references and the expected change name.
 Project fields: Status (Backlog, Ready, In progress, In review, Done), Phase (build order), Area and
 Size. Labels carry the type, the area and `parallel-safe`.

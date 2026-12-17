@@ -1,12 +1,12 @@
 require "net/http"
 
-# Calls the document pipeline (python/src/legajo/docpipe): instant validation and classification
+# Calls the document pipeline (python/src/dossier/docpipe): instant validation and classification
 # first, then extraction of an accepted file. Answers nil when the pipeline gave no trustworthy
 # answer about this very document.
 module DocpipeClient
-  EXTRACTION_SCHEMA = Legajo::Contracts.schema("document_extraction")
-  VALIDATION_SCHEMA = Legajo::Contracts.schema("document_validation")
-  PAGES_SCHEMA = Legajo::Contracts.schema("document_pages")
+  EXTRACTION_SCHEMA = Dossier::Contracts.schema("document_extraction")
+  VALIDATION_SCHEMA = Dossier::Contracts.schema("document_validation")
+  PAGES_SCHEMA = Dossier::Contracts.schema("document_pages")
   TIMEOUT_SECONDS = 30
   # Net::HTTP's timeouts bound each read; this bounds both calls below the extraction job's lease.
   DEADLINE_SECONDS = 90
@@ -56,7 +56,7 @@ module DocpipeClient
     uri.query = URI.encode_www_form(query) if query.any?
     options = { use_ssl: uri.scheme == "https", open_timeout: timeout, read_timeout: timeout }
     response = Net::HTTP.start(uri.hostname, uri.port, nil, nil, nil, nil, options) do |http|
-      http.post(uri.request_uri, body, { "Content-Type" => "application/pdf", **Legajo::Tracing.carrier })
+      http.post(uri.request_uri, body, { "Content-Type" => "application/pdf", **Dossier::Tracing.carrier })
     end
     JSON.parse(response.body) if response.is_a?(expected) && response.body.present?
   rescue JSON::ParserError

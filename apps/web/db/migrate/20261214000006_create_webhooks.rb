@@ -47,7 +47,7 @@ class CreateWebhooks < ActiveRecord::Migration[8.1]
         TABLES.each do |table|
           execute <<~SQL
             ALTER TABLE #{table} ENABLE ROW LEVEL SECURITY;
-            CREATE POLICY tenant_isolation ON #{table} TO legajo_api
+            CREATE POLICY tenant_isolation ON #{table} TO dossier_api
               USING (tenant_id::text = current_setting('app.tenant_id', true))
               WITH CHECK (tenant_id::text = current_setting('app.tenant_id', true));
           SQL

@@ -30,5 +30,5 @@ Registry existence and IGJ authorities cannot be checked.
 
 ## Impact
 
-`python/src/legajo/connectors/{ckan.py,ar_rns,ar_igj}`, `connector_sdk/mirror.py`, the simulator,
+`python/src/dossier/connectors/{ckan.py,ar_rns,ar_igj}`, `connector_sdk/mirror.py`, the simulator,
 the worker registry, the mirror job, `contracts/capabilities.json`.

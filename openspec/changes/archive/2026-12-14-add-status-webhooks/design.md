@@ -13,8 +13,8 @@ during the HTTP call and a crashed sender's delivery is retried when the lease e
 
 ## Signature
 
-Each request carries `Legajo-Event-Id`, `Legajo-Timestamp` (Unix seconds) and
-`Legajo-Signature: v1=<hex>`, where the hex is HMAC-SHA256 of `"<timestamp>.<body>"` with the
+Each request carries `Dossier-Event-Id`, `Dossier-Timestamp` (Unix seconds) and
+`Dossier-Signature: v1=<hex>`, where the hex is HMAC-SHA256 of `"<timestamp>.<body>"` with the
 endpoint's secret. Consumers reject stale timestamps and dedupe on the event ID.
 
 ## Retries

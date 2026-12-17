@@ -10,9 +10,9 @@ import zxingcpp
 from PIL import Image
 from pypdf import PdfReader
 
-from legajo.common import cuit
-from legajo.common.dni import DniBarcode
-from legajo.synth import generate as synth
+from dossier.common import cuit
+from dossier.common.dni import DniBarcode
+from dossier.synth import generate as synth
 
 COMMITTED = synth.DEFAULT_OUTPUT
 COMPANY_CUIT = re.compile(r"307999[0-9]{5}")

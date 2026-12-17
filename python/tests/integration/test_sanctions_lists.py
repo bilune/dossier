@@ -14,22 +14,22 @@ from fastapi.testclient import TestClient
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 
-from legajo.common.settings import database_url_from_pg_env, settings
-from legajo.connector_sdk import contract_suite
-from legajo.connector_sdk.contract import Connector, Fact, Outcome, Request, Result
-from legajo.connector_sdk.contract_suite import Inject
-from legajo.connector_sdk.memory_sink import MemorySink
-from legajo.connector_sdk.mirror import MIRROR_EMPTY, Download, Feed, refresh
-from legajo.connector_sdk.resilience import BREAKER_OPEN, BreakerState, Guard, MemoryState
-from legajo.connectors.ar_arca.credentials import generate_development
-from legajo.connectors.sanctions.connector import CAPABILITY, ar_repet, un_sc_list, us_ofac_sdn
-from legajo.connectors.sanctions.feeds import MalformedListError, OfacSdnFeed, RepetFeed, UnConsolidatedFeed
-from legajo.workers import connector_worker
-from legajo.workers.__main__ import build_registry
-from legajo.workers.connector_worker import execute_all, run_once
+from dossier.common.settings import database_url_from_pg_env, settings
+from dossier.connector_sdk import contract_suite
+from dossier.connector_sdk.contract import Connector, Fact, Outcome, Request, Result
+from dossier.connector_sdk.contract_suite import Inject
+from dossier.connector_sdk.memory_sink import MemorySink
+from dossier.connector_sdk.mirror import MIRROR_EMPTY, Download, Feed, refresh
+from dossier.connector_sdk.resilience import BREAKER_OPEN, BreakerState, Guard, MemoryState
+from dossier.connectors.ar_arca.credentials import generate_development
+from dossier.connectors.sanctions.connector import CAPABILITY, ar_repet, un_sc_list, us_ofac_sdn
+from dossier.connectors.sanctions.feeds import MalformedListError, OfacSdnFeed, RepetFeed, UnConsolidatedFeed
+from dossier.workers import connector_worker
+from dossier.workers.__main__ import build_registry
+from dossier.workers.connector_worker import execute_all, run_once
 
 pytestmark = pytest.mark.integration
-TEST_DATABASE = database_url_from_pg_env("legajo_test")
+TEST_DATABASE = database_url_from_pg_env("dossier_test")
 
 
 def connect() -> psycopg.Connection[Any]:
@@ -232,13 +232,13 @@ def test_the_worker_routes_screening_to_every_registered_list(
     meter = MeterProvider(metric_readers=[reader]).get_meter("test")
     with (
         httpx.Client() as http,
-        patch.object(connector_worker, "task_count", meter.create_counter("legajo.connector.tasks")),
-        patch.object(connector_worker, "task_duration", meter.create_histogram("legajo.connector.duration")),
+        patch.object(connector_worker, "task_count", meter.create_counter("dossier.connector.tasks")),
+        patch.object(connector_worker, "task_duration", meter.create_histogram("dossier.connector.duration")),
     ):
         assert run_once(conn, build_registry(http), Guard(MemoryState(), sleep=lambda _: None))
     lists = ["ar_repet", "un_sc_list", "us_ofac_sdn"]
-    assert metric_points(reader, "legajo.connector.tasks") == {(name, "ok"): 1 for name in lists}
-    assert metric_points(reader, "legajo.connector.duration") == {(name, "ok"): 1 for name in lists}
+    assert metric_points(reader, "dossier.connector.tasks") == {(name, "ok"): 1 for name in lists}
+    assert metric_points(reader, "dossier.connector.duration") == {(name, "ok"): 1 for name in lists}
     row = conn.execute("SELECT outcome, connector, result FROM connector_tasks").fetchone()
     assert row is not None
     outcome, connector, result = row

@@ -1,19 +1,19 @@
-name: legajo
+name: dossier
 
 services:
   db:
     image: postgres:18
     environment:
-      POSTGRES_USER: legajo
-      POSTGRES_PASSWORD: legajo
-      POSTGRES_DB: legajo
+      POSTGRES_USER: dossier
+      POSTGRES_PASSWORD: dossier
+      POSTGRES_DB: dossier
     ports:
       - "127.0.0.1:${PGPORT:-5433}:5432"
     volumes:
       - db-data:/var/lib/postgresql
       - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "legajo"]
+      test: ["CMD", "pg_isready", "-U", "dossier"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -21,8 +21,8 @@ services:
   s3:
     image: rustfs/rustfs:1.0.7
     environment:
-      RUSTFS_ACCESS_KEY: legajo
-      RUSTFS_SECRET_KEY: legajo-dev-only
+      RUSTFS_ACCESS_KEY: dossier
+      RUSTFS_SECRET_KEY: dossier-dev-only
       RUSTFS_CONSOLE_ENABLE: "true"
     ports:
       - "127.0.0.1:9000:9000"
@@ -35,8 +35,8 @@ services:
     depends_on:
       - s3
     environment:
-      AWS_ACCESS_KEY_ID: legajo
-      AWS_SECRET_ACCESS_KEY: legajo-dev-only
+      AWS_ACCESS_KEY_ID: dossier
+      AWS_SECRET_ACCESS_KEY: dossier-dev-only
       AWS_DEFAULT_REGION: us-east-1
     volumes:
       - ./infra/s3/setup.sh:/setup.sh:ro
@@ -58,8 +58,8 @@ services:
     ports:
       - "127.0.0.1:3001:3000"
     volumes:
-      - ./infra/grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/legajo.yaml:ro
-      - ./infra/grafana/dashboards:/otel-lgtm/legajo-dashboards:ro
+      - ./infra/grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/dossier.yaml:ro
+      - ./infra/grafana/dashboards:/otel-lgtm/dossier-dashboards:ro
 
 volumes:
   db-data:

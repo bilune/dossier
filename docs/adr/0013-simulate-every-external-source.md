@@ -25,7 +25,7 @@ still exercise the real adapters end to end, including outages.
 
 ## Decision outcome
 
-Chosen option: a simulator service (`legajo.sim`, FastAPI) and no live mode. Connectors are written as
+Chosen option: a simulator service (`dossier.sim`, FastAPI) and no live mode. Connectors are written as
 production adapters (request building, SOAP and REST parsing, error classification, deadlines) and only
 their base URLs point at the simulator. The simulator serves the committed synthetic dataset and
 exposes `/_control` endpoints to inject outages, latency, rate limits and malformed payloads per source.

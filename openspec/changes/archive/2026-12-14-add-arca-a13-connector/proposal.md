@@ -31,5 +31,5 @@ Officer DNIs cannot be resolved to CUIT/CUIL, so their credit and screening chec
 
 ## Impact
 
-`python/src/legajo/connectors`, `python/src/legajo/sim`, `python/src/legajo/workers`,
-`python/src/legajo/connector_sdk/deadline.py`, `contracts/`, `Makefile`.
+`python/src/dossier/connectors`, `python/src/dossier/sim`, `python/src/dossier/workers`,
+`python/src/dossier/connector_sdk/deadline.py`, `contracts/`, `Makefile`.

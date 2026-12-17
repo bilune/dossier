@@ -6,7 +6,7 @@ RSpec.describe "Webhook endpoints and event replay" do
 
   describe "POST /v1/webhook_endpoints" do
     it "registers an endpoint and returns its secret once" do
-      post "/v1/webhook_endpoints", params: { url: "https://hooks.example.test/legajo" }.to_json, headers: headers
+      post "/v1/webhook_endpoints", params: { url: "https://hooks.example.test/dossier" }.to_json, headers: headers
 
       expect(response).to have_http_status(:created)
       assert_response_schema_confirm(201)
@@ -32,7 +32,7 @@ RSpec.describe "Webhook endpoints and event replay" do
     end
 
     it "returns the original endpoint for a repeated Idempotency-Key" do
-      body = { url: "https://hooks.example.test/legajo" }.to_json
+      body = { url: "https://hooks.example.test/dossier" }.to_json
       post "/v1/webhook_endpoints", params: body, headers: headers.merge("Idempotency-Key" => "key-1")
       original = response.body
       post "/v1/webhook_endpoints", params: body, headers: headers.merge("Idempotency-Key" => "key-1")
@@ -61,7 +61,7 @@ RSpec.describe "Webhook endpoints and event replay" do
 
     before do
       stub_request(:post, endpoint.url).to_return do |request|
-        bodies << [ request.headers["Legajo-Event-Id"], request.body ]
+        bodies << [ request.headers["Dossier-Event-Id"], request.body ]
         { status: 200 }
       end
     end

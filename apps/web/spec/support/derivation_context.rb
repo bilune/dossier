@@ -2,7 +2,7 @@
 # inputs, and evaluates its rules, as CheckEvaluator does once the check settles.
 module DerivationContextHelpers
   def derive(check_code, submission, inputs: {})
-    pack = Legajo::CountryPack.for("ar")
+    pack = Dossier::CountryPack.for("ar")
     check = pack.checks.fetch(check_code)
     documents = check.documents.index_with { Document.current(submission, it) }
     context = Derivations::Context.new(submission:, documents:, inputs:, params: check.params, policy: pack.policy)
@@ -12,7 +12,7 @@ module DerivationContextHelpers
   def derived_outcome(check_code, submission, inputs: {})
     signals = derive(check_code, submission, inputs:)
     connector = inputs.transform_values { { "outcome" => "ok" }.merge(it) }
-    evaluation = Legajo::CountryPack.for("ar").rule_pack.evaluate(check_code, { "kind" => "derived", "inputs" => connector, "signals" => signals })
+    evaluation = Dossier::CountryPack.for("ar").rule_pack.evaluate(check_code, { "kind" => "derived", "inputs" => connector, "signals" => signals })
     [ evaluation.outcome, evaluation.reason_code ].compact
   end
 

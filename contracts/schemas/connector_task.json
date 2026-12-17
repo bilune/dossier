@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://legajo.test/schemas/connector_task.json",
+  "$id": "https://dossier.test/schemas/connector_task.json",
   "title": "ConnectorTask",
   "description": "What the control plane asks a connector worker to do; written by Rails to connector_tasks.",
   "type": "object",

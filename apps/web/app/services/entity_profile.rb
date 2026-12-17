@@ -65,7 +65,7 @@ class EntityProfile
     Field.new(field: name, value: latest.last.value, conflict: values.size > 1, values:)
   end
 
-  def comparable(field, value) = NAME_FIELDS.include?(field) ? Legajo::Names.normalize(value) : value
+  def comparable(field, value) = NAME_FIELDS.include?(field) ? Dossier::Names.normalize(value) : value
 
   def document_types
     @document_types ||= Document.without_content.where(id: facts.filter_map(&:document_id).uniq).to_h { [ it.id, it.document_type ] }

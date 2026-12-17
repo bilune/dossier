@@ -7,7 +7,7 @@ die() {
 }
 
 ci_stamp_file() {
-  git rev-parse --git-path legajo-ci-passed
+  git rev-parse --git-path dossier-ci-passed
 }
 
 require_clean_tree() {

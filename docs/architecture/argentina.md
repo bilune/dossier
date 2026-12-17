@@ -1,6 +1,6 @@
-# legajo Argentina: country module architecture
+# dossier Argentina: country module architecture
 
-This is the reference architecture for legajo's Argentine country module. ADRs in `docs/adr/` and OpenSpec specs in `openspec/specs/` are authoritative where they differ from it. The prototype substitutions are recorded in ADR 0017 (`docs/adr/0017-prototype-infrastructure-substitutions.md`).
+This is the reference architecture for dossier's Argentine country module. ADRs in `docs/adr/` and OpenSpec specs in `openspec/specs/` are authoritative where they differ from it. The prototype substitutions are recorded in ADR 0017 (`docs/adr/0017-prototype-infrastructure-substitutions.md`).
 
 Source IDs (`AR-...`) and tiers come from [sources-ar.md](sources-ar.md). The platform this module plugs into is described in [c4.md](c4.md); the public API in [api-model.md](api-model.md); terms in the [glossary](../glossary.md). Facts about Argentine sources that are not fully confirmed are marked **(verify)**.
 
@@ -29,7 +29,7 @@ Source IDs (`AR-...`) and tiers come from [sources-ar.md](sources-ar.md). The pl
 2. Bulk first: mirror `AR-RNS-BULK`, `AR-IGJ-BULK`, `AR-ARCA-APOC` and sanctions lists locally; call live services only for what must be live (ARCA status, BCRA). The IGJ mirror also gives a CABA reverse person search (officer DNI → companies).
 3. A durable per-submission workflow keeps explicit state in Postgres. A source outage produces `unverified` checks and a scheduled re-check, so a case never gets stuck.
 4. The decision engine applies deterministic rules to typed, grounded facts. LLMs extract and explain; they do not approve. Auto-approve only when every critical check is `pass` from an authoritative or grounded source and policy allows it.
-5. legajo builds the company layer (ARCA, bulk mirrors, BCRA, documents, entity resolution, ownership, decisions). For identity, legajo does not resell RENAPER: it accepts the customer's own IDV/RENAPER result, or calls a licensed vendor under the customer's account; an own convenio only after legal review. Bureau data (Nosis/Veraz) is an optional paid module.
+5. dossier builds the company layer (ARCA, bulk mirrors, BCRA, documents, entity resolution, ownership, decisions). For identity, dossier does not resell RENAPER: it accepts the customer's own IDV/RENAPER result, or calls a licensed vendor under the customer's account; an own convenio only after legal review. Bureau data (Nosis/Veraz) is an optional paid module.
 
 **Biggest risks.** ARCA access terms at KYB volume (no published quotas); RENAPER no-resale clause; no remote proof of CUIT control; provincial registry gaps; labeled data scarcity; PII leaving the country for LLM calls.
 
@@ -95,7 +95,7 @@ Same submission shape as other markets (`country_code: "ar"`), with Argentine id
 
 **Argentine document types (`document_type` values):** `estatuto` / `contrato_social` (and `instrumento_constitutivo_sas`), `modificacion_estatuto`, `acta_designacion_autoridades` (acta de asamblea + acta de directorio de distribución de cargos), `constancia_inscripcion_arca`, `dni` (front/back), `poder` (escritura de poder), `registro_acciones` / `nomina_socios`, `ddjj_beneficiario_final`, `rpbf_extract` (the company's own extract from `AR-ARCA-RPBF`, which only the company can obtain and share), `ddjj_pep`, `certificado_vigencia` (where the province issues one), `constancia_cbu` (bank account certificate), `proof_of_address`.
 
-### 1.4 What legajo returns
+### 1.4 What dossier returns
 
 Submission status + `business` object (populated `owners[]` with `ownership_percentage`, `legal_representatives[]` with `powers[]` whose `type` vocabulary follows the market's corporate law) + checks + report. Argentine `powers[].type` vocabulary: `administracion`, `disposicion`, `bancario` (abrir/operar cuentas), `judicial`, `general_amplio`, `especial` (scope string), with `valid_until` and `granted_by`. Per-field `source` and evidence pointers in the report.
 
@@ -280,8 +280,8 @@ Argentina has firma digital (Ley 25.506) and Clave Fiscal, but **no third-party 
 ### 2.9 Evidence, audit trail and reports
 
 - Append-only evidence store (object storage with write-once retention + an index table): source snapshots, document versions, model calls (model id, prompt version, input hash, output), rule-pack version, decision, reviewer actions. Any historical case can be replayed.
-- Argentine report template rendering only verified facts, each with source and timestamp, in Spanish. A regulated customer (PSP or non-bank lender under Res. UIF 200/2024, bank under Res. UIF 14/2023 as amended by 199/2024, ALyC under CNV) can drop it into their legajo; the template's sections follow art. 23 of Res. 14/2023.
-- Retention: AML files are generally kept 10 years in Argentina for obligated subjects **(verify against current UIF resolution for each customer sector)**; legajo stores per customer contract and supports export + deletion at contract end.
+- Argentine report template rendering only verified facts, each with source and timestamp, in Spanish. A regulated customer (PSP or non-bank lender under Res. UIF 200/2024, bank under Res. UIF 14/2023 as amended by 199/2024, ALyC under CNV) can drop it into their dossier; the template's sections follow art. 23 of Res. 14/2023.
+- Retention: AML files are generally kept 10 years in Argentina for obligated subjects **(verify against current UIF resolution for each customer sector)**; dossier stores per customer contract and supports export + deletion at contract end.
 
 ---
 
@@ -383,7 +383,7 @@ Argentina-specific fields live in country-scoped JSON on shared objects, not in 
 - `country_code: "ar"` accepted where `ar` is enabled for the account.
 - `entity_type` values: `sa`, `srl`, `sas`, `persona_humana`, `cooperativa`, `asociacion_civil`, `fundacion`, `sucursal_extranjera`.
 - `document_type` values listed in §1.3; check codes `arca_match`, `credit_signal`, `apocryphal_invoicer` appear only on `ar` submissions. Clients must ignore unknown check codes (compatibility rule in [api-model.md](api-model.md)).
-- Person identifiers: `dni`, `cuit_cuil` (CUIL filled by legajo from `AR-ARCA-A13` when only the DNI is known).
+- Person identifiers: `dni`, `cuit_cuil` (CUIL filled by dossier from `AR-ARCA-A13` when only the DNI is known).
 - Optional customer-supplied evidence inputs: `identity_verification` (vendor, result, reference id, timestamp, for customers running their own RENAPER/IDV) and `bank_account` (CBU/CVU + titularity result) feeding `applicant_identity` and `control_proof`.
 - `powers[].type` Argentine vocabulary (§1.4).
 - Check results carry an optional `reason_code` (e.g. `source_unavailable`, `registry_not_online`) and `evidence[]` (snapshot/document refs).
@@ -429,7 +429,7 @@ Argentina-specific fields live in country-scoped JSON on shared objects, not in 
 
 ## 6. Compliance and security
 
-- **Ley 25.326 (personal data protection) and AAIP rules.** legajo processes DNI, CUIL, names, addresses and possibly biometric results (identity flow, §7) of directors, partners and applicants. Roles: the customer is the data controller (responsable) for its onboarding; legajo is a processor (encargado) under contract, except for public-source data it collects itself, where its own basis must be documented. Requirements: database registration with the AAIP where applicable **(verify current obligation; RENAPER reportedly requires the consuming entity to be registered)**, security measures, purpose limitation, data subject rights flows. `AR-IGJ-BULK` is open data but contains officers' DNIs: use it only for KYB verification of the company at hand, not to build person profiles for other purposes. Reform bills (e.g. 3397-D-2026) are pending, not passed.
+- **Ley 25.326 (personal data protection) and AAIP rules.** dossier processes DNI, CUIL, names, addresses and possibly biometric results (identity flow, §7) of directors, partners and applicants. Roles: the customer is the data controller (responsable) for its onboarding; dossier is a processor (encargado) under contract, except for public-source data it collects itself, where its own basis must be documented. Requirements: database registration with the AAIP where applicable **(verify current obligation; RENAPER reportedly requires the consuming entity to be registered)**, security measures, purpose limitation, data subject rights flows. `AR-IGJ-BULK` is open data but contains officers' DNIs: use it only for KYB verification of the company at hand, not to build person profiles for other purposes. Reform bills (e.g. 3397-D-2026) are pending, not passed.
 - **Cross-border transfer.** Argentina restricts transfers to countries without adequate protection; the US is not on the adequacy list. Mechanism: AAIP model clauses (contratos modelo) in the DPA with customers and with LLM/cloud subprocessors, or consent. **Engineering consequence**: assume a bank customer will ask for in-region (or at least not-US) processing at some point.
 - **Data residency options**, in increasing cost: (1) US processing with model clauses (fastest, fine for most fintechs); (2) Argentine PII encrypted with per-tenant keys and tokenized identifiers, with LLM calls through Azure OpenAI in a region the customer accepts (availability of each model there must be checked); (3) a full LatAm data plane (São Paulo) for documents and PII, with the Rails control plane in the US. Start with (1) + the tokenization of (2), and design the evidence store and document storage to be region-pinnable per tenant from day one, so (3) becomes a deployment change rather than a rewrite (ADR 0010).
 - **PII in LLM calls.** Zero-data-retention agreements with the LLM providers; send only the pages needed (page routing helps privacy as well as cost); mask identifiers not needed for the task (a DNI number is not needed to extract "objeto social"); log prompts with PII redacted; keep the raw prompt/response in the encrypted evidence store only.
@@ -463,7 +463,7 @@ Argentina-specific fields live in country-scoped JSON on shared objects, not in 
 | `AR-RNS-BULK` + `AR-IGJ-BULK` mirrors | **Build (bulk ingest)** | Open data, low effort, high value (national index + CABA officers with DNI). |
 | `AR-BORA` crawler + index | **Build, Tier 2** | No vendor does it well as structured data for KYB; it also seeds monitoring later. |
 | Provincial registries | **Defer / document-only** | Low ROI per province; build scrapers only where customer volume concentrates. |
-| Identity (`AR-RENAPER-SID` data/face match, liveness) | **Don't resell. Default: customer-supplied result; option: licensed vendor under the customer's own account; own convenio only after legal review** | RENAPER requires a convenio, a legitimate-interest review, prior consent, no storage of compared data, and **forbids passing the service to third parties**. An API that calls RENAPER and returns the result to a customer looks exactly like that, so "buy from a vendor and resell" has the same problem one level down. Options in order: (1) the obligated customer (PSP/bank) runs RENAPER with its own convenio or IDV vendor and passes the result in (`identity_verification` input); (2) legajo orchestrates a licensed vendor contracted by the customer, acting as the customer's processor; (3) an own convenio as processor for obligated subjects, if RENAPER accepts that legitimate interest. Liveness is outside SID scope anyway, so a vendor is needed for it in any option. |
+| Identity (`AR-RENAPER-SID` data/face match, liveness) | **Don't resell. Default: customer-supplied result; option: licensed vendor under the customer's own account; own convenio only after legal review** | RENAPER requires a convenio, a legitimate-interest review, prior consent, no storage of compared data, and **forbids passing the service to third parties**. An API that calls RENAPER and returns the result to a customer looks exactly like that, so "buy from a vendor and resell" has the same problem one level down. Options in order: (1) the obligated customer (PSP/bank) runs RENAPER with its own convenio or IDV vendor and passes the result in (`identity_verification` input); (2) dossier orchestrates a licensed vendor contracted by the customer, acting as the customer's processor; (3) an own convenio as processor for obligated subjects, if RENAPER accepts that legitimate interest. Liveness is outside SID scope anyway, so a vendor is needed for it in any option. |
 | Bureau / credit data (Nosis, Veraz/Equifax, others) | **Buy, optional module** | Mature, comprehensive (company relationships, judicial records, contact data). Price per query matters, so call it only when policy requires. |
 | BCRA Central de Deudores | **Build** | Free public API, trivial. |
 | Sanctions lists (RePET, UN, OFAC, EU, UK) | **Build ingestion** | Deterministic, cheap, auditable. |

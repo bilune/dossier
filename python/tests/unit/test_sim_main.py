@@ -3,9 +3,9 @@ from typing import Any
 
 import pytest
 
-from legajo.common.settings import settings
-from legajo.connectors.ar_arca.credentials import generate_development
-from legajo.sim import __main__ as sim_main
+from dossier.common.settings import settings
+from dossier.connectors.ar_arca.credentials import generate_development
+from dossier.sim import __main__ as sim_main
 
 
 def test_the_simulator_runs_without_access_logs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

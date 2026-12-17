@@ -1,4 +1,4 @@
-from legajo.sim.control import Control, Failure
+from dossier.sim.control import Control, Failure
 
 
 class Clock:

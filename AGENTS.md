@@ -4,7 +4,7 @@ Guide for anyone (person or coding agent) working in this repository.
 
 ## What this is
 
-`legajo` is a KYB verification platform prototype: Argentina first, other countries added as
+`dossier` is a KYB verification platform prototype: Argentina first, other countries added as
 country packs. Every external integration runs against local simulators; nothing calls real services.
 
 ## Layout
@@ -31,7 +31,7 @@ country packs. Every external integration runs against local simulators; nothing
 ```sh
 brew bundle        # mise and libpq
 make bootstrap     # pinned tools, git hooks, Ruby gems, Python environment
-make up            # local stack; Grafana on http://localhost:3001 (dashboards in the legajo folder)
+make up            # local stack; Grafana on http://localhost:3001 (dashboards in the dossier folder)
 ```
 
 Postgres listens on 5433 to avoid clashing with a local server; copy `.env.example` to `.env` to
@@ -68,7 +68,7 @@ change ports.
 
 ## Picking work
 
-The backlog is the GitHub Project "legajo" (<https://github.com/users/bilune/projects/2>). Each issue
+The backlog is the GitHub Project "dossier" (<https://github.com/users/bilune/projects/2>). Each issue
 names its problem, scope, acceptance criteria, references and the expected OpenSpec change.
 
 1. Take an issue with Status `Ready`, lowest Phase first. Issues labelled `parallel-safe` can run

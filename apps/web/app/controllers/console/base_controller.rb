@@ -28,7 +28,7 @@ module Console
     end
 
     def scope_to_tenant(&action)
-      Legajo::TenantScope.within(current_tenant.id, &action)
+      Dossier::TenantScope.within(current_tenant.id, &action)
     end
 
     def find_submission(id) = Submission.find_by_public_id!(id)

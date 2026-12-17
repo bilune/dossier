@@ -3,12 +3,12 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from legajo.contracts.capability_catalog import CapabilityCatalog
-from legajo.contracts.connector_result import ConnectorResult
-from legajo.contracts.connector_task import ConnectorTask
-from legajo.contracts.document_extraction import DocumentExtraction
-from legajo.contracts.document_pages import DocumentPages
-from legajo.contracts.document_validation import DocumentValidation
+from dossier.contracts.capability_catalog import CapabilityCatalog
+from dossier.contracts.connector_result import ConnectorResult
+from dossier.contracts.connector_task import ConnectorTask
+from dossier.contracts.document_extraction import DocumentExtraction
+from dossier.contracts.document_pages import DocumentPages
+from dossier.contracts.document_validation import DocumentValidation
 
 CONTRACTS = Path(__file__).parents[3] / "contracts"
 MODELS: dict[str, type[BaseModel]] = {

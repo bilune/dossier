@@ -1,4 +1,4 @@
-# Runs each authenticated action in a transaction as the legajo_api role with app.tenant_id set,
+# Runs each authenticated action in a transaction as the dossier_api role with app.tenant_id set,
 # so row-level security limits every query to the caller's tenant.
 module TenantScoped
   extend ActiveSupport::Concern
@@ -10,6 +10,6 @@ module TenantScoped
   private
 
   def scope_to_tenant(&action)
-    Legajo::TenantScope.within(current_tenant.id, &action)
+    Dossier::TenantScope.within(current_tenant.id, &action)
   end
 end

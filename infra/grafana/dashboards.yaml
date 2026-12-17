@@ -1,11 +1,11 @@
 # Grafana provisioning for the lgtm container (compose.yaml): loads the repo's dashboards on start.
 apiVersion: 1
 providers:
-  - name: legajo
-    folder: legajo
-    # A fixed UID, so /dashboards/f/legajo/ opens the folder on any fresh stack.
-    folderUid: legajo
+  - name: dossier
+    folder: dossier
+    # A fixed UID, so /dashboards/f/dossier/ opens the folder on any fresh stack.
+    folderUid: dossier
     type: file
     disableDeletion: true
     options:
-      path: /otel-lgtm/legajo-dashboards
+      path: /otel-lgtm/dossier-dashboards

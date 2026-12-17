@@ -675,7 +675,7 @@ wheels = [
 ]
 
 [[package]]
-name = "legajo"
+name = "dossier"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

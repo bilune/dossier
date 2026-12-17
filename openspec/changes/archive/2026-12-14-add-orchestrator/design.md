@@ -64,7 +64,7 @@ completes pending connector tasks one minute past their deadline as `unavailable
 `deadline_exceeded`, which the collector then applies like any outage. The worker holds its claim's
 row lock until it completes a task, so skipping locked rows never races a running worker.
 
-Re-check delays double from 15 minutes (`LEGAJO_RECHECK_BASE_SECONDS` overrides the base for demos)
+Re-check delays double from 15 minutes (`DOSSIER_RECHECK_BASE_SECONDS` overrides the base for demos)
 while their sum stays within 24 hours: six re-checks at the default. A terminal case drops its
 timers.
 

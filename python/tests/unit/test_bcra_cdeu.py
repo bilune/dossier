@@ -5,12 +5,12 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 
-from legajo.connector_sdk import contract_suite
-from legajo.connector_sdk.contract import Fact, Outcome, Request, Result
-from legajo.connector_sdk.contract_suite import Inject
-from legajo.connector_sdk.memory_sink import MemorySink
-from legajo.connector_sdk.resilience import Guard, MemoryState
-from legajo.connectors.ar_bcra_cdeu.connector import DEBTS, REJECTED_CHECKS, STATUS, BcraCentralDeudores
+from dossier.connector_sdk import contract_suite
+from dossier.connector_sdk.contract import Fact, Outcome, Request, Result
+from dossier.connector_sdk.contract_suite import Inject
+from dossier.connector_sdk.memory_sink import MemorySink
+from dossier.connector_sdk.resilience import Guard, MemoryState
+from dossier.connectors.ar_bcra_cdeu.connector import DEBTS, REJECTED_CHECKS, STATUS, BcraCentralDeudores
 
 
 def ask(bcra: BcraCentralDeudores, capability: str, key: tuple[str, str]) -> tuple[Result, MemorySink]:

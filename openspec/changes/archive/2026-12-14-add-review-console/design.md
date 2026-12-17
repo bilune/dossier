@@ -4,7 +4,7 @@
 
 The console is plain Rails views with Turbo, no client-side application. A reviewer signs in with
 an API key of the tenant and a display name; the session keeps the key's ID and the name, and every
-request checks the key is still active. Each console action runs inside `Legajo::TenantScope`, so
+request checks the key is still active. Each console action runs inside `Dossier::TenantScope`, so
 row-level security limits it to the tenant exactly as the API is limited. Signing out clears the
 session.
 

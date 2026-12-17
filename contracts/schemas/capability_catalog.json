@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://legajo.test/schemas/capability_catalog.json",
+  "$id": "https://dossier.test/schemas/capability_catalog.json",
   "title": "CapabilityCatalog",
   "description": "What each capability answers and how to ask for it: the task shapes the planner builds.",
   "type": "object",

@@ -3,7 +3,7 @@
 # subject field is not grounded. A list item becomes one fact whose value holds the item's grounded
 # fields, plus `merge_fields` (scalars of the document) and `merge_lists` (a list flattened to the
 # values of one of its fields). Addresses read from documents are text, while registries give them
-# structured, so they get their own fields. Every extracted field is mapped (spec/lib/legajo).
+# structured, so they get their own fields. Every extracted field is mapped (spec/lib/dossier).
 documents:
   constancia_inscripcion_arca:
     subject: { scheme: ar.cuit, field: cuit, fallback: submission }

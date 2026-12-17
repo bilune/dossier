@@ -28,8 +28,8 @@ class Decision < ApplicationRecord
   # flag and evaluation time; nothing is read from the live tables.
   def replay
     rule_pack = begin
-      Legajo::CountryPack.for(submission.country_code, version: pack_version).rule_pack
-    rescue Legajo::CountryPack::VersionMismatch => error
+      Dossier::CountryPack.for(submission.country_code, version: pack_version).rule_pack
+    rescue Dossier::CountryPack::VersionMismatch => error
       raise ReplayRefused, error.message
     end
     raise ReplayRefused, "recorded with #{self.rule_pack}, loaded #{rule_pack.version}" unless rule_pack.version == self.rule_pack

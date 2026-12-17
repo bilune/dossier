@@ -9,15 +9,15 @@ module CasePeople
   # cannot be screened.
   def self.for(context, pack)
     people = candidates(context, pack).filter_map do |name, dni|
-      Person.new(name: name.to_s.strip, dni: Derivations.dni(dni)) if Legajo::Names.tokens(name.to_s).any?
+      Person.new(name: name.to_s.strip, dni: Derivations.dni(dni)) if Dossier::Names.tokens(name.to_s).any?
     end
-    people.uniq { [ it.dni, Legajo::Names.normalize(it.name) ] }
+    people.uniq { [ it.dni, Dossier::Names.normalize(it.name) ] }
   end
 
   # The legal name to screen: the constancia's when it is the company's, else the estatuto's.
   def self.entity_name(context)
     name = company_name(context) || Derivations.value(context.extracted("estatuto"), "legal_name")
-    name if name.is_a?(String) && Legajo::Names.tokens(name).any?
+    name if name.is_a?(String) && Dossier::Names.tokens(name).any?
   end
 
   # The legal name the constancia grounds next to the company's own CUIT: the only name bound to it.
@@ -26,7 +26,7 @@ module CasePeople
     return unless Derivations.value(constancia, "cuit").to_s == context.submission.tax_id
 
     name = Derivations.value(constancia, "legal_name")
-    name if name.is_a?(String) && Legajo::Names.tokens(name).any?
+    name if name.is_a?(String) && Dossier::Names.tokens(name).any?
   end
 
   def self.candidates(context, pack)

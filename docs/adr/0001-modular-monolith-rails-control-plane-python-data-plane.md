@@ -10,7 +10,7 @@ superseded-by: null
 
 ## Context and problem
 
-legajo is built by a small team (5 to 8 engineers). It needs a customer-facing API, case state,
+dossier is built by a small team (5 to 8 engineers). It needs a customer-facing API, case state,
 rules and review screens, and also SOAP/REST/HTML source integrations, bulk data jobs and LLM
 document extraction. The question is how many deployable codebases and services to run.
 

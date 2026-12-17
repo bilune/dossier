@@ -46,10 +46,10 @@ class AddOrchestration < ActiveRecord::Migration[8.1]
                 FROM connector_tasks WHERE check_run_id IS NOT NULL GROUP BY check_run_id) planned
           WHERE planned.check_run_id = check_runs.id;
           ALTER TABLE documents ENABLE ROW LEVEL SECURITY;
-          CREATE POLICY tenant_isolation ON documents TO legajo_api
+          CREATE POLICY tenant_isolation ON documents TO dossier_api
             USING (tenant_id::text = current_setting('app.tenant_id', true))
             WITH CHECK (tenant_id::text = current_setting('app.tenant_id', true));
-          CREATE POLICY api_inserts_pending_only ON documents AS RESTRICTIVE FOR INSERT TO legajo_api
+          CREATE POLICY api_inserts_pending_only ON documents AS RESTRICTIVE FOR INSERT TO dossier_api
             WITH CHECK (status = 'pending' AND attempts = 0 AND next_attempt_at IS NULL AND validation IS NULL
                         AND extraction IS NULL AND settled_at IS NULL);
         SQL

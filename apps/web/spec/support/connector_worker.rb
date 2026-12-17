@@ -1,4 +1,4 @@
-# Completes a claimed connector task the way the Python worker does (python/src/legajo/workers),
+# Completes a claimed connector task the way the Python worker does (python/src/dossier/workers),
 # with a result that follows contracts/schemas/connector_result.json.
 module ConnectorWorkerHelpers
   SNAPSHOT = "9f2c3d1b6a0e4f5c8d7b2a1e0f9c8b7a6d5e4f3c2b1a0e9d8c7b6a5f4e3d2c1b".freeze

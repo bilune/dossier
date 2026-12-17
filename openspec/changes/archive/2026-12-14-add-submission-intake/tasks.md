@@ -2,7 +2,7 @@
 
 ## 1. Model
 
-- [x] 1.1 Submission columns (`tax_id`, `external_id`), status check constraint, CUIT validation in `Legajo::Cuit`
+- [x] 1.1 Submission columns (`tax_id`, `external_id`), status check constraint, CUIT validation in `Dossier::Cuit`
 - [x] 1.2 Idempotency keys table with row-level security and grants
 
 ## 2. API

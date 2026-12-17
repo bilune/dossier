@@ -137,7 +137,7 @@ RSpec.describe EntityResolver do
       other_tenant = create(:tenant)
       own = EntityProfile.for(person("90000001"), tenant_id: submission.tenant_id)
       other = EntityProfile.for(person("90000001"), tenant_id: other_tenant.id)
-      under_rls = Legajo::TenantScope.within(other_tenant.id) { person("90000001").identifiers.map(&:subject_key) }
+      under_rls = Dossier::TenantScope.within(other_tenant.id) { person("90000001").identifiers.map(&:subject_key) }
       expect(own.identifiers.map(&:subject_key)).to eq(%w[ar.cuil:20900000015 ar.dni:90000001])
       expect([ other.identifiers.map(&:subject_key), other.subjects ]).to eq([ %w[ar.dni:90000001] ] * 2)
       expect(under_rls).to eq(%w[ar.dni:90000001])
@@ -185,9 +185,9 @@ RSpec.describe EntityResolver do
       other_tenant = create(:tenant)
 
       expect(described_class.for(company, tenant_id: other_tenant.id).fields.map(&:field)).to eq(%w[entity.status])
-      fields = Legajo::TenantScope.within(other_tenant.id) { described_class.for(company, tenant_id: other_tenant.id).fields.map(&:field) }
+      fields = Dossier::TenantScope.within(other_tenant.id) { described_class.for(company, tenant_id: other_tenant.id).fields.map(&:field) }
       expect(fields).to eq(%w[entity.status])
-      fields = Legajo::TenantScope.within(other_tenant.id) { Fact.where(subject: "ar.cuit:30799900013").pluck(:field) }
+      fields = Dossier::TenantScope.within(other_tenant.id) { Fact.where(subject: "ar.cuit:30799900013").pluck(:field) }
       expect(fields).to eq(%w[entity.status])
     end
   end

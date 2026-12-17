@@ -5,14 +5,14 @@ RSpec.describe "GET /v1/_ping" do
 
   it "answers with the caller's tenant for a valid key, inside the tenant scope" do
     _key, token = ApiKey.issue!(tenant:)
-    allow(Legajo::TenantScope).to receive(:within).and_call_original
+    allow(Dossier::TenantScope).to receive(:within).and_call_original
 
     get "/v1/_ping", headers: { "apiKey" => token }
 
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body["tenant_id"]).to eq(tenant.id)
     assert_response_schema_confirm(200)
-    expect(Legajo::TenantScope).to have_received(:within).with(tenant.id)
+    expect(Dossier::TenantScope).to have_received(:within).with(tenant.id)
   end
 
   it "rejects a missing key" do

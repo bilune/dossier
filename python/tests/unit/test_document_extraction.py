@@ -15,18 +15,18 @@ from PIL import Image
 from pypdf import PageObject, PdfReader, PdfWriter
 from pypdf.generic import DictionaryObject, StreamObject
 
-from legajo.common.dni import DniBarcode
-from legajo.contracts.document_extraction import DocumentExtraction, ExtractedField
-from legajo.docpipe.app import create_app
-from legajo.docpipe.barcode import read_dni_barcode
-from legajo.docpipe.extract import extract
-from legajo.docpipe.fake_models import RESPONDERS
-from legajo.docpipe.intake import readable
-from legajo.docpipe.schemas import SCHEMAS
-from legajo.docpipe.values import fold, integers, supports
-from legajo.evals.score import labelled_items
-from legajo.llm.fake import FakeProvider
-from legajo.synth.render import Sheet
+from dossier.common.dni import DniBarcode
+from dossier.contracts.document_extraction import DocumentExtraction, ExtractedField
+from dossier.docpipe.app import create_app
+from dossier.docpipe.barcode import read_dni_barcode
+from dossier.docpipe.extract import extract
+from dossier.docpipe.fake_models import RESPONDERS
+from dossier.docpipe.intake import readable
+from dossier.docpipe.schemas import SCHEMAS
+from dossier.docpipe.values import fold, integers, supports
+from dossier.evals.score import labelled_items
+from dossier.llm.fake import FakeProvider
+from dossier.synth.render import Sheet
 
 SYNTHETIC = Path(__file__).parents[3] / "fixtures" / "synthetic"
 FAKE = FakeProvider(RESPONDERS)

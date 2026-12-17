@@ -18,7 +18,7 @@ Uploaded documents are not checked or typed.
   the Argentine vocabulary and a confidence; answers outside the vocabulary or under 0.5 become
   `unknown` with an `unclassified` warning; a declared type that differs gives `type_mismatch`.
 - The fake provider answers `classify` with a deterministic reader of document titles; a recording
-  provider writes cassettes that the replay provider serves, and `LEGAJO_LLM_MODE` picks `fake` or
+  provider writes cassettes that the replay provider serves, and `DOSSIER_LLM_MODE` picks `fake` or
   `replay`.
 
 ## Capabilities
@@ -33,5 +33,5 @@ Uploaded documents are not checked or typed.
 
 ## Impact
 
-`python/src/legajo/docpipe`, `python/src/legajo/llm/replay.py`, settings,
+`python/src/dossier/docpipe`, `python/src/dossier/llm/replay.py`, settings,
 `contracts/schemas/document_validation.json` and its generated model.

@@ -11,7 +11,7 @@ decisions are neither versioned nor replayable, and auto-approve does not exist.
 
 - Rule pack `ar/rules@0.1` in `country_packs/ar/rules.yaml`: ordered declarative rules per connector
   check and for document checks, auto-reject reason codes, and the auto-approve conditions of
-  argentina.md §2.8. A Ruby interpreter (`Legajo::RulePack`) evaluates them; the per-check Ruby
+  argentina.md §2.8. A Ruby interpreter (`Dossier::RulePack`) evaluates them; the per-check Ruby
   evaluators go away.
 - A check stores the inputs it was evaluated on (task outcomes and facts, or document statuses,
   warnings and findings).

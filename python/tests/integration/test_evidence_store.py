@@ -7,9 +7,9 @@ import pytest
 from botocore.exceptions import ClientError
 from mypy_boto3_s3 import S3Client
 
-from legajo.common.settings import settings
-from legajo.connector_sdk.contract import EvidenceUnavailableError
-from legajo.connector_sdk.evidence import S3Sink, s3_client
+from dossier.common.settings import settings
+from dossier.connector_sdk.contract import EvidenceUnavailableError
+from dossier.connector_sdk.evidence import S3Sink, s3_client
 
 pytestmark = pytest.mark.integration
 

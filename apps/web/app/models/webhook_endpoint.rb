@@ -2,7 +2,7 @@ class WebhookEndpoint < ApplicationRecord
   include PublicIdentifiable
 
   # Every integration runs locally, so deliveries may only reach loopback addresses, hosts under the
-  # reserved .test domain, or hosts listed in LEGAJO_WEBHOOK_ALLOWED_HOSTS.
+  # reserved .test domain, or hosts listed in DOSSIER_WEBHOOK_ALLOWED_HOSTS.
 
   self.public_id_prefix = "whe"
 
@@ -17,7 +17,7 @@ class WebhookEndpoint < ApplicationRecord
 
   def self.allowed_host?(host)
     host = host.downcase
-    extra = ENV.fetch("LEGAJO_WEBHOOK_ALLOWED_HOSTS", "").downcase.split(",").map(&:strip)
+    extra = ENV.fetch("DOSSIER_WEBHOOK_ALLOWED_HOSTS", "").downcase.split(",").map(&:strip)
     host == "localhost" || host.end_with?(".test") || loopback?(host) || extra.include?(host)
   end
 

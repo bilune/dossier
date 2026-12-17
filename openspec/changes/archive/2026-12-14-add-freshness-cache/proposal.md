@@ -29,5 +29,5 @@ Out of scope: caching `not_found` answers, invalidation on demand.
 
 ## Impact
 
-`python/src/legajo/workers`, `python/src/legajo/connector_sdk/contract.py`, `contracts/schemas`,
+`python/src/dossier/workers`, `python/src/dossier/connector_sdk/contract.py`, `contracts/schemas`,
 `contracts/examples`, `apps/web` (migration, `ConnectorTask.dispatch!`).

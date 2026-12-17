@@ -13,13 +13,13 @@ from PIL import Image
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import RectangleObject
 
-from legajo.docpipe import intake
-from legajo.docpipe import pdf as pdf_module
-from legajo.docpipe.app import create_app
-from legajo.docpipe.fake_models import RESPONDERS
-from legajo.docpipe.intake import validate
-from legajo.llm.fake import FakeProvider
-from legajo.llm.replay import MissingRecording, RecordingProvider, ReplayProvider
+from dossier.docpipe import intake
+from dossier.docpipe import pdf as pdf_module
+from dossier.docpipe.app import create_app
+from dossier.docpipe.fake_models import RESPONDERS
+from dossier.docpipe.intake import validate
+from dossier.llm.fake import FakeProvider
+from dossier.llm.replay import MissingRecording, RecordingProvider, ReplayProvider
 
 SYNTHETIC = Path(__file__).parents[3] / "fixtures" / "synthetic"
 FAKE = FakeProvider(RESPONDERS)

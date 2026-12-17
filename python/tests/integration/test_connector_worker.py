@@ -12,19 +12,19 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
-from legajo.common.settings import database_url_from_pg_env
-from legajo.connector_sdk.contract import Fact, Outcome, RawSink, Request, Result
-from legajo.connector_sdk.pg_state import PostgresState
-from legajo.connector_sdk.registry import Registry
-from legajo.connector_sdk.resilience import Guard
-from legajo.connectors.system_echo import SystemEcho
-from legajo.contracts.connector_result import ConnectorResult
-from legajo.workers import connector_worker
-from legajo.workers.connector_worker import run_once
-from legajo.workers.health_metrics import HealthGauges
+from dossier.common.settings import database_url_from_pg_env
+from dossier.connector_sdk.contract import Fact, Outcome, RawSink, Request, Result
+from dossier.connector_sdk.pg_state import PostgresState
+from dossier.connector_sdk.registry import Registry
+from dossier.connector_sdk.resilience import Guard
+from dossier.connectors.system_echo import SystemEcho
+from dossier.contracts.connector_result import ConnectorResult
+from dossier.workers import connector_worker
+from dossier.workers.connector_worker import run_once
+from dossier.workers.health_metrics import HealthGauges
 
 pytestmark = pytest.mark.integration
-TEST_DATABASE = database_url_from_pg_env("legajo_test")
+TEST_DATABASE = database_url_from_pg_env("dossier_test")
 TRACEPARENT = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"
 
 
@@ -137,8 +137,8 @@ def test_tasks_are_counted_and_timed_per_connector_and_outcome(
     enqueue(conn, "unknown.capability", [["system.text", "x"]])
 
     with (
-        patch.object(connector_worker, "task_count", meter.create_counter("legajo.connector.tasks")),
-        patch.object(connector_worker, "task_duration", meter.create_histogram("legajo.connector.duration")),
+        patch.object(connector_worker, "task_count", meter.create_counter("dossier.connector.tasks")),
+        patch.object(connector_worker, "task_duration", meter.create_histogram("dossier.connector.duration")),
     ):
         while run_once(conn, Registry([SystemEcho()]), guard):
             pass
@@ -146,21 +146,21 @@ def test_tasks_are_counted_and_timed_per_connector_and_outcome(
     data = reader.get_metrics_data()
     echo = {"capability": "system.echo", "connector": "system_echo", "outcome": "ok"}
     unknown = {"capability": "unknown.capability", "connector": "none", "outcome": "invalid_input"}
-    assert points(data, "legajo.connector.tasks") == {
+    assert points(data, "dossier.connector.tasks") == {
         key({**echo, "cached": False}): 1,
         key({**unknown, "cached": False}): 1,
     }
-    assert points(data, "legajo.connector.duration") == {key(echo): 1, key(unknown): 1}
+    assert points(data, "dossier.connector.duration") == {key(echo): 1, key(unknown): 1}
 
 
 def test_counters_start_at_zero_for_every_connector() -> None:
     reader = InMemoryMetricReader()
     meter = MeterProvider(metric_readers=[reader]).get_meter("test")
 
-    with patch.object(connector_worker, "task_count", meter.create_counter("legajo.connector.tasks")):
+    with patch.object(connector_worker, "task_count", meter.create_counter("dossier.connector.tasks")):
         connector_worker.count_from_zero(Registry([SystemEcho()]))
 
-    tasks = points(reader.get_metrics_data(), "legajo.connector.tasks")
+    tasks = points(reader.get_metrics_data(), "dossier.connector.tasks")
     assert set(tasks.values()) == {0}
     assert (
         key(
@@ -185,13 +185,13 @@ def test_health_gauges_read_breakers_and_queue_depth(conn: psycopg.Connection[An
     )
 
     with patch(
-        "legajo.workers.health_metrics.metrics.get_meter", MeterProvider(metric_readers=[reader]).get_meter
+        "dossier.workers.health_metrics.metrics.get_meter", MeterProvider(metric_readers=[reader]).get_meter
     ):
         HealthGauges(Registry([SystemEcho()]), lambda: psycopg.connect(TEST_DATABASE, autocommit=True))
         data = reader.get_metrics_data()
 
-    assert points(data, "legajo.connector.breaker_state") == {(("connector", "system_echo"),): 2}
-    assert points(data, "legajo.connector_tasks.pending") == {(("capability", "system.echo"),): 2}
+    assert points(data, "dossier.connector.breaker_state") == {(("connector", "system_echo"),): 2}
+    assert points(data, "dossier.connector_tasks.pending") == {(("capability", "system.echo"),): 2}
 
 
 def test_the_worker_span_continues_the_trace_written_by_rails(

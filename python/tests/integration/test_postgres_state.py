@@ -6,15 +6,15 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from legajo.common.settings import database_url_from_pg_env
-from legajo.connector_sdk import contract_suite
-from legajo.connector_sdk.contract import Health
-from legajo.connector_sdk.pg_state import PostgresState
-from legajo.connector_sdk.resilience import BreakerState, Guard
-from legajo.connectors.ar_arca_ci.connector import ArcaConstancia
+from dossier.common.settings import database_url_from_pg_env
+from dossier.connector_sdk import contract_suite
+from dossier.connector_sdk.contract import Health
+from dossier.connector_sdk.pg_state import PostgresState
+from dossier.connector_sdk.resilience import BreakerState, Guard
+from dossier.connectors.ar_arca_ci.connector import ArcaConstancia
 
 pytestmark = pytest.mark.integration
-TEST_DATABASE = database_url_from_pg_env("legajo_test")
+TEST_DATABASE = database_url_from_pg_env("dossier_test")
 NOW = datetime(2026, 12, 14, 12, tzinfo=UTC)
 
 

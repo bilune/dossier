@@ -4,9 +4,9 @@ from typing import Any
 
 import pytest
 
-from legajo.llm.fake import FakeProvider
-from legajo.llm.provider import Prompt
-from legajo.llm.replay import MissingRecording, ReplayProvider
+from dossier.llm.fake import FakeProvider
+from dossier.llm.provider import Prompt
+from dossier.llm.replay import MissingRecording, ReplayProvider
 
 PROMPT = Prompt(
     "classify",

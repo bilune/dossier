@@ -69,10 +69,10 @@ module Derivations
     def self.registry(context)
       estatuto = context.extracted("estatuto")
       values = [ Derivations.value(estatuto, "registry"), Derivations.value(estatuto, "jurisdiction") ].grep(String)
-      return "unknown" if values.none? { Legajo::Names.tokens(it).any? }
+      return "unknown" if values.none? { Dossier::Names.tokens(it).any? }
 
-      words = " #{Legajo::Names.tokens(values.join(' ')).join(' ')} "
-      context.params.fetch("igj_markers").any? { words.include?(" #{Legajo::Names.tokens(it).join(' ')} ") } ? "igj" : "other"
+      words = " #{Dossier::Names.tokens(values.join(' ')).join(' ')} "
+      context.params.fetch("igj_markers").any? { words.include?(" #{Dossier::Names.tokens(it).join(' ')} ") } ? "igj" : "other"
     end
 
     def self.corroborated?(context, dni)
@@ -122,14 +122,14 @@ module Derivations
       signer = Derivations.value(poder, "signed_by")
       return false unless company && granted_on && signer.is_a?(String)
 
-      representatives(context).any? { mandate_state(it, granted_on) == "in_force" && Legajo::Names.score(it["name"].to_s, signer) >= 0.9 }
+      representatives(context).any? { mandate_state(it, granted_on) == "in_force" && Dossier::Names.score(it["name"].to_s, signer) >= 0.9 }
     end
 
     # The same name, not one contained in the other: PAMPA SUR is another company than PAMPA SUR
     # LOGISTICA.
     def self.company_name?(context, name)
       company = CasePeople.company_name(context)
-      company && name.is_a?(String) && Legajo::Names.score(company, name) == Legajo::Names::EQUAL
+      company && name.is_a?(String) && Dossier::Names.score(company, name) == Dossier::Names::EQUAL
     end
     private_class_method :applicant_dni, :officer_state, :mandate_state, :acta_state, :representatives, :registry,
                          :corroborated?, :attorney_state, :validity, :granted_by_company?, :company_name?

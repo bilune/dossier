@@ -36,5 +36,5 @@ Out of scope: re-check timers and dead letters (#21), routing modes other than f
 
 ## Impact
 
-`python/src/legajo/connector_sdk`, `python/src/legajo/workers`, `python/src/legajo/sim`,
+`python/src/dossier/connector_sdk`, `python/src/dossier/workers`, `python/src/dossier/sim`,
 `apps/web/db/migrate`, `apps/web/db/structure.sql`.

@@ -1,6 +1,6 @@
-# legajo public API model
+# dossier public API model
 
-This is the reference API model for legajo. ADRs in `docs/adr/` and OpenSpec specs in `openspec/specs/` are authoritative where they differ from it, and the machine-readable contract is `contracts/openapi/v1.yaml`. The prototype substitutions are recorded in ADR 0017 (`docs/adr/0017-prototype-infrastructure-substitutions.md`).
+This is the reference API model for dossier. ADRs in `docs/adr/` and OpenSpec specs in `openspec/specs/` are authoritative where they differ from it, and the machine-readable contract is `contracts/openapi/v1.yaml`. The prototype substitutions are recorded in ADR 0017 (`docs/adr/0017-prototype-infrastructure-substitutions.md`).
 
 The platform behind this API is described in [c4.md](c4.md); the Argentine specifics in [argentina.md](argentina.md); terms in the [glossary](../glossary.md).
 

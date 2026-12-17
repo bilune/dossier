@@ -67,8 +67,8 @@ RSpec.describe SubmissionRun do
 
   # Auto-approve also needs the registry's entity type.
   def run_approvable_case_during_outage
-    policy = Legajo::CountryPack.for("ar").policy.with(auto_approve: true)
-    allow(Legajo::CountryPack.for("ar")).to receive(:policy).and_return(policy)
+    policy = Dossier::CountryPack.for("ar").policy.with(auto_approve: true)
+    allow(Dossier::CountryPack.for("ar")).to receive(:policy).and_return(policy)
     described_class.start!(submission, auto_approve_enabled: true)
     complete_task(tax_status_task(submission), outcome: "unavailable")
     registration = ConnectorTask.find_by!(capability: "entity.registration", status: "pending")

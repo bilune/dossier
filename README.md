@@ -1,7 +1,7 @@
-# legajo
+# dossier
 
 A multi-country KYB (Know Your Business) verification platform prototype, starting with Argentina.
-A *legajo* is the compliance file a KYB process builds for a company: who the company is, who runs it,
+A *dossier* is the compliance file a KYB process builds for a company: who the company is, who runs it,
 who owns it, and the evidence behind each answer.
 
 Status: prototype. Every external source and model provider runs against local simulators.
@@ -26,7 +26,7 @@ make demo
 ```
 
 `make demo` starts the source simulator, document pipeline, connector worker, jobs and web app on a
-fresh `legajo_demo` database, then runs four cases through the public API with the synthetic dataset:
+fresh `dossier_demo` database, then runs four cases through the public API with the synthetic dataset:
 
 1. an ARCA constancia outage: the check turns unverified, a re-check a few seconds later reaches ARCA
    and the case is approved;

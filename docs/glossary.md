@@ -1,6 +1,6 @@
 # Glossary
 
-Terms used across legajo's code, docs and specs. Source IDs (`AR-...`) point to
+Terms used across dossier's code, docs and specs. Source IDs (`AR-...`) point to
 [architecture/sources-ar.md](architecture/sources-ar.md).
 
 ## Argentine domain
@@ -137,7 +137,7 @@ Terms used across legajo's code, docs and specs. Source IDs (`AR-...`) point to
 - **Subject ref**: `HMAC(tenant_key, identifier)`, the only form of an identifier allowed in logs.
 - **Grounding**: checking that an extracted value appears in, or derives from, the cited span.
 - **Golden record**: a known input with expected facts used in connector contract tests.
-- **Sim**: the local simulator (`legajo-sim`) that serves every external source in the prototype.
+- **Sim**: the local simulator (`dossier-sim`) that serves every external source in the prototype.
 - **Scenario**: a named synthetic case (for example `arca_outage_recovers`) that drives seeds, e2e
   tests and evals.
 - **Eval set**: labeled documents with ground truth used to gate extraction changes.

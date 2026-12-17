@@ -5,12 +5,12 @@ from datetime import date
 import httpx
 import pytest
 
-from legajo.connector_sdk.mirror import Download
-from legajo.connectors.ar_igj.feed import OFFICER, IgjFeed
-from legajo.connectors.ar_igj.feed import MalformedDatasetError as IgjMalformed
-from legajo.connectors.ar_rns.feed import MalformedDatasetError as RnsMalformed
-from legajo.connectors.ar_rns.feed import RnsFeed
-from legajo.sim.registries import RNS_COLUMNS, rns_csv
+from dossier.connector_sdk.mirror import Download
+from dossier.connectors.ar_igj.feed import OFFICER, IgjFeed
+from dossier.connectors.ar_igj.feed import MalformedDatasetError as IgjMalformed
+from dossier.connectors.ar_rns.feed import MalformedDatasetError as RnsMalformed
+from dossier.connectors.ar_rns.feed import RnsFeed
+from dossier.sim.registries import RNS_COLUMNS, rns_csv
 
 ENTITIES = "numero_correlativo,tipo_societario,razon_social,cuit\n"
 AUTHORITIES = "numero_correlativo,apellido_nombre,tipo_administrador,tipo_documento,numero_documento\n"

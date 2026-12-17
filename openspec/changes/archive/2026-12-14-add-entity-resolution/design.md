@@ -48,7 +48,7 @@ Relationships are a projection of facts: they never hold a value that is not in 
 
 ## Proposals
 
-A party without a grounded identifier is name-only. `Legajo::Names` compares names as order-free
+A party without a grounded identifier is name-only. `Dossier::Names` compares names as order-free
 token sets after removing accents, punctuation, Spanish particles and legal forms. When a name-only
 party's tokens equal, or contain at least two tokens of, the name of a person already related to the
 same company in a visible scope, a proposal records the candidate, the score (1.0 equal, 0.9
